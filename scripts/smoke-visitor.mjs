@@ -423,6 +423,144 @@ try {
     }
   }
 
+  // 1c. What a slow phone shows before the page's scripts are there, which can take seconds, and
+  // what a person does with it by then: the words are there to read, and nothing they did is lost.
+  if (/^(localhost|127\.|\[::1\]$)/.test(new URL(base).hostname)) {
+    const link = "https://github.com/example/harbor-api/pull/12";
+    const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+    const bare = await browser.newContext({ ...phone, javaScriptEnabled: false });
+    const page = await bare.newPage();
+    for (const path of ["/", "/about"]) {
+      await page.goto(`${base}${path}`);
+      await page.waitForTimeout(1500);
+      const unseen = await page.evaluate(() =>
+        [...document.querySelectorAll("main :is(h1, h2, h3, p), .mo-line > span")]
+          .filter(
+            (el) =>
+              el.textContent.trim() &&
+              !el.closest("[aria-hidden=true], details:not([open]) > :not(summary)") &&
+              (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) ||
+                (el.matches(".mo-line > span") && getComputedStyle(el).transform !== "none")),
+          )
+          .map((el) => el.textContent.trim().slice(0, 40)),
+      );
+      check(
+        unseen.length === 0,
+        `${path} can be read before its scripts are there${unseen.length ? `, but not ${unseen.length} texts, such as "${unseen[0]}"` : ""}`,
+      );
+    }
+    await page.goto(`${base}/check`);
+    await page.locator("#pull-link").fill(link);
+    await page.getByRole("button", { name: "Check it" }).click();
+    check(
+      new URL(page.url()).searchParams.get("pr") === link,
+      `a link sent before /check has its scripts opens its check (${page.url()})`,
+    );
+    await page.goto(`${base}/app`);
+    check(
+      await page
+        .getByText("Opening the editor…")
+        .waitFor({ timeout: 5000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "the editor says that it is opening until its scripts are there",
+    );
+    await bare.close();
+
+    const context = await profile(browser, { demoHost: true, phone: true });
+    // A tap on a button before the scripts are there is done once they are, and only the last one.
+    for (const [taps, wanted] of [
+      [["Dark mode", "Menu"], { menu: true, light: false }],
+      [["Menu", "Dark mode"], { menu: false, light: true }],
+    ]) {
+      const tab = await context.newPage();
+      const errors = watch(tab);
+      let arrive;
+      const tapped = new Promise((ok) => (arrive = ok));
+      await tab.route(/\/assets\/.*\.js/, async (route) => {
+        await tapped;
+        await route.fallback();
+      });
+      await tab.goto(`${base}/`, { waitUntil: "commit" });
+      for (const name of taps) await tab.getByLabel(name).or(tab.getByText(name)).first().tap();
+      arrive();
+      await tab.waitForLoadState("networkidle");
+      const got = {
+        menu: await tab.getByRole("menu", { name: "Pages" }).isVisible(),
+        light: await tab.evaluate(() => document.documentElement.dataset.theme === "light"),
+      };
+      check(
+        got.menu === wanted.menu && got.light === wanted.light,
+        `${taps.join(", then ")} tapped before the scripts are there: the last one is done once they are (${JSON.stringify(got)})`,
+      );
+      clean(errors, "an early tap");
+      await tab.evaluate(() => localStorage.clear());
+      await tab.close();
+    }
+    for (const who of ["a visitor", "a person who is signed in"]) {
+      const tab = await context.newPage();
+      if (who !== "a visitor") await emailSignIn(tab, other);
+      const errors = watch(tab);
+      // The page's scripts wait until the link is in the field.
+      let arrive;
+      const typed = new Promise((ok) => (arrive = ok));
+      await tab.route(/\/assets\/.*\.js/, async (route) => {
+        await typed;
+        await route.fallback();
+      });
+      await tab.goto(`${base}/check`, { waitUntil: "commit" });
+      const field = tab.locator("#pull-link");
+      await field.click();
+      await tab.keyboard.type(link);
+      arrive();
+      await tab.waitForLoadState("networkidle");
+      check(
+        (await field.inputValue()) === link &&
+          (await field.evaluate((el) => el === document.activeElement)),
+        `${who}: a link pasted before /check has its scripts stays (it holds "${await field.inputValue()}")`,
+      );
+      const reads = [];
+      tab.on("request", (req) => {
+        if (/_serverFn/.test(req.url()) && /harbor-api/.test(req.postData() ?? ""))
+          reads.push(req.url());
+      });
+      await tab.goto(`${base}/check?pr=example/harbor-api/pull/12`);
+      await tab.locator("[data-pull-check]").waitFor({ timeout: 30_000 });
+      await tab.waitForLoadState("networkidle");
+      check(reads.length === 1, `${who}: a check's link reads it once (${reads.length} times)`);
+      // Back to the form while a check is read: it takes the next link.
+      await tab.goto(`${base}/check`, { waitUntil: "networkidle" });
+      let answer;
+      const left = new Promise((ok) => (answer = ok));
+      await tab.route(/_serverFn/, async (route) => {
+        if (/harbor-api/.test(route.request().postData() ?? "")) await left;
+        await route.fallback().catch(() => {});
+      });
+      await field.fill(link);
+      await tab.getByRole("button", { name: "Check it" }).click();
+      await tab.waitForURL(/pr=/);
+      await tab.goBack();
+      await tab.waitForURL((url) => !url.search);
+      check(
+        await tab
+          .getByRole("button", { name: "Check it" })
+          .and(tab.locator(":enabled"))
+          .waitFor({ timeout: 5000 })
+          .then(
+            () => true,
+            () => false,
+          ),
+        `${who}: Back while a check is read leaves a form that can be sent again`,
+      );
+      answer();
+      clean(errors, `${who}, /check on a slow phone`);
+      await tab.close();
+    }
+    await context.close();
+  }
+
   // The rest needs sign-in, which a build made with VITE_AUTH_ENABLED=false does not have.
   {
     const context = await profile(browser, { demoHost: true });

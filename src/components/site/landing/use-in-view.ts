@@ -1,6 +1,12 @@
 import { useEffect, useState, type RefObject } from "react";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
+/** Whether any of it, but for the window's last strip, can be seen where the page stands. */
+export function onScreen(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  return rect.top < window.innerHeight * 0.96 && rect.bottom > 0;
+}
+
 /**
  * Observes when an element enters the viewport once.
  * Immediately true under prefers-reduced-motion, when IntersectionObserver is
@@ -26,8 +32,7 @@ export function useInView(
       setInView(true);
       return;
     }
-    const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight * 0.96 && rect.bottom > 0) {
+    if (onScreen(el)) {
       setInView(true);
       return;
     }

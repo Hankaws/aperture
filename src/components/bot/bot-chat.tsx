@@ -69,6 +69,7 @@ import type { ProviderId } from "@/lib/billing/plans";
 import { parseMarkdown } from "@/lib/workspace/md-preview";
 import { cn } from "@/lib/utils";
 import { TaskCard } from "./bot-console";
+import { followEnd } from "./follow-end";
 import { FollowUps } from "./follow-ups";
 import { Typing } from "./typing";
 import { useQuote } from "./use-quote";
@@ -270,7 +271,7 @@ export function BotChat({
     };
   }, [botId, repo, kept]);
   useEffect(() => {
-    if (shown) end.current?.scrollIntoView({ block: "nearest" });
+    if (shown) followEnd(end.current, entries.length > 0 || busy);
   }, [entries.length, busy, shown, live, looking.length]);
 
   // Leaving (the bubble closed, another bot chosen): an answer still being written stops.

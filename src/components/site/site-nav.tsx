@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Moon, Sun } from "lucide-react";
 import { applyAppearance, readDensity } from "@/lib/appearance";
+import { useEarlyTap } from "@/lib/early-tap";
 import { AuthSlot } from "./auth-slot";
 import { ApertureMark } from "@/components/ide/logo";
 import { SiteSearch } from "./site-search";
@@ -10,6 +11,7 @@ import { SiteLinks, SiteTabs } from "./site-tabs";
 /** Dark or light. `icon`: a sun or moon button, for a tight row such as the sidebar's foot. */
 export function ThemeToggle({ icon = false }: { icon?: boolean }) {
   const [light, setLight] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const sync = () => setLight(document.documentElement.dataset.theme === "light");
     sync();
@@ -22,10 +24,13 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
     applyAppearance(next, readDensity());
     setLight(next === "light");
   };
+  useEarlyTap(button);
   if (icon)
     return (
       <button
         type="button"
+        ref={button}
+        data-early="theme"
         role="switch"
         aria-checked={!light}
         aria-label="Dark mode"
@@ -39,6 +44,8 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
   return (
     <button
       type="button"
+      ref={button}
+      data-early="theme"
       role="switch"
       aria-checked={!light}
       aria-label="Dark mode"

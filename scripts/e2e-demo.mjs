@@ -736,6 +736,34 @@ try {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       check(wide <= 0, `/bot ${where} does not scroll sideways (${wide}px over)`);
+      // The example chat further down keeps to its newest line without moving the page.
+      const chat = page.locator("[data-chat-scroll]").first();
+      await chat.waitFor({ timeout: 15_000 }).catch(() => {});
+      const stand = () =>
+        page.evaluate(() => {
+          const box = document.querySelector("[data-chat-scroll]");
+          return {
+            hero: Math.round(document.querySelector("main h2").getBoundingClientRect().top),
+            said: Math.round(box?.scrollTop ?? -1),
+            left: Math.round(box ? box.scrollHeight - box.clientHeight - box.scrollTop : -1),
+          };
+        });
+      const opened = await stand();
+      check(
+        opened.hero >= 0 && opened.hero < viewport.height / 2 && opened.said === 0,
+        `/bot ${where} opens at its top, and so does its example chat (${JSON.stringify(opened)})`,
+      );
+      await chat.getByRole("button", { name: "What's broken right now?" }).click();
+      const pressed = await stand();
+      const stop = page.getByRole("button", { name: "Stop the answer" });
+      await stop.waitFor({ timeout: 5000 }).catch(() => {});
+      await stop.waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      const answered = await stand();
+      check(
+        answered.hero === pressed.hero && answered.left <= 1,
+        `/bot ${where}: an answer scrolls in the chat, and the page stays (${JSON.stringify(answered)})`,
+      );
       await page.close();
     }
   }

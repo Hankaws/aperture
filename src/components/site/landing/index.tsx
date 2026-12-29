@@ -135,8 +135,8 @@ export function Landing() {
             </div>
             <Reveal immediate delay={140}>
               <p className="max-w-sm text-lg text-pretty text-muted lg:pt-4">
-                Open-source, deterministic checks for AI agents' pull requests. Paste a link. It
-                says what the agent got wrong, and what it could not check.
+                Open-source, deterministic checks for AI-written pull requests—no LLM guessing. See
+                exact failures, and what still needs human review.
               </p>
             </Reveal>
           </div>

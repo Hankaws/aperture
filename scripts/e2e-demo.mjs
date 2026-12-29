@@ -1370,11 +1370,11 @@ try {
     await page.keyboard.type("harbor demo");
     await page.keyboard.press("Enter");
     const asks = page.getByRole("dialog", { name: "Replace this project?" });
-    await asks.getByText("only in this browser, so they go").waitFor({ timeout: 10_000 });
+    await asks.getByText("It stays in your account").waitFor({ timeout: 10_000 });
     await asks.getByRole("button", { name: "Keep this project" }).click({ timeout: 10_000 });
     check(
       (await asks.count()) === 0 && (await starts("# Another project")),
-      "the demo from the palette asks before it replaces another project, and says what goes",
+      "the demo from the palette asks before it replaces another project, and says who keeps it",
     );
     check(errors.length === 0, `Ctrl+Z console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     rmSync(folder, { recursive: true, force: true });

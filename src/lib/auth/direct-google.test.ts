@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { google } from "better-auth/social-providers";
 import { directGoogle } from "./direct-google.ts";
 
 const settings: Record<string, string> = {
@@ -12,7 +13,11 @@ const settings: Record<string, string> = {
 const get = (key: string) => settings[key];
 
 test("direct Google requires complete configuration", () => {
-  assert.deepEqual(directGoogle(get), { clientId: "example", clientSecret: "test-only" });
+  assert.deepEqual(directGoogle(get), {
+    clientId: "example",
+    clientSecret: "test-only",
+    prompt: "select_account",
+  });
   assert.equal(
     directGoogle(() => undefined),
     undefined,
@@ -48,6 +53,7 @@ test("complete direct Google configuration takes precedence over injected broker
     {
       clientId: "example",
       clientSecret: "test-only",
+      prompt: "select_account",
     },
   );
   for (const missing of Object.keys(settings))
@@ -77,4 +83,19 @@ test("registration requires an explicit HTTPS origin", () => {
       directGoogle((k) => (k === "BETTER_AUTH_URL" ? url : get(k))),
       undefined,
     );
+});
+
+test("direct Google authorization asks returning users to choose an account", async () => {
+  const config = directGoogle(get);
+  assert.ok(config);
+  assert.equal(config.prompt, "select_account");
+  const url = new URL(
+    await google(config).createAuthorizationURL({
+      state: "state",
+      codeVerifier: "verifier",
+      redirectURI: "https://app.example.com/api/auth/callback/google",
+    }),
+  );
+  assert.equal(url.origin, "https://accounts.google.com");
+  assert.equal(url.searchParams.get("prompt"), "select_account");
 });

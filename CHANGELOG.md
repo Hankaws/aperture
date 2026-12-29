@@ -65,6 +65,8 @@ release notes are every line from there down to the previous version.
 ### Changed
 
 - **The linter is on a supported version.** ESLint 9 no longer gets updates, so the project's own code is checked with ESLint 10. Every rule from before still applies, and three new ones find values that nobody reads and errors that lose their cause. The app behaves the same. ([#757](https://github.com/Hankaws/aperture/pull/757))
+- **Google sign-in always shows the account chooser.** Direct Google sign-in lets returning users pick or switch their Google account each time they sign in.
+- **Confirm text without sending early.** Composer leaves Enter and arrow keys to your input method while you choose a character or word. ([#775](https://github.com/Hankaws/aperture/pull/775))
 - **Undo stays clear of Composer.** After you remove a rule, the Undo message appears at the top so you can still switch modes. ([#767](https://github.com/Hankaws/aperture/pull/767))
 - **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.
 

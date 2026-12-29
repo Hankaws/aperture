@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Two privacy modes.** Standard sends the model only the smallest relevant snippets. Enterprise is spec-only: before a request leaves for an external model provider, the server withholds project files, snippets, diffs, tool results, attached files and pictures, so 0% of raw company data reaches it. A deployment can lock Enterprise with `APERTURE_PRIVACY_MODE=enterprise_spec_only`. The landing page explains both modes, `/pricing` adds an Enterprise tier, and `/privacy` describes them.
 - **An internal administration console at /admin.** Aperture staff sign in to a company console with least-privilege roles: Owner, Admin, Support, Billing and Analyst. Owners are bootstrapped by the `APERTURE_ADMIN_OWNER_EMAILS` server secret and cannot be changed from the console; admins manage Support, Billing and Analyst only. Every `/api/admin/*` call checks the session, a verified email, the staff role and the permission on the server, role changes need the site's own origin, and each change is written with its entry in an append-only audit log. Signed-out visitors are sent to sign in, and signed-in people without a staff role see only Access denied.
 
 ### Changed
@@ -23,8 +24,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
-- **Agent Check runs a repository's own verification scripts.** It detects read-only package.json checks such as `golden:check`, `verify` and `check:*`, skips scripts that change files or duplicate existing checks, and reports a failure as red only when it is new compared with the base. ([#771](https://github.com/Hankaws/aperture/pull/771))
-- **Signing in from a link inside another app.** Google signs nobody in inside the window that X, Instagram and other apps open links in. The sign-in page says so there, says how to get to your real browser, and copies the link. ([#768](https://github.com/Hankaws/aperture/pull/768))
+- **Agent Check runs a repository's own verification scripts.** It detects read-only package.json checks such as `golden:check`, `verify` and `check:*`, skips scripts that change files or duplicate existing checks, and reports a failure as red only when it is new compared with the base. ([#771](https://github.com/Hankaws/aperture/pull/771))- **Signing in from a link inside another app.** Google signs nobody in inside the window that X, Instagram and other apps open links in. The sign-in page says so there, says how to get to your real browser, and copies the link. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **`/api/health` says how full the database is.** A full database still answers, so the page called the site healthy while nobody could sign in or save. It now answers 503 once the limit of the host is as good as reached, and Site watch opens its issue at 80%. ([#769](https://github.com/Hankaws/aperture/pull/769))
 - **Tell visitors apart behind another server.** Limits count by a visitor's address, and hosts pass it on in different headers. `/api/health` says which one the site reads, never the address, and `APERTURE_ADDRESS_HEADER` names another. All addresses of one IPv6 line count as one visitor. ([#769](https://github.com/Hankaws/aperture/pull/769))
 - **Copy a short comment from /check.** Finished checks have a Copy PR comment button that copies the verdict, a summary, and an Aperture badge linking back to the result. Links to the site now preview with the new Interlocking Ribbon A mark. ([#762](https://github.com/Hankaws/aperture/pull/762))

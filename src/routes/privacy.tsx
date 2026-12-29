@@ -3,6 +3,7 @@ import { makesCopies } from "@/lib/backup/settings";
 import { pageHead } from "@/lib/page-head";
 import { SitePage } from "@/components/site/site-page";
 import { SiteShell } from "@/components/site/site-shell";
+import { PrivacyModePicker } from "@/components/site/privacy-mode-picker";
 
 export const Route = createFileRoute("/privacy")({
   head: () => pageHead("privacy"),
@@ -208,6 +209,43 @@ function PrivacyPage() {
             middle of a sentence can look like any other word and be sent. A picture is sent as it
             is. Your provider key is not put in the prompt.
           </p>
+
+          <h2 id="privacy-modes" className="mt-10 text-lg font-medium tracking-tight">
+            Two privacy modes
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            A send can run in one of two modes. The server decides which, and checks it before any
+            request leaves for a model provider.
+          </p>
+          <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
+            <li>
+              <span className="text-fg">Mode 1, Standard (the default).</span> Aperture runs retrieval
+              itself. The model gets your instruction and recent chat, the names of the project&apos;s
+              files, a symbol map, and short pieces of the files that matter for the task: files you
+              attach with @ (each cut at 4,000 characters), and up to six open or recently viewed
+              files (each cut at 2,400 characters). Files the agent asks to read come back a piece at
+              a time. The whole project is not dumped into the prompt.
+            </li>
+            <li>
+              <span className="text-fg">Mode 2, Enterprise (spec-only).</span> The model only ever
+              sees specs and instructions written by you, your earlier messages, and Aperture&apos;s
+              own system prompt. Before a request leaves for an external model provider, the server
+              removes project files, snippets, the file tree and symbol map, diffs, selections, the
+              code around the cursor, files the agent read, text files you attached, and pictures.
+              Each removed part is replaced with a note that says it was withheld. 0% of raw company
+              data reaches an external model provider. Tab is off, and external agents, which are
+              handed the project&apos;s files, are refused.
+            </li>
+          </ul>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Enterprise limits what the model provider sees. Aperture&apos;s server still receives the
+            snapshot of the project for that turn, as described above, to run the tools and the
+            checks. A model on this computer is called by your browser tab directly, so nothing goes
+            to an outside provider either way. Replay calls no provider. Text you paste into your own
+            instruction is something you wrote, and it is sent.
+          </p>
+          <PrivacyModePicker />
+
 
           <h2 className="mt-10 text-lg font-medium tracking-tight">Where keys are stored</h2>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">

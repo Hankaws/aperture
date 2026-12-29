@@ -76,6 +76,11 @@ export type AgentInput = {
   images?: AgentImage[];
   /** Nobody is watching this turn (a background run): the agent does not ask, it decides. */
   unattended?: boolean;
+  /**
+   * `enterprise_spec_only` asks for Enterprise: the model gets only what the person wrote.
+   * A deployment locked to Enterprise stays there whatever the request says (`privacy-mode.ts`).
+   */
+  privacyMode?: "standard" | "enterprise_spec_only";
   /** Skills an earlier turn of this change loaded, by path: their checks still have to pass (`skill-checks.ts`). */
   skillsInRun?: string[];
   /**

@@ -63,6 +63,12 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Less work while typing in large projects.** Editing an existing file keeps the sorted file list and reads only the lines shown in the minimap.
+
+- **Direct Google sign-in takes precedence when fully configured.** The Google button signs people in with Google directly even when the Grok broker is set up, while X still signs in through the broker. Without a complete direct Google configuration, the broker keeps signing people in as before.
+
+- **Faster review of proposed edits.** The editor reuses the file comparison to show warnings on added lines.
+
 - **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
 
 - **The Editor card on the home page matches its description.** Composer sits below the code at every screen size, and the description is shorter.
@@ -112,6 +118,7 @@ release notes are every line from there down to the previous version.
 - **A link pasted into Check a pull request stays.** Pasted while the page was still loading, it vanished again. The form and its examples work from the start, Back leaves a form that can be sent again, and a check's link is read once instead of two or three times. ([#759](https://github.com/Hankaws/aperture/pull/759))
 - **The Bots page opens at its top.** It scrolled itself down to the example chat. ([#759](https://github.com/Hankaws/aperture/pull/759))
 - **The editor says that it is opening** while a slow connection still loads it. ([#759](https://github.com/Hankaws/aperture/pull/759))
+- **Long streamed replies are read faster.** When a model sends one line in many small pieces, Aperture gathers the bytes and decodes them together instead of decoding every piece.
 - **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
 - **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
 - **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))

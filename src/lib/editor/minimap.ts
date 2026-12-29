@@ -1,9 +1,10 @@
+import type { Text } from "@codemirror/state";
 import type { LineMark } from "./marks";
 import { ED, SYN } from "./theme.ts";
 
 export function paintMinimap(
   host: HTMLElement,
-  text: string,
+  doc: Text,
   scrollTop: number,
   clientHeight: number,
   scrollHeight: number,
@@ -11,12 +12,12 @@ export function paintMinimap(
 ) {
   const h = host.clientHeight || 200;
   const w = host.clientWidth || 52;
-  const lines = text.split("\n");
-  const max = Math.min(lines.length, 900);
+  const max = Math.min(doc.lines, 900);
+  const lines = doc.iterLines(1, max + 1);
   const lineH = h / Math.max(max, 1);
   const bars: string[] = [];
   for (let i = 0; i < max; i += 1) {
-    const t = (lines[i] ?? "").trim();
+    const t = lines.next().value.trim();
     if (!t) continue;
     const comment = t.startsWith("//") || t.startsWith("#") || t.startsWith("*");
     const width = Math.min(w - 8, Math.max(6, t.length * 1.15));
@@ -25,7 +26,7 @@ export function paintMinimap(
     );
   }
   // A tick per marked line, at the line's place in the whole file, so problems below the fold show.
-  const total = Math.max(lines.length, 1);
+  const total = doc.lines;
   const ticks = [...new Map(marks.map((mark) => [mark.line, mark])).values()].map((mark) => {
     const worst = marks.some((m) => m.line === mark.line && m.severity === "error")
       ? "error"

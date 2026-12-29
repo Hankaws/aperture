@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SitePage, SiteShell } from "@/components/site/site-page";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { EDITOR_FEATURES, type EditorFeature } from "@/components/site/editor-features";
 
 export const Route = createFileRoute("/editor")({

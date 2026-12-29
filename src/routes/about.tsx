@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SitePage, SiteShell } from "@/components/site/site-page";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { Reveal } from "@/components/site/landing/reveal";
 
 export const Route = createFileRoute("/about")({

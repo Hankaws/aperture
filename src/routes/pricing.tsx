@@ -1,6 +1,7 @@
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SitePage, SiteShell } from "@/components/site/site-page";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { PricingTable } from "@/components/site/pricing-table";
 import { useAccount } from "@/lib/billing/use-account";
 import { showPricing } from "@/lib/billing/pricing-visible";

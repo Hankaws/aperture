@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { SitePage, SiteShell } from "@/components/site/site-page";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 

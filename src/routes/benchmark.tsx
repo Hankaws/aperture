@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SitePage, SiteShell } from "@/components/site/site-page";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { cn } from "@/lib/utils";
 import data from "@/lib/bench/results.json";
 import repo from "@/lib/bench/large-repo.json";

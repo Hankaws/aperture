@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { SiteShell } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { FRAME } from "./frame";
 import { DrawerContext } from "./sidebar-context";

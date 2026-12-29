@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { makesCopies } from "@/lib/backup/settings";
 import { pageHead } from "@/lib/page-head";
-import { SitePage, SiteShell } from "@/components/site/site-page";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 
 export const Route = createFileRoute("/privacy")({
   head: () => pageHead("privacy"),

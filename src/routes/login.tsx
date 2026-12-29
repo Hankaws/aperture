@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InAppNote } from "@/components/site/in-app-note";
 import { SiteNav } from "@/components/site/site-nav";
-import { SitePage, SiteShell } from "@/components/site/site-page";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { ApertureMark } from "@/components/ide/logo";
 import { Skeleton } from "@/components/ui/skeleton";
 

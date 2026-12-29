@@ -1315,6 +1315,125 @@ test("a follow-up on a move that waits keeps what was typed before it and after 
   );
 });
 
+const remove = (path) => ["delete_file", { path, confidence: 1 }];
+const START = { "notes.txt": "one\ntwo\nthree\n", "other.txt": "other\n" };
+
+test("what a follow-up takes back waits no more, and is not in the files after Apply", async () => {
+  const { "notes.txt": notes, "other.txt": other } = START;
+  const draft = edit("draft.txt", "", "draft\n");
+  const cases = {
+    "a new file removed": [[draft, edit("other.txt", "other", "OTHER")], [remove("draft.txt")]],
+    "a new file renamed": [[draft], [move("draft.txt", "final.txt")]],
+    "a moved file moved on": [[move("notes.txt", "a.txt")], [move("a.txt", "b.txt")]],
+    "a moved file moved back": [[move("notes.txt", "a.txt")], [move("a.txt", "notes.txt")]],
+    "a changed line as it was": [
+      [edit("notes.txt", "one", "ONE")],
+      [edit("notes.txt", "ONE", "one")],
+    ],
+    "a removed file made again": [[remove("notes.txt")], [edit("notes.txt", "", notes)]],
+  };
+  const after = {
+    "a new file removed": { "notes.txt": notes, "other.txt": "OTHER\n" },
+    "a new file renamed": { ...START, "final.txt": "draft\n" },
+    "a moved file moved on": { "other.txt": other, "b.txt": notes },
+  };
+  for (const [what, [first, next]] of Object.entries(cases)) {
+    fresh(START);
+    await say("First", [first]);
+    await say("Then", [next]);
+    assert.match(ws().messages.at(-1).content, /Taken back: /, what);
+    // Nothing is left to apply where all of it was taken back.
+    assert.equal(shown().length > 0, what in after, what);
+    applyAll();
+    assert.deepEqual(ws().files, after[what] ?? START, what);
+    assert.equal(shown().length, 0, what);
+  }
+});
+
+test("a file moved away and back with a change is that change, and goes in on its own", async () => {
+  await say("Move it", [[move("notes.txt", "a.txt")]]);
+  await say("Leave it there", [[move("a.txt", "notes.txt"), edit("notes.txt", "one", "ONE")]]);
+  assert.equal(row("notes.txt").movedFrom, undefined);
+  applyOne("notes.txt");
+  assert.deepEqual(ws().files, { ...START, "notes.txt": "ONE\ntwo\nthree\n" });
+  assert.equal(shown().length, 0);
+});
+
+test("a change that several follow-ups made is taken back whole, and typed lines stay", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Raise two", [[edit("notes.txt", "two", "TWO")]]);
+  type("notes.txt", "three", "three, typed");
+  await say("Never mind", [[edit("notes.txt", "ONE\nTWO", "one\ntwo")]]);
+  assert.equal(shown().length, 0);
+  assert.equal(text("notes.txt"), "one\ntwo\nthree, typed\n");
+  // And a value hidden from the agent does not make it a change.
+  fresh({ "app.yml": 'password: "correct-horse-battery"\nname: one\n' });
+  await say("Rename", [[edit("app.yml", "name: one", "name: two")]]);
+  await say("Never mind", [[edit("app.yml", "name: two", "name: one")]]);
+  assert.match(ws().messages.at(-1).content, /Taken back: app\.yml/);
+  assert.equal(shown().length, 0);
+});
+
+test("a change applied while the agent takes it back is undone by the reply's own change", async () => {
+  for (const [first, back] of [
+    [edit("draft.txt", "", "draft\n"), remove("draft.txt")],
+    [edit("notes.txt", "one", "ONE"), edit("notes.txt", "ONE", "one")],
+    [remove("notes.txt"), edit("notes.txt", "", START["notes.txt"])],
+  ]) {
+    fresh(START);
+    await say("First", [[first]]);
+    await say("Never mind", [() => (applyAll(), [back])]);
+    assert.equal(shown().length, 1);
+    assert.equal(asked(), 0);
+    applyAll();
+    assert.deepEqual(ws().files, START);
+  }
+  // One that was rejected meanwhile has nothing left to take back.
+  await say("First", [[edit("notes.txt", "one", "ONE")]]);
+  await say("Never mind", [() => (ws().rejectAllPending(), [edit("notes.txt", "ONE", "one")])]);
+  assert.equal(shown().length, 0);
+});
+
+test("an outside agent and a background job take back what waits too", async () => {
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  outsider.will(() => [edits("/notes.txt", "ONE", "one"), says("Back as it was.")]);
+  await app.submitAgent("Never mind", "composer", null, { phase: "skip", agentId: OUTSIDER });
+  assert.equal(shown().length, 0);
+
+  for (const agent of AGENTS) {
+    fresh(START);
+    await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+    let finish = queue("Never mind", agent, "notes.txt", "ONE", "one");
+    app.openJobInComposer(await finish());
+    assert.equal(shown().length, 0, agent);
+    assert.deepEqual(ws().copies, [], agent);
+
+    // Applied before the job was opened, it is a change back.
+    await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+    finish = queue("Never mind", agent, "notes.txt", "ONE", "one");
+    applyAll();
+    app.openJobInComposer(await finish());
+    applyAll();
+    assert.deepEqual(ws().files, START, agent);
+  }
+});
+
+test("a background run whose repair removes its new file and puts a line back has neither", async () => {
+  const broken = edit("data.json", "", '{"a": ');
+  const run = await runInBackground(
+    "Raise both",
+    [broken, edit("notes.txt", "one", "ONE"), edit("other.txt", "other", "OTHER")],
+    // Told in the same turn that a check is red, and changes nothing yet.
+    "Done.",
+    [remove("data.json"), edit("notes.txt", "ONE", "one")],
+  );
+  assert.equal(run.fixed, true);
+  assert.deepEqual(
+    run.edits.map((change) => change.path),
+    ["other.txt"],
+  );
+});
+
 test("moving or removing a file with a hidden value asks nothing when nobody changed it", async () => {
   const file = 'password: "correct-horse-battery"\nname: one\n';
   fresh({ "app.yml": file, "old.yml": file });

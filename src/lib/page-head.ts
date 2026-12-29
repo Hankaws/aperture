@@ -80,7 +80,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
   docs: {
     title: "Docs",
     description:
-      "A short overview of Aperture: the editor that checks a change before you apply it, Agent Check on every pull request, and the bot.",
+      "A short overview of Aperture: deterministic checks for an agent's pull request, in the editor, with Agent Check on every pull request, and the bot.",
   },
   botAgents: {
     title: "Connect an agent",

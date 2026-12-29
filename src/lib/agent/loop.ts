@@ -57,6 +57,7 @@ import { sandboxAsk } from "@/lib/sandbox/policy";
 import { scriptApprovalFor } from "./approval-scope";
 import { APPROVAL_EXPIRED, sandboxApprovalFor } from "@/lib/sandbox/approval";
 import type { ProjectExecutionPolicy } from "./execution-policy";
+import { takesBack } from "@/lib/workspace/edits";
 import { mergeEdits as overlayEdits } from "@/lib/workspace/preview-check";
 import {
   chooseVerifyScript,
@@ -194,29 +195,33 @@ function toPlainArgs(
   return out;
 }
 
-function mergeEdits(edits: ProposedEdit[]): ProposedEdit[] {
+/**
+ * One edit a file, from the project's text to where the turn left it. What leaves the file as the project has it is
+ * nothing, unless a change `waited` for that file: then the editor has to hear that it was taken back.
+ */
+function mergeEdits(
+  edits: ProposedEdit[],
+  project: Record<string, string>,
+  waited: Set<string>,
+): ProposedEdit[] {
   const byPath = new Map<string, ProposedEdit>();
   for (const edit of edits) {
     const prev = byPath.get(edit.path);
-    if (!prev) {
-      byPath.set(edit.path, { ...edit });
-      continue;
-    }
     // The last edit says whether the file is there at the end: a file written
-    // again after a move away is a change, one created and moved on is nothing.
-    if (edit.deleted && prev.oldText === "" && !prev.deleted) {
-      byPath.delete(edit.path);
-      continue;
-    }
-    byPath.set(edit.path, {
-      ...edit,
-      oldText: prev.oldText,
-      newText: edit.newText,
-      description: `${prev.description}; ${edit.description}`,
-      ...(prev.movedFrom && { movedFrom: prev.movedFrom }),
-    });
+    // again after a move away is a change.
+    const next: ProposedEdit = prev
+      ? {
+          ...edit,
+          oldText: prev.oldText,
+          description: `${prev.description}; ${edit.description}`,
+          ...(prev.movedFrom && !edit.deleted && { movedFrom: prev.movedFrom }),
+        }
+      : { ...edit };
+    // Moved away and back again.
+    if (next.movedFrom === next.path) delete next.movedFrom;
+    byPath.set(edit.path, next);
   }
-  return [...byPath.values()];
+  return [...byPath.values()].filter((edit) => waited.has(edit.path) || !takesBack(edit, project));
 }
 
 function buildContextMessage(
@@ -435,8 +440,16 @@ export async function runLoop(
     deadline === null ? null : setTimeout(() => timeUp.abort(), Math.max(0, deadline - Date.now()));
   const stepSignal =
     deadline === null ? signal : signal ? AbortSignal.any([signal, timeUp.signal]) : timeUp.signal;
+  const original = Object.fromEntries(input.files.map((file) => [file.path, file.content]));
+  const waited = new Set((input.pendingEdits ?? []).map((edit) => edit.path));
+  const merged = (edits: ProposedEdit[]) => mergeEdits(edits, original, waited);
+  /** Took back a change that waited. One that waited has the real text of a file, and what the turn wrote has not. */
+  const isTakenBack = (edit: ProposedEdit) =>
+    takesBack(edit, original) ||
+    (waited.has(edit.path) &&
+      takesBack({ ...edit, oldText: redactSecrets(edit.oldText, edit.path) }, original));
   const editsKeyOf = (edits: ProposedEdit[]) =>
-    JSON.stringify(mergeEdits(edits).map((e) => [e.path, e.newText]));
+    JSON.stringify(merged(edits).map((e) => [e.path, e.newText]));
   const reviewTally = { kept: 0, dropped: 0 };
   // The compiler sees the whole project, not just the files in the prompt (some
   // clipped to fit): the files as sent, with what this run has staged since.
@@ -556,7 +569,7 @@ export async function runLoop(
               allowed ?? undefined,
               approvalId,
               input.projectId ?? null,
-              mergeEdits(ctx.edits),
+              merged(ctx.edits),
             );
             if (ask && approvalId && !result.ran && result.text.includes(APPROVAL_EXPIRED))
               await hold();
@@ -734,7 +747,8 @@ export async function runLoop(
     },
     steps: number,
   ): Promise<AgentResult> => {
-    const edits = body.edits;
+    const edits = body.edits.filter((edit) => !isTakenBack(edit));
+    const back = body.edits.filter(isTakenBack).map((edit) => edit.path);
     // The recap describes this turn's change; a follow-up that changed nothing (a browser run's report) has none.
     const changed = edits.some(
       (e) => !(input.pendingEdits ?? []).some((p) => p.id === e.id && p.newText === e.newText),
@@ -755,6 +769,8 @@ export async function runLoop(
     const skillLines = skillResults ? skillCheckLines(skillResults).join("\n") : "";
     const verifiedText = [
       text,
+      back.length > 0 &&
+        `Taken back: ${back.slice(0, 8).join(", ")}${back.length > 8 ? ", …" : ""}`,
       cut && !body.incomplete ? CUT_OFF : "",
       line,
       skillLines,
@@ -796,7 +812,7 @@ export async function runLoop(
   let stepsTaken = 0;
   /** Ends a turn cut short by the step limit or the time limit, keeping what it staged. */
   const stopEarly = async (why: "steps" | "time", steps: number): Promise<AgentResult> => {
-    const staged = mergeEdits(ctx.edits);
+    const staged = merged(ctx.edits);
     const awaitingBuild = phase === "plan" && ctx.plan.length > 0;
     const text = awaitingBuild
       ? planReadyText(undefined)
@@ -961,7 +977,7 @@ export async function runLoop(
             {
               text: withReviewLine(completion.content ?? "", reviewTally.kept, reviewTally.dropped),
               traces,
-              edits: mergeEdits(ctx.edits),
+              edits: merged(ctx.edits),
               plan: ctx.plan,
             },
             step + 1,
@@ -989,7 +1005,7 @@ export async function runLoop(
             step + 1,
           );
         }
-        const staged = mergeEdits(ctx.edits);
+        const staged = merged(ctx.edits);
         const fix = await checkStaged(staged);
         if (fix === undefined) return { ok: false, error: "Stopped." };
         // Only a real failure of the edits is worth a fix. Hand it back as
@@ -1083,7 +1099,7 @@ export async function runLoop(
             outcome.call.name === "move_file" ||
             outcome.call.name === "delete_file";
           if (edited || outcome.call.name === "note_diff")
-            emit({ type: "edits", edits: mergeEdits(ctx.edits) });
+            emit({ type: "edits", edits: merged(ctx.edits) });
           if (edited) editResults.push(outcome.result);
           messages.push({
             role: "tool",
@@ -1103,7 +1119,7 @@ export async function runLoop(
           {
             text: ctx.question ? questionReply(completion.content, ctx.question) : approvalText,
             traces,
-            edits: mergeEdits(ctx.edits),
+            edits: merged(ctx.edits),
             plan: ctx.plan,
             ...(ctx.question ? { question: ctx.question } : {}),
             ...(held ? { sandboxApproval: held } : {}),
@@ -1116,7 +1132,7 @@ export async function runLoop(
           {
             text: withReviewLine(completion.content ?? "", reviewTally.kept, reviewTally.dropped),
             traces,
-            edits: mergeEdits(ctx.edits),
+            edits: merged(ctx.edits),
             plan: ctx.plan,
           },
           step + 1,
@@ -1126,7 +1142,7 @@ export async function runLoop(
         const stop = editTurnStop(editResults);
         // A reply that was cut short may have had more to do than the edit that did arrive.
         if (stop === "stop" || (stop === "settle" && !torn && !cut)) {
-          const staged = mergeEdits(ctx.edits);
+          const staged = merged(ctx.edits);
           if (stop === "settle" && !checkedInTurn) {
             const prompt = inTurnCheckPrompt(ctx.files, staged);
             if (prompt) {
@@ -1151,7 +1167,7 @@ export async function runLoop(
               text:
                 stop === "stop"
                   ? "Not staged. Confidence was below 0.8."
-                  : completion.content.trim() || "Staged.",
+                  : completion.content.trim() || (staged.every(isTakenBack) ? "Done." : "Staged."),
               traces,
               edits: staged,
               plan: ctx.plan,
@@ -1168,7 +1184,7 @@ export async function runLoop(
       // A browser run only starts when the turn ends, and a model that keeps
       // re-running tests before it stages anything used to spend the whole budget.
       if (browserRun || scriptsWithoutEdits >= 2) {
-        const staged = mergeEdits(ctx.edits);
+        const staged = merged(ctx.edits);
         const text = browserRun
           ? staged.length > 0
             ? "Staged. Tests run in your browser next."

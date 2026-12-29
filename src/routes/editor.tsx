@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
-import { SiteNav } from "@/components/site/site-nav";
-import { SiteFooter } from "@/components/site/site-footer";
+import { SitePage } from "@/components/site/site-page";
+import { SiteShell } from "@/components/site/site-shell";
 import { EDITOR_FEATURES, type EditorFeature } from "@/components/site/editor-features";
 
 export const Route = createFileRoute("/editor")({
@@ -37,13 +37,11 @@ function EditorTour() {
   const withShot = EDITOR_FEATURES.filter((f) => f.shot);
   const rest = EDITOR_FEATURES.filter((f) => !f.shot);
   return (
-    <div className="min-h-dvh bg-bg text-fg">
-      <SiteNav />
-      <main className="mx-auto max-w-4xl px-4 pt-12 pb-20 sm:px-5 sm:pt-20">
-        <h1 className="max-w-3xl text-[clamp(2.8rem,7vw,5rem)] leading-[0.92] font-medium tracking-[-0.03em] text-balance">
-          The editor knows your code.
-        </h1>
-        <p className="mt-6 max-w-xl text-lg text-pretty text-muted">
+    <SiteShell>
+      <main className={SitePage.main}>
+        <p className={SitePage.eyebrow}>Editor</p>
+        <h1 className={SitePage.title + " max-w-3xl"}>The editor knows your code.</h1>
+        <p className="mt-4 max-w-xl text-lg text-pretty text-muted">
           Aperture runs the TypeScript compiler in your browser tab, the same one that checks every
           change before you apply it. It loads the first time you type in a file. Nothing is
           installed and nothing is sent anywhere.
@@ -76,7 +74,6 @@ function EditorTour() {
           </Link>
         </section>
       </main>
-      <SiteFooter />
-    </div>
+    </SiteShell>
   );
 }

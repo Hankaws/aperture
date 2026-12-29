@@ -61,7 +61,9 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
           type="button"
           onClick={openComposer}
           className={cn(
-            "inline-flex min-w-0 max-w-full items-center gap-1.5 hover:text-fg",
+            "inline-flex max-w-full items-center gap-1.5 hover:text-fg",
+            // Only its detail can be cut short: without one, it would run into what is beside it.
+            task.detail ? "min-w-0" : "shrink-0",
             task.kind === "running" && "shimmer-text",
             task.kind === "awaiting" && "text-ok",
             task.kind === "ready" && "text-fg",
@@ -86,7 +88,7 @@ export function StatusBar({ aiLabel }: { aiLabel: string }) {
             className="hidden shrink-0 text-fg sm:inline"
             title="Edited since you last saved (Ctrl/⌘+S runs its save hooks). Your work is kept in this browser either way."
           >
-            {dirty} unsaved
+            {dirty} edited
           </span>
         )}
         {staged > 0 && (

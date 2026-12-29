@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { FolderOpen, Github, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { quoteRun } from "@/lib/billing/cost";
+import { useAccount } from "@/lib/billing/use-account";
 import { FIRST_RUN_KEY, firstRunTips, firstRunVisible } from "@/lib/editor/first-run";
 import { useIdeUi } from "@/lib/ui-store";
 import { pickFolder } from "@/lib/workspace/import-bridge";
@@ -16,6 +18,8 @@ export function FirstRunGuide({ replay }: { replay: boolean }) {
   // Hidden until the browser says otherwise, so the server render and a returning visitor never flash it.
   const [visible, setVisible] = useState(false);
   const ownKey = useIdeUi((s) => s.aiMode !== "replay");
+  const { account } = useAccount();
+  const answers = account !== null && !quoteRun(account).blockReason;
   const setGithubOpen = useIdeUi((s) => s.setGithubOpen);
   const setHelpOpen = useIdeUi((s) => s.setHelpOpen);
 
@@ -113,7 +117,7 @@ export function FirstRunGuide({ replay }: { replay: boolean }) {
                         "h-7 text-xs",
                       )}
                     >
-                      Add a key
+                      {answers ? "Your models" : "Add a key"}
                     </Link>
                   )}
                 </div>

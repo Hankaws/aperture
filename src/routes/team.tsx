@@ -21,7 +21,7 @@ function TeamPage() {
   if (!user) return <Navigate to="/login" search={{ next: "/team" }} />;
   return (
     <AppShell landmark={false}>
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+      <main id="main" className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">Account</p>
         <h1 className="mt-2 text-3xl font-medium tracking-tight">Team console</h1>
         <p className="mt-2 text-sm text-muted">

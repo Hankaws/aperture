@@ -7,6 +7,10 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **A console for your company's team.** `/team` shows who is in a Team plan's team and what each person may do: the owner gives roles, admins add and remove members, and the new viewer role sees everything and changes nothing. A log lists every change to the name, members, roles and seats. ([#792](https://github.com/Hankaws/aperture/pull/792))
+
 ## 0.57.0 - 2026-12-29
 
 ### Added

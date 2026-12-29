@@ -22,7 +22,7 @@ export function PrivacyModePicker() {
   useEffect(() => setMode(PrivacyChoice.read()), []);
 
   return (
-    <fieldset className="mt-4 rounded-2xl border border-border bg-surface p-4">
+    <fieldset className="mt-4 min-w-0 rounded-2xl border border-border bg-surface p-4">
       <legend className="px-1 text-sm font-medium text-fg">Privacy mode in this browser</legend>
       <div className="mt-1 grid gap-2 sm:grid-cols-2">
         {OPTIONS.map((option) => (
@@ -53,8 +53,8 @@ export function PrivacyModePicker() {
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted">
         Kept in this browser and sent with each request. A deployment started with{" "}
-        <span className="text-fg">APERTURE_PRIVACY_MODE=enterprise_spec_only</span> stays on
-        Enterprise whatever is picked here.
+        <span className="text-fg">APERTURE_PRIVACY_MODE</span> set to Enterprise stays on Enterprise
+        whatever is picked here.
       </p>
     </fieldset>
   );

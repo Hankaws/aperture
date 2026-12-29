@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Copy a short comment from /check.** Finished checks have a Copy PR comment button that copies the verdict, a summary, and an Aperture badge linking back to the result. Links to the site now preview with the new Interlocking Ribbon A mark.
+- **/check counts its funnel.** The server counts, per day in the existing `event_counts` table, pull request links submitted on Check a PR, checks that came back by verdict, checks that failed by reason, and runtime and changed-file ranges. Numbers only: no link, repository, address, account or code. `/api/counts` shows them, with drop-off as submitted less completed and failed.
 - **A check warns when an edit narrows the values a contract accepts.** When a change drops a value that a list of allowed values, a `z.enum`, a `switch`, a `.includes` check or a union of literal types used to accept, the check shows an amber Contracts row that names the values that are no longer accepted. It is a warning, not a failure. ([#737](https://github.com/Hankaws/aperture/pull/737))
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
 - **The Check card is the chart again.** The red line on that card is gone.
@@ -61,6 +63,10 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
+
+- **The Editor card on the home page matches its description.** Composer sits below the code at every screen size, and the description is shorter.
+- **Updated the Aperture logo to the Interlocking Ribbon A mark.** Replaced the browser favicon (`public/favicon.svg`) and the inline `ApertureMark` icon (`src/components/ide/logo.tsx`) with the new three-blade monogram.
 - **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
 
@@ -106,6 +112,8 @@ release notes are every line from there down to the previous version.
 - **A link pasted into Check a pull request stays.** Pasted while the page was still loading, it vanished again. The form and its examples work from the start, Back leaves a form that can be sent again, and a check's link is read once instead of two or three times. ([#759](https://github.com/Hankaws/aperture/pull/759))
 - **The Bots page opens at its top.** It scrolled itself down to the example chat. ([#759](https://github.com/Hankaws/aperture/pull/759))
 - **The editor says that it is opening** while a slow connection still loads it. ([#759](https://github.com/Hankaws/aperture/pull/759))
+- **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
+- **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
 - **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))
 - **Installing with another Node than we support gives a warning.** Aperture needs Node 22, from 22.13 on, because its packages do. The README said 22.6. ([#754](https://github.com/Hankaws/aperture/pull/754))
 - **A tab stays usable when the site goes back to an older version.** A tab opened on a version since the TanStack update of 26 December, which is in no release yet, took every reply of 0.56.1 for an error. It said that the project could not be saved or loaded, and in some cases what was typed was not saved until the page was reloaded. The page now reads those replies, and the check that goes to the new version and back fails on any such message. ([#749](https://github.com/Hankaws/aperture/pull/749))

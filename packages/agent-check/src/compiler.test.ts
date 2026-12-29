@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  CompilerModules,
   bundledCompiler,
   compilerAt,
   compilerFor,
@@ -100,4 +101,21 @@ test("Aperture Bot's questions about a checkout use the compiler its checks woul
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("compiler modules are unwrapped only when they provide the compiler APIs", () => {
+  const compiler = bundledCompiler().ts;
+  assert.equal(CompilerModules.resolve(compiler), compiler);
+  assert.equal(CompilerModules.resolve({ default: compiler }), compiler);
+  assert.equal(CompilerModules.resolve({ default: { default: compiler } }), compiler);
+  // A compiler that is itself usable wins over an unusable default property.
+  const withDefault = { ...compiler, default: {} };
+  assert.equal(CompilerModules.resolve(withDefault), withDefault);
+  assert.equal(CompilerModules.resolve({}), null);
+  assert.equal(CompilerModules.resolve({ version: "7.0.2" }), null);
+  assert.equal(CompilerModules.resolve(null), null);
+  const cyclic: { default?: unknown } = {};
+  cyclic.default = cyclic;
+  assert.equal(CompilerModules.resolve(cyclic), null);
+  assert.ok(CompilerModules.resolve(compilerFor(7).ts));
 });

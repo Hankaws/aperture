@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
+import { PackagedCompilerFixture } from "./packaged-compiler-fixture.ts";
 import { importersOf, staticChangeChecks, typecheckChange } from "./static-checks.ts";
 
 const libDir = dirname(createRequire(import.meta.url).resolve("typescript/lib/lib.d.ts"));
@@ -106,4 +107,39 @@ test("typecheckChange skips files excluded by their package tsconfig include sco
   );
   assert.ok(result && result.state === "done");
   assert.deepEqual(result.after, {});
+});
+
+test("packaged checks for TypeScript 6 and 7 still catch syntax and type errors", async () => {
+  await PackagedCompilerFixture.run((compilerFor) => {
+    for (const major of [6, 7]) {
+      const compiler = compilerFor(major);
+      assert.match(compiler.version, /^6\.0\./);
+      const rowsFor = (text: string) =>
+        Object.fromEntries(
+          staticChangeChecks({
+            tsc: compiler.ts,
+            readLib: compiler.readLib,
+            cache: new Map(),
+            before: project,
+            changes: { "src/price.ts": text },
+            deleted: [],
+            tests: NOT_RUN,
+          }).map((row) => [row.id, row]),
+        );
+
+      const good = rowsFor(
+        "export function formatPrice(cents: number): string {\n  return String(cents + 1);\n}\n",
+      );
+      assert.notEqual(good.types!.status, "fail", good.types!.detail);
+
+      const wrongType = rowsFor(
+        "export function formatPrice(cents: number): string {\n  return cents;\n}\n",
+      );
+      assert.equal(wrongType.types!.status, "fail");
+      assert.match(wrongType.types!.detail, /TS2322/);
+
+      const brokenSyntax = rowsFor("export function formatPrice( {\n");
+      assert.equal(brokenSyntax.parse!.status, "fail");
+    }
+  });
 });

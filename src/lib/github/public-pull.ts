@@ -13,6 +13,7 @@ import { parsePullLink, pullLinkFromPath, type PullLink } from "./pull-link";
 import { limitedResult, type Reader } from "./read-limit";
 import { isSampleCheckPull, sampleCheckResult } from "./public-check-sample";
 import type { PublicCheckResult } from "./public-pull.server";
+import { countCheck, outcomeEvents } from "@/lib/check-funnel";
 
 export type { PublicCheckResult, PublicPull } from "./public-pull.server";
 
@@ -23,12 +24,14 @@ export const checkPublicPull = createServerFn({ method: "POST" })
   .middleware([publicCallerMiddleware])
   .handler(async ({ data, context }): Promise<PublicCheckResult> => {
     const link = parsePullLink(data.pr) ?? pullLinkFromPath(data.pr);
-    if (!link)
+    if (!link) {
+      await countCheck(["check_failed_bad_link"]);
       return {
         ok: false,
         error:
           "That is not a pull request link. Paste one like https://github.com/owner/repo/pull/12.",
       };
+    }
     // The test site's recorded sample (`public-check-sample.ts`), for the accessibility audit.
     if (isSampleCheckPull(link)) {
       const { EmailPassword } = await import("@/lib/auth/email-password");
@@ -49,7 +52,20 @@ export const checkPublicPull = createServerFn({ method: "POST" })
     }
     const { foundOr } = await reader();
     // Only a check that reads GitHub is counted.
-    return foundOr(link, () => checkFor(context.userId, link));
+    // The /check funnel (check-funnel.ts): counted on the server, as numbers per day only.
+    await countCheck(["check_submitted"]);
+    const started = Date.now();
+    let result: PublicCheckResult;
+    try {
+      // Counted here, so a result kept from an earlier check (foundOr) counts as one that came back.
+      result = await foundOr(link, () => checkFor(context.userId, link));
+    } catch (error) {
+      // checkFor answers its own failures; this is one from outside it.
+      await countCheck(outcomeEvents({ ok: false, error: "" }, Date.now() - started, "error"));
+      throw error;
+    }
+    await countCheck(outcomeEvents(result, Date.now() - started));
+    return result;
   });
 
 async function checkFor(userId: string | null, link: PullLink): Promise<PublicCheckResult> {

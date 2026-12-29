@@ -109,6 +109,24 @@ test("ambient modules named by a string parse in TypeScript, and an error inside
   assert.notDeepEqual(scriptIssues("a.js", "module 'x' {}\n"), []);
 });
 
+test("a default inside a destructured parameter that has a default parses", () => {
+  assert.deepEqual(scriptIssues("a.js", "const f = ([a = 1, { b = 2 }] = []) => a + b;\n"), []);
+  assert.deepEqual(scriptIssues("a.js", "const f = ([a = 1, { b = 2 }] = []) => a + ;\n"), [
+    "parse error at line 1",
+  ]);
+});
+
+test("a quote left open is reported on its own line", () => {
+  assert.deepEqual(scriptIssues("a.ts", "const a = 1;\nconst b = \"x';\nconst c = 2;\n"), [
+    "parse error at line 2",
+  ]);
+  assert.deepEqual(scriptIssues("a.js", "import a from './a;\r\na();\r\n"), [
+    "parse error at line 1",
+  ]);
+  // A string that is closed, with the mistake on the line after it.
+  assert.deepEqual(scriptIssues("a.js", "const a = 'x'\nconst 1;\n"), ["parse error at line 2"]);
+});
+
 test("a module name with mismatched quotes is still an error", () => {
   assert.deepEqual(scriptIssues("a.ts", "declare module \"x' {}\n"), ["parse error at line 1"]);
 });

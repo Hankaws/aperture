@@ -6,7 +6,7 @@
  * (the DOM library's iterable `NodeListOf`), and one on 5 checked with 6 would go red on options 6
  * deprecated: so the project's own version decides.
  *
- * In the action and the npm package, 6.0 sits beside the bundle (`ts6/typescript.js` and its
+ * In the action and the npm package, 6.0 sits beside the bundle (`ts6/typescript.cjs` and its
  * libraries in `lib6/`) and is only read when a project needs it. From source it is the local
  * `aperture-typescript6` package (packages/agent-check/ts6), which installs it out of the root so
  * the repository's own `tsc` stays 5.9.
@@ -171,14 +171,40 @@ export function sixLibDir(): string {
   return dirname(inside.resolve("typescript/lib/lib.d.ts"));
 }
 
+/** Resolves the compiler APIs from CommonJS modules and their default-export wrappers. */
+export class CompilerModules {
+  static resolve(module: unknown): Ts | null {
+    let current = module;
+    const seen = new Set<unknown>();
+    while (
+      current !== null &&
+      (typeof current === "object" || typeof current === "function") &&
+      !seen.has(current)
+    ) {
+      seen.add(current);
+      const candidate = current as Record<string, unknown>;
+      if (
+        typeof candidate.version === "string" &&
+        typeof candidate.parseConfigFileTextToJson === "function" &&
+        typeof candidate.createProgram === "function" &&
+        typeof candidate.createSourceFile === "function"
+      ) {
+        return current as unknown as Ts;
+      }
+      current = candidate.default;
+    }
+    return null;
+  }
+}
+
 /** TypeScript 6.0, or null when this build does not carry it. */
 export function typescriptSix(): Compiler | null {
   if (six !== undefined) return six;
   try {
-    const local = join(hereDir(), "ts6", "typescript.js");
-    const mod = load()(existsSync(local) ? local : SIX) as Ts & { default?: Ts };
-    const ts6 = (mod.default ?? mod) as Ts;
-    six = { ts: ts6, readLib: libReaderFrom("lib6", sixLibDir), version: ts6.version };
+    // .cjs stays CommonJS even inside a package with "type": "module".
+    const local = join(hereDir(), "ts6", "typescript.cjs");
+    const ts6 = CompilerModules.resolve(load()(existsSync(local) ? local : SIX));
+    six = ts6 ? { ts: ts6, readLib: libReaderFrom("lib6", sixLibDir), version: ts6.version } : null;
   } catch {
     six = null;
   }

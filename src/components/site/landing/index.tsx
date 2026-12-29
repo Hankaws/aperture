@@ -239,9 +239,8 @@ export function Landing() {
                         Apply
                       </span>
                     </span>
-                    <span className="mt-3 block max-w-xl text-sm leading-6 text-muted lg:max-w-none lg:min-h-24">
-                      Files on the left, the change in the middle, Composer on the right. The agent
-                      writes the line. Nothing is written until you press Apply.
+                    <span className="mt-3 block text-sm leading-6 text-muted lg:min-h-24">
+                      The agent proposes changes. Nothing is written until you press Apply.
                     </span>
                   </span>
                   <span className="mo-preview-enter mx-6 mt-6 mb-6 flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-7">
@@ -249,14 +248,7 @@ export function Landing() {
                       <span className="text-subtle">shop</span>
                       <span className="rounded-md bg-bg px-2 py-0.5 text-fg">cart.ts</span>
                     </span>
-                    <span className="grid flex-1 sm:min-h-56 sm:grid-cols-[9.5rem_minmax(0,1fr)_14rem] lg:flex lg:min-h-0 lg:flex-col">
-                      <span className="hidden border-r border-border bg-surface py-3 text-xs text-subtle sm:block lg:hidden">
-                        <span className="flex h-7 items-center px-3">src</span>
-                        <span className="flex h-7 items-center bg-list-selected px-3 pl-5 text-fg">
-                          cart.ts
-                        </span>
-                        <span className="flex h-7 items-center px-3 pl-5">tax.ts</span>
-                      </span>
+                    <span className="flex flex-1 flex-col">
                       <span className="flex-1 py-3 font-mono text-[13px] leading-7 text-muted lg:text-xs">
                         <span className="grid grid-cols-[2.75rem_1fr] items-baseline px-4 lg:grid-cols-[1.75rem_1fr] lg:px-2.5">
                           <span className="pr-3 text-right text-subtle tabular-nums lg:pr-2">
@@ -278,14 +270,14 @@ export function Landing() {
                           <span className="truncate">return total</span>
                         </span>
                       </span>
-                      <span className="flex flex-col border-t border-border bg-surface px-4 py-3 sm:border-t-0 sm:border-l lg:grid lg:grid-cols-[1fr_auto] lg:items-center lg:gap-x-3 lg:border-t lg:border-l-0">
-                        <span className="text-xs text-subtle lg:col-start-1 lg:row-start-1">
+                      <span className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-t border-border bg-surface px-4 py-3">
+                        <span className="col-start-1 row-start-1 text-xs text-subtle">
                           Composer
                         </span>
-                        <span className="mt-2 text-sm leading-6 lg:col-start-1 lg:row-start-2 lg:mt-0.5">
+                        <span className="col-start-1 row-start-2 mt-0.5 text-sm leading-6">
                           Set the total first.
                         </span>
-                        <span className="editor-apply mt-4 inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0">
+                        <span className="editor-apply col-start-2 row-span-2 row-start-1 inline-flex h-8 w-fit items-center rounded-md bg-fg px-3 text-xs font-medium text-bg">
                           Apply
                         </span>
                       </span>

@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Copy a short comment from /check.** Finished checks have a Copy PR comment button that copies the verdict, a summary, and an Aperture badge linking back to the result. Links to the site now preview with the new Interlocking Ribbon A mark.
+- **/check counts its funnel.** The server counts, per day in the existing `event_counts` table, pull request links submitted on Check a PR, checks that came back by verdict, checks that failed by reason, and runtime and changed-file ranges. Numbers only: no link, repository, address, account or code. `/api/counts` shows them, with drop-off as submitted less completed and failed.
 - **A check warns when an edit narrows the values a contract accepts.** When a change drops a value that a list of allowed values, a `z.enum`, a `switch`, a `.includes` check or a union of literal types used to accept, the check shows an amber Contracts row that names the values that are no longer accepted. It is a warning, not a failure. ([#737](https://github.com/Hankaws/aperture/pull/737))
 - **The footer is columns.** A mark and one sentence, then Product, Developers, and Company. A dotted curve sits above them. The version link stays.
 - **The Check card is the chart again.** The red line on that card is gone.
@@ -61,6 +63,11 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Smoother editor scrolling.** The minimap moves its viewport indicator without rebuilding every line and diagnostic on each scroll.
+
+- **The Editor card on the home page matches its description.** Composer sits below the code at every screen size, and the description is shorter.
+- **Updated the Aperture logo to the Interlocking Ribbon A mark.** Replaced the browser favicon (`public/favicon.svg`) and the inline `ApertureMark` icon (`src/components/ide/logo.tsx`) with the new three-blade monogram.
+- **The About page has a refreshed founder portrait.** The `/about` page shows a cleaner, brighter portrait of Witchayut Samnakhon.
 - **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
 
 - **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.
@@ -102,6 +109,10 @@ release notes are every line from there down to the previous version.
 ### Fixed
 
 - **The Contracts check reads any file in a moment.** One very long line, such as data kept in a script, held it up for seconds or longer. A `switch` inside another one keeps its own cases now, and the row names five dropped values at most. ([#753](https://github.com/Hankaws/aperture/pull/753))
+- **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
+- **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
+- **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))
+- **Installing with another Node than we support gives a warning.** Aperture needs Node 22, from 22.13 on, because its packages do. The README said 22.6. ([#754](https://github.com/Hankaws/aperture/pull/754))
 - **A tab stays usable when the site goes back to an older version.** A tab opened on a version since the TanStack update of 26 December, which is in no release yet, took every reply of 0.56.1 for an error. It said that the project could not be saved or loaded, and in some cases what was typed was not saved until the page was reloaded. The page now reads those replies, and the check that goes to the new version and back fails on any such message. ([#749](https://github.com/Hankaws/aperture/pull/749))
 - **The homepage sections keep their text readable while they move in.** On the demo, `/pricing` shows the homepage, and in the light theme its scroll-in sections and looping preview cards faded their text in from transparent, which dropped "Your key", "Plan" and "It shows a plan. Then it waits." to about 1.3:1 while the fade ran. They now slide in at full opacity, and the Plan card's title bar tints less while it plays, so its title stays over 4.5:1 in every theme.
 - **macOS checks in CI.** The macOS job runs on GitHub's Intel macOS runners, so it starts instead of waiting about 15 minutes for an arm64 runner and being cancelled.
@@ -144,6 +155,7 @@ release notes are every line from there down to the previous version.
 - **A link you click before the page has loaded takes you there.** On a slow connection, Firefox and Safari could lose a click at the wrong moment: the page loaded itself again, and you stayed where you were. Now it stays on the screen until the next one comes. ([#702](https://github.com/Hankaws/aperture/pull/702))
 - **An iPhone no longer zooms in when you tap a field.** It does that where the text is under 16px, and the page stays that large. Every field has text of that size there now, except the code editor. Composer's box over the Preview shows its hint in full on a phone. ([#702](https://github.com/Hankaws/aperture/pull/702))
 - **Tab stays in a dialog in Safari as well.** Safari's own Tab passes over buttons and links unless a setting is on, and so went on behind the dialog. ([#702](https://github.com/Hankaws/aperture/pull/702))
+- **Valid code with nested default values is not called broken.** The editor and the checks reported a parse error on a parameter such as `[a = 1, { b = 2 }] = []`. A quote left open is now reported on its own line, not on the one after it. The parser behind both is updated, and so are the packages that talk to PostgreSQL and to other sites. A live check of all packages found no known vulnerability. ([#747](https://github.com/Hankaws/aperture/pull/747))
 
 ## 0.56.1 - 2026-12-25
 

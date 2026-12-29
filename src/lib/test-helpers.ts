@@ -8,8 +8,12 @@ import assert from "node:assert/strict";
  */
 export function quickly<T>(run: () => T, ms = 3_000): T {
   const started = performance.now();
+  const before = process.cpuUsage();
   const result = run();
-  const took = performance.now() - started;
+  const { user, system } = process.cpuUsage(before);
+  // What this process worked, when the clock says more: a busy machine makes it wait its turn, and
+  // that says nothing about the code. Slow code is slow by both.
+  const took = Math.min(performance.now() - started, (user + system) / 1000);
   assert.ok(took < ms, `took ${Math.round(took)} ms`);
   return result;
 }

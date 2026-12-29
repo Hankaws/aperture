@@ -179,6 +179,9 @@ export function SiteFooter() {
           </a>
         </Column>
         <Column title="Company">
+          <Link to="/about" className={item}>
+            About
+          </Link>
           <Link to="/privacy" className={item}>
             Privacy
           </Link>
@@ -211,9 +214,17 @@ export function SiteFooter() {
             Security
           </Link>
         </nav>
-        <a href={REPO} className="w-fit hover:text-fg" target="_blank" rel="noreferrer">
-          GitHub
-        </a>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link
+            to="/about"
+            className="inline-flex min-h-6 w-fit items-center text-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+          >
+            Built in the open by Witchayut Samnakhon
+          </Link>
+          <a href={REPO} className="w-fit hover:text-fg" target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+        </div>
       </div>
     </footer>
   );

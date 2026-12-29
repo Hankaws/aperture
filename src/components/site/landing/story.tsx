@@ -1,48 +1,51 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Reveal } from "./reveal";
-import { hiddenStageClass, loopTimeline, usePreviewLoop } from "./use-preview-loop";
-
-const ease = (t: number) => 1 - (1 - t) ** 3;
+import { reachedSteps, usePreviewLoop } from "./use-preview-loop";
 import { usePrefersReducedMotion } from "./use-reduced-motion";
 
 export function Frame({
   title,
   children,
   className,
+  progress,
 }: {
   title: string;
   children: ReactNode;
   className?: string;
+  progress?: ReactNode;
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-2xl border border-border bg-bg", className)}>
+    <div
+      className={cn(
+        "mo-frame mo-parallax overflow-hidden rounded-2xl border border-border bg-bg",
+        className,
+      )}
+    >
+      {progress}
       <div className="mo-plan-head flex h-10 items-center gap-2 border-b border-border bg-elevated px-4">
         <span className="size-2 rounded-full bg-border" />
         <span className="size-2 rounded-full bg-border" />
         <span className="size-2 rounded-full bg-border" />
-        <span className="ml-2 font-mono text-xs text-subtle">{title}</span>
+        <span className="ml-2 font-mono text-xs text-muted">{title}</span>
       </div>
       <div className="p-5">{children}</div>
+      <span className="mo-spotlight mo-spotlight-frame" aria-hidden="true" />
     </div>
   );
 }
 
 const PLAN_LINES = ["Read the file", "Show what would change", "Wait for you"] as const;
-
-const PLAN_AT = [120, 340, 620, 860, 1100] as const;
-const PLAN_PLAY_MS = 1650;
+const PLAN_AT = [180, 520, 860, 1200] as const;
+const PLAN_PLAY_MS = 1400;
 
 export function AskStory() {
   const ref = useRef<HTMLDivElement>(null);
   const reduced = usePrefersReducedMotion();
-  const loop = usePreviewLoop(ref, reduced, PLAN_PLAY_MS);
-  const at = reduced ? PLAN_PLAY_MS : loopTimeline(loop, PLAN_PLAY_MS);
-  const step = reduced ? 5 : PLAN_AT.filter((ms) => at >= ms).length;
-  const live = !reduced && loop.started && !loop.resetting && loop.playMs < PLAN_PLAY_MS;
-  const hidden = hiddenStageClass(loop);
-
-  const stage = (n: number) => cn("mo-stage", step < n && hidden);
+  const loop = usePreviewLoop(ref, reduced, PLAN_PLAY_MS, PLAN_AT, 3000, 600);
+  const step = reduced ? 4 : loop.resetting ? 0 : reachedSteps(loop, PLAN_AT);
+  const active = !reduced && step < 4 ? step - 1 : -1;
+  const finished = step === 4;
 
   return (
     <section id="how" className="mt-16 px-4 sm:px-5">
@@ -58,24 +61,40 @@ export function AskStory() {
           </h2>
           <p className="mt-5 max-w-sm text-lg text-muted">Your files do not change.</p>
         </div>
-        <div ref={ref}>
-          <Frame title="Plan" className={live ? "mo-plan-live" : undefined}>
-            <p className={cn("text-sm text-subtle", stage(1))}>You asked</p>
-            <p className={cn("mt-1 min-h-7 text-lg text-fg", stage(1))}>Fix the page size.</p>
+        <div ref={ref} className="mo-preview-enter">
+          <Frame title="Plan" className={step > 0 && !finished ? "mo-plan-live" : undefined}>
+            <p className="text-sm text-muted">You asked</p>
+            <p className="mt-1 min-h-7 text-lg text-fg">Fix the page size.</p>
             <ol className="mt-6 space-y-3 border-t border-border pt-5">
-              {PLAN_LINES.map((line, i) => {
-                const on = step >= i + 2;
-                return (
-                  <li key={line} className={cn("flex items-center gap-3", stage(i + 2))}>
-                    <span className={cn("size-1.5 rounded-full", on ? "bg-fg" : "bg-border")} />
-                    <span className={on ? "text-fg" : "text-subtle"}>{line}</span>
-                  </li>
-                );
-              })}
+              {PLAN_LINES.map((line, i) => (
+                <li
+                  key={line}
+                  className={cn(
+                    "mo-scan -mx-2 flex items-center gap-3 px-2",
+                    active === i && "mo-scan-active",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "mo-plan-dot size-1.5 rounded-full",
+                      step > i && "mo-plan-dot-on",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className={step > i ? "text-fg" : "text-muted"}>{line}</span>
+                </li>
+              ))}
             </ol>
-            <div className={cn("mt-6 flex items-center justify-between", stage(5))}>
-              <span className="text-sm text-subtle">Nothing written</span>
-              <span className="rounded-full border border-border px-3 py-1.5 text-sm text-subtle">
+            <div className="mt-6 flex items-center justify-between">
+              <span className={cn("text-sm", finished ? "text-fg" : "text-muted")}>
+                Nothing written
+              </span>
+              <span
+                className={cn(
+                  "mo-apply rounded-full border border-border px-3 py-1.5 text-sm",
+                  finished ? "mo-apply-ready text-fg" : "text-muted",
+                )}
+              >
                 Apply
               </span>
             </div>
@@ -95,35 +114,26 @@ const CHECKS = [
   ["The secrets", "None in the code"],
 ] as const;
 
-type RowState = "waiting" | "running" | "ok" | "fail" | "skipped";
+type RowState = "waiting" | "running" | "ok" | "fail";
 
-const CHECKS_PLAY_MS = 1700;
-
-function checksAt(at: number) {
-  const rows: RowState[] = ["waiting", "waiting", "waiting", "waiting", "waiting", "waiting"];
-  for (let i = 0; i <= 3; i++) {
-    const start = 180 + i * 320;
-    if (at >= start) rows[i] = "running";
-    if (at >= start + 180) {
-      rows[i] = i === 3 ? "fail" : "ok";
-      if (i === 3) {
-        rows[4] = "skipped";
-        rows[5] = "skipped";
-      }
-    }
-  }
-  return { rows, footerShown: at >= 1520 };
-}
+const CHECKS_AT = [120, 420, 720, 1020, 1360] as const;
+const CHECKS_PLAY_MS = 1360;
+const CHECKS_PROGRESS = [0, 0.12, 0.36, 0.6, 0.82, 1] as const;
 
 export function ChecksStory() {
   const ref = useRef<HTMLDivElement>(null);
   const reduced = usePrefersReducedMotion();
-  const loop = usePreviewLoop(ref, reduced, CHECKS_PLAY_MS);
-  const at = reduced ? CHECKS_PLAY_MS : loopTimeline(loop, CHECKS_PLAY_MS);
-  const { rows, footerShown } = reduced
-    ? { rows: ["ok", "ok", "ok", "fail", "skipped", "skipped"] as RowState[], footerShown: true }
-    : checksAt(at);
-  const alertOn = footerShown && !loop.resetting && !reduced;
+  const loop = usePreviewLoop(ref, reduced, CHECKS_PLAY_MS, CHECKS_AT, 3000, 700);
+  const step = reduced ? 5 : loop.resetting ? 0 : reachedSteps(loop, CHECKS_AT);
+  const failedPass = step === 5;
+  const alertOn = failedPass && !reduced;
+
+  const rowState = (i: number): RowState => {
+    if (i > 3) return "waiting";
+    if (step > i + 1) return i === 3 ? "fail" : "ok";
+    if (step === i + 1) return "running";
+    return "waiting";
+  };
 
   return (
     <section id="checks" className="mt-4 px-4 sm:px-5">
@@ -141,11 +151,22 @@ export function ChecksStory() {
             The change stays on screen until you decide.
           </p>
         </div>
-        <div ref={ref}>
-          <Frame title="Checks">
+        <div ref={ref} className="mo-preview-enter">
+          <Frame
+            title="Checks"
+            progress={
+              <span
+                className="mo-check-progress"
+                data-state={loop.resetting ? "reset" : failedPass ? "fail" : "scan"}
+                aria-hidden="true"
+              >
+                <span style={{ "--mo-progress": CHECKS_PROGRESS[step] ?? 0 } as CSSProperties} />
+              </span>
+            }
+          >
             <ul className="divide-y divide-border">
               {CHECKS.map(([name, detail], i) => {
-                const state = rows[i] ?? "waiting";
+                const state = rowState(i);
                 const failed = state === "fail";
                 const ok = state === "ok";
                 const running = state === "running";
@@ -153,39 +174,53 @@ export function ChecksStory() {
                   <li
                     key={name}
                     className={cn(
-                      "mo-stage mo-row flex items-baseline justify-between gap-4 px-2 py-3",
+                      "mo-scan mo-row flex items-baseline justify-between gap-4 px-2 py-3",
+                      running && "mo-scan-active",
                       failed && "mo-check-fail",
                     )}
                   >
                     <span
-                      className={failed ? "text-danger" : ok || running ? "text-fg" : "text-subtle"}
+                      className={failed ? "text-danger" : ok || running ? "text-fg" : "text-muted"}
                     >
                       {name}
                     </span>
                     <span
-                      className={cn(
-                        "text-sm transition-colors duration-300",
-                        failed ? "text-danger" : ok ? "text-ok" : "text-subtle",
-                      )}
+                      className="mo-check-badge text-sm"
+                      data-state={loop.resetting ? "reset" : state}
                     >
-                      {running ? "Checking" : failed || ok ? detail : "Not yet"}
+                      <span
+                        key={state}
+                        className={cn(
+                          "mo-check-value",
+                          ok ? "inline-flex items-center gap-1.5" : "inline-block",
+                        )}
+                      >
+                        {ok && (
+                          <svg
+                            className="mo-check-tick size-3.5 shrink-0"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="m3.5 8.5 3 3 6-7" />
+                          </svg>
+                        )}
+                        {running ? "Checking…" : failed || ok ? detail : "Not yet"}
+                      </span>
                     </span>
                   </li>
                 );
               })}
             </ul>
-            <div
-              className={cn(
-                "mo-stage mt-4 flex items-center justify-between border-t border-border pt-4",
-                !footerShown && hiddenStageClass(loop),
-              )}
-            >
+            <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
               <span className={cn("mo-apply-off text-sm text-danger", alertOn && "mo-alert")}>
                 Apply is off
               </span>
-              <span className="rounded-full bg-elevated px-3 py-1.5 text-sm text-subtle">
-                Apply
-              </span>
+              <span className="rounded-full bg-elevated px-3 py-1.5 text-sm text-muted">Apply</span>
             </div>
           </Frame>
         </div>
@@ -201,16 +236,15 @@ const VISION = [
   ["Remember", "A miss is listed, and can become a lesson."],
 ] as const;
 
-const VISION_PLAY_MS = 1450;
+const VISION_AT = [160, 760, 1360, 1960] as const;
+const VISION_PLAY_MS = 2100;
 
 export function Vision() {
   const ref = useRef<HTMLOListElement>(null);
   const reduced = usePrefersReducedMotion();
-  const loop = usePreviewLoop(ref, reduced, VISION_PLAY_MS);
-  const t = Math.min(1, loop.playMs / VISION_PLAY_MS);
-  const progress = loop.resetting ? 1 - ease(loop.resetT) : 1 - (1 - t) ** 3;
-
-  const draw = reduced ? 1 : progress;
+  const loop = usePreviewLoop(ref, reduced, VISION_PLAY_MS, VISION_AT, 3000, 600);
+  const step = reduced ? 4 : loop.resetting ? 0 : reachedSteps(loop, VISION_AT);
+  const travelling = !reduced && step > 0 && loop.playMs < VISION_PLAY_MS;
 
   return (
     <section className="mt-4 px-4 sm:px-5" aria-label="Vision">
@@ -222,47 +256,24 @@ export function Vision() {
           The model proposes. You decide.
         </h2>
         <p className="mt-5 max-w-md text-lg text-muted">The checks stand between the two.</p>
-        <ol ref={ref} className="relative mt-12 grid gap-10 md:grid-cols-4 md:gap-6">
-          <span
-            className="absolute top-0 bottom-0 left-[7px] w-px bg-border md:hidden"
-            aria-hidden
-          />
-          <span
-            className="absolute top-0 bottom-0 left-[7px] w-px origin-top bg-fg md:hidden"
-            style={{ transform: `scaleY(${draw})` }}
-            aria-hidden
-          />
-          <span
-            className="absolute top-[7px] right-0 left-0 hidden h-px bg-border md:block"
-            aria-hidden
-          />
-          <span
-            className="absolute top-[7px] right-0 left-0 hidden h-px origin-left bg-fg md:block"
-            style={{ transform: `scaleX(${draw})` }}
-            aria-hidden
-          />
+        <ol
+          ref={ref}
+          className="mo-vision mo-preview-enter relative mt-12 grid gap-10 md:grid-cols-4 md:gap-6"
+        >
+          <span className="mo-vision-track" aria-hidden="true">
+            {travelling && <span className="mo-vision-pulse" />}
+          </span>
           {VISION.map(([title, body], i) => {
-            const on = reduced || draw >= 0.06 + i * 0.27;
+            const on = step > i;
             return (
-              <li key={title} className="relative md:pt-8">
-                <span
-                  className={cn(
-                    "absolute top-1 left-0 size-3.5 rounded-full border transition-all duration-300 md:top-0",
-                    on
-                      ? "border-fg bg-fg shadow-[0_0_0_4px_color-mix(in_oklch,var(--color-fg)_10%,transparent)]"
-                      : "border-border bg-bg",
-                  )}
-                />
+              <li
+                key={title}
+                className={cn("mo-vision-step relative md:pt-8", on && "mo-vision-on")}
+              >
+                <span className="mo-vision-dot absolute top-1 left-0 size-3.5 rounded-full border md:top-0" />
                 <div className="pl-8 md:pl-0">
-                  <p className="font-mono text-xs text-subtle">0{i + 1}</p>
-                  <h3
-                    className={cn(
-                      "mt-2 text-xl transition-colors duration-300",
-                      on ? "text-fg" : "text-subtle",
-                    )}
-                  >
-                    {title}
-                  </h3>
+                  <p className="mo-vision-number font-mono text-xs">0{i + 1}</p>
+                  <h3 className="mo-vision-title mt-2 text-xl">{title}</h3>
                   <p className="mt-2 max-w-[16rem] text-sm leading-relaxed text-muted">{body}</p>
                 </div>
               </li>

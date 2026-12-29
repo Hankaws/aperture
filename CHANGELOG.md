@@ -61,6 +61,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **The home page has smoother motion, and a new About page introduces its founder.** Card demos loop forward on lightweight timers, the hero has a subtle glow, the main button has a hover sheen, and previews shift slightly as you scroll; reduced motion keeps them still. The footer links to the new `/about` page.
+
 - **Faster workspace search.** Plain text searches skip files without a match before splitting them into lines.
 
 - **Aperture Agent Check on npm moves to 1.2.0.** The package version goes from 1.1.0 to 1.2.0, so the `agent-check-v1.2.0` tag publishes it. It includes the contract-diff warning for narrowed accepted values ([#737](https://github.com/Hankaws/aperture/pull/737)) and respects package tsconfig include/exclude scope ([#738](https://github.com/Hankaws/aperture/pull/738)).

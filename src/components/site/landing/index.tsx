@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import { useScrollParallax } from "./use-scroll-parallax";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
 import { PricingTable } from "@/components/site/pricing-table";
@@ -91,11 +93,14 @@ function WorksWith() {
 }
 
 export function Landing() {
+  const mainRef = useRef<HTMLElement>(null);
+  useScrollParallax(mainRef);
   return (
     <div className="min-h-dvh bg-bg text-fg">
       <SiteNav overlay />
-      <main>
-        <section className="px-4 pt-28 sm:px-5 sm:pt-32">
+      <main ref={mainRef}>
+        <section className="mo-hero relative isolate px-4 pt-28 sm:px-5 sm:pt-32">
+          <div className="mo-hero-glow" aria-hidden="true" />
           <div className="mx-auto grid min-h-[54vh] w-full max-w-6xl items-start gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-16">
             <div>
               <h1 className="text-[clamp(2.25rem,3.9vw,3.65rem)] leading-[0.98] font-medium tracking-[-0.035em]">
@@ -106,7 +111,7 @@ export function Landing() {
               <Reveal immediate delay={180}>
                 <div className="mt-8 flex flex-wrap items-center gap-3">
                   <OpenLink
-                    className="inline-flex h-11 items-center rounded-full bg-fg px-5 text-sm font-medium text-bg hover:bg-fg/90"
+                    className="mo-hero-cta relative isolate inline-flex h-11 items-center overflow-hidden rounded-full bg-fg px-5 text-sm font-medium text-bg hover:bg-fg/90"
                     label="Open the editor"
                   />
                   {showPricing ? (
@@ -158,7 +163,7 @@ export function Landing() {
                       that failed and says what it could not check. Nothing here is merged.
                     </span>
                   </span>
-                  <span className="relative mt-6 h-80">
+                  <span className="mo-preview-enter relative mt-6 h-80">
                     <span className="absolute inset-x-6 bottom-0 flex h-64 items-end gap-2 sm:inset-x-7">
                       <span className="h-[30%] flex-1 rounded-t-md bg-elevated" />
                       <span className="h-[48%] flex-1 rounded-t-md bg-elevated" />
@@ -202,7 +207,7 @@ export function Landing() {
                       back. It does not open one until the checks are clear.
                     </span>
                   </span>
-                  <span className="mt-6 flex h-80 flex-col items-center justify-between px-6 pb-6 sm:px-7">
+                  <span className="mo-preview-enter mt-6 flex h-80 flex-col items-center justify-between px-6 pb-6 sm:px-7">
                     <span className="w-full rounded-2xl bg-elevated px-4 py-4 shadow-[var(--shadow-float)]">
                       <span className="block text-xs text-subtle">Needs your OK</span>
                       <span className="mt-1 block text-lg font-medium">Pull request #490</span>
@@ -239,7 +244,7 @@ export function Landing() {
                       writes the line. Nothing is written until you press Apply.
                     </span>
                   </span>
-                  <span className="mx-6 mt-6 mb-6 flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-7">
+                  <span className="mo-preview-enter mx-6 mt-6 mb-6 flex flex-1 flex-col overflow-hidden rounded-xl border border-border bg-bg shadow-[var(--shadow-float)] sm:mx-7">
                     <span className="flex h-9 items-center gap-2 border-b border-border bg-surface px-3 text-xs">
                       <span className="text-subtle">shop</span>
                       <span className="rounded-md bg-bg px-2 py-0.5 text-fg">cart.ts</span>

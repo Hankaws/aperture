@@ -1722,6 +1722,48 @@ try {
     site.closeAllConnections();
     site.close();
   }
+
+  // 17. The parts of the page that run the checks do not come, as in a tab from before a new version went live. Apply
+  // waits, and the page loaded again brings the checks to the change that is still there.
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    const parts = /\/assets\/(bundle|tsc\.worker)-[^/]+\.js$/;
+    await context.route(parts, (route) => route.fulfill({ status: 404, body: "" }));
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    await page.getByRole("button", { name: "Import patch" }).first().click();
+    const [was, now] = ["start + 1, start + pageSize + 1", "start, start + pageSize"];
+    const line = (inside) => `  return tasks.slice(${inside});`;
+    await page
+      .getByPlaceholder(/Paste a unified diff/)
+      .fill(`--- a/src/store.ts\n+++ b/src/store.ts\n@@ -1 +1 @@\n-${line(was)}\n+${line(now)}\n`);
+    await page.getByRole("button", { name: "Stage diffs" }).click();
+    const strip = page.locator("[data-review-strip]");
+    const verdict = strip.locator("[data-verdict-bar]");
+    const again = verdict.getByRole("button", { name: "Reload the page" });
+    await again.waitFor({ timeout: 30_000 }).catch(() => {});
+    check(
+      /^Reload the page to finish the checks/.test(await verdict.innerText()) &&
+        (await page.getByRole("button", { name: /^Apply/ }).count()) === 0,
+      "checks that did not load are not passed over: Apply waits, and the strip says what helps",
+    );
+    await context.unroute(parts);
+    await again.click();
+    await strip
+      .locator('[data-check="types"][data-status="pass"]')
+      .waitFor({ state: "attached", timeout: 30_000 })
+      .catch(() => {});
+    check(
+      await eventually(
+        page,
+        async () => /^Safe to apply/.test(await verdict.innerText().catch(() => "")),
+        30_000,
+      ),
+      "the page loaded again checks the change that was still there",
+    );
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

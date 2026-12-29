@@ -4,6 +4,7 @@ import type { RefactorAsk } from "@/lib/editor/ts-intel";
 import { useIdeUi } from "@/lib/ui-store";
 import { applyRefactor } from "@/lib/workspace/quick-fix";
 import { useWorkspace } from "@/lib/workspace/store";
+import { tsRefactorEdits } from "@/lib/workspace/tsc";
 import { useViewportHeight } from "./use-viewport-height";
 
 /** The line and column of `offset` in `text`, and the length of the name there, for the editor to select. */
@@ -33,7 +34,6 @@ export function RefactorMenu({ ask, onClose }: { ask: RefactorAsk; onClose: () =
     const action = ask.actions[index];
     if (!action || busy) return;
     setBusy(true);
-    const { tsRefactorEdits } = await import("@/lib/workspace/tsc");
     const text = ask.basis[ask.path] ?? "";
     const edit = await tsRefactorEdits(ask.basis, ask.path, text, ask.start, ask.end, action);
     setBusy(false);

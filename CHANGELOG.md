@@ -113,6 +113,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **A check that did not load no longer runs for ever.** On a weak connection, or in a tab from before a new version went live, the type check and the tests stayed on "running" and Apply never unlocked. They are asked for again now. If they still do not come, the strip says so and loads the page again, with the change still staged. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **A request that fails says what to do.** Without a connection, with a host's error page in between, or once the sign-in had ended, messages read "Failed to fetch", a page of HTML, or "Unauthorized". ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **Opening another project says what goes, and saves first.** The question before a folder, a repository or the demo takes the place of the open project first saves what was typed last. Then it says whether the project stays in your account, or that your changes are only in this browser or not saved, with a button to download them. ([#768](https://github.com/Hankaws/aperture/pull/768))
 - **"Saved" is said once the project is saved.** The status bar says "Saving…" until then, Ctrl+S saves at once, and somebody who types without a pause is saved every 20 seconds. ([#768](https://github.com/Hankaws/aperture/pull/768))

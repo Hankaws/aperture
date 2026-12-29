@@ -842,6 +842,8 @@ async function continueWithBrowserRun(args: {
     const files = mergeEdits(latest.files, fitEdits(waiting, latest.files));
     const { runTestsInBrowser } = await import("@/lib/runner/browser");
     outcome = await runTestsInBrowser(files, { script: args.script, signal: abort.signal });
+    // No answer about the change: another turn for it would be spent on nothing.
+    if (outcome.kind === "unsupported" && outcome.unloaded) throw new Error(outcome.reason);
     // A failure the edits did not cause is not theirs to fix: check the files without them.
     if (outcome.kind === "done" && !outcome.passed && !outcome.timedOut) {
       const before = await runTestsInBrowser(latest.files, {

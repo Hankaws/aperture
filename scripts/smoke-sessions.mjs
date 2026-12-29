@@ -83,12 +83,34 @@ async function replacedWithoutLoss(page, project) {
   await editor(page).getByText("cut off a moment ago").waitFor();
 }
 
+/** What came in place of an answer is said in words a person can use, not in the browser's or a host's. */
+async function failsInWords(page) {
+  const create = async (answer, words) => {
+    await page.route("**/_serverFn/**", answer);
+    page.once("dialog", (dialog) => dialog.accept("Never made"));
+    await page.getByRole("button", { name: "Create project", exact: true }).first().click();
+    await page.getByText(words, { exact: true }).waitFor();
+    await page.unroute("**/_serverFn/**");
+  };
+  await create(
+    (route) => route.abort("connectionfailed"),
+    "Could not reach Aperture. Check your connection.",
+  );
+  await create(
+    (route) =>
+      route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" }),
+    "Aperture's server could not answer (502). Try again in a few minutes.",
+  );
+}
+
 async function journey(browser, base, [account]) {
   const page = await profile(browser, base);
   await signIn(page, base, account);
   const project = await savedDemo(page);
   await savedWhenSaid(page);
   console.log("An edit reads as saved once it is, and Ctrl+S saves it at once.");
+  await failsInWords(page);
+  console.log("A request without an answer says so in words.");
   await replacedWithoutLoss(page, project);
   console.log("Another project took its place, and nothing typed in it was lost.");
   await compose(page, TASK);

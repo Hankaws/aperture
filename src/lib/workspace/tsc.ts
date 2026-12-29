@@ -16,6 +16,7 @@ import type {
   TsFiles,
 } from "./tsc.worker";
 import type { CodeAnswer, CodeQuestion } from "@/lib/agent/code-intel";
+import { loadAgain } from "@/lib/load-again";
 import type {
   CompletionList,
   DefinitionResult,
@@ -43,7 +44,10 @@ export type TscOutcome =
       checked: number;
       ms: number;
     }
-  | { state: "unavailable"; reason: string };
+  /** `unloaded`: the compiler's file did not come. It is no fault of the project, and a new page asks for it again. */
+  | { state: "unavailable"; reason: string; unloaded?: true };
+
+const NOT_LOADED = "TypeScript did not load. Reload the page and try again.";
 
 /** The first run downloads and starts the compiler; later runs reuse it. */
 const TIMEOUT_MS = 45_000;
@@ -63,17 +67,19 @@ function startWorker(): Worker {
   };
   started.onerror = (event) => {
     event.preventDefault();
-    stopWorker(event.message || "The compiler could not start.");
+    // An event without words is a file that did not come, not a compiler that stopped.
+    if (event.message) stopWorker(event.message);
+    else stopWorker(NOT_LOADED, true);
   };
   worker = started;
   return started;
 }
 
-function stopWorker(reason: string) {
+function stopWorker(reason: string, unloaded?: true) {
   worker?.terminate();
   worker = null;
   sentFiles = null;
-  for (const [id, done] of waiting) done({ id, error: reason });
+  for (const [id, done] of waiting) done({ id, error: reason, unloaded });
   waiting.clear();
 }
 
@@ -101,7 +107,20 @@ function issues(result: TscResult): Record<string, string[]> {
 }
 
 /** Type-checks the staged change against the files as they are now. */
-export function typecheckChange(
+export async function typecheckChange(
+  after: Record<string, string>,
+  before: Record<string, string>,
+  paths: string[],
+  signal?: AbortSignal,
+): Promise<TscOutcome> {
+  const outcome = await loadAgain(async () => {
+    const answer = await askTypecheck(after, before, paths, signal);
+    return answer.state === "unavailable" && answer.unloaded ? null : answer;
+  }, signal);
+  return outcome ?? { state: "unavailable", reason: NOT_LOADED, unloaded: true };
+}
+
+function askTypecheck(
   after: Record<string, string>,
   before: Record<string, string>,
   paths: string[],
@@ -135,7 +154,10 @@ export function typecheckChange(
       const reply = answer as TscReply;
       window.clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
-      if ("error" in reply) return resolve({ state: "unavailable", reason: reply.error });
+      if ("error" in reply) {
+        const { error: reason, unloaded } = reply;
+        return resolve({ state: "unavailable", reason, unloaded });
+      }
       if (!reply.after.ok) return resolve({ state: "unavailable", reason: reply.after.reason });
       resolve({
         state: "done",

@@ -43,6 +43,7 @@ import { parseGoto, resolveGotoPath } from "@/lib/editor/goto";
 import { bestMatches, LOOSE } from "@/lib/match-rank";
 import { scheduleKeyedRun } from "@/lib/use-keyed-async";
 import type { SymbolHit } from "@/lib/workspace/ts-service";
+import { tsSymbols } from "@/lib/workspace/tsc";
 import { applyAccent, readAccent } from "@/lib/appearance";
 import { ACCENT_CHOICES, THEME_CHOICES } from "@/lib/site-actions";
 import { useModal } from "@/components/ui/use-modal";
@@ -94,7 +95,6 @@ function useSymbolSearch(query: string | null): SymbolSearch {
     }
     setFound((prev) => (prev.state === "done" ? prev : { state: "searching", query }));
     return scheduleKeyedRun(async (signal) => {
-      const { tsSymbols } = await import("@/lib/workspace/tsc");
       const hits = await tsSymbols(useWorkspace.getState().files, query, signal);
       if (signal.aborted) return;
       if (!hits)

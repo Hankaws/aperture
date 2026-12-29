@@ -64,6 +64,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Undo stays clear of Composer.** After you remove a rule, the Undo message appears at the top so you can still switch modes. ([#767](https://github.com/Hankaws/aperture/pull/767))
 - **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.
 
 - **Aperture Agent Check on npm moves to 1.2.1.** The package version goes from 1.2.0 to 1.2.1, so the `agent-check-v1.2.1` tag publishes it. It includes the `typescript.cjs` packaging fix for TypeScript 6 and 7 and stops false ContractDiff warnings when values move to another list or Set ([#763](https://github.com/Hankaws/aperture/pull/763)).

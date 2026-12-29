@@ -63,6 +63,7 @@ export function StandingRules() {
                   clearStanding(id);
                   summary.current?.focus();
                   toast("Rule removed", {
+                    position: "top-center",
                     action: { label: "Undo", onClick: () => saveStanding(id, line) },
                   });
                 }}

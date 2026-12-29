@@ -1,5 +1,6 @@
 import { toast } from "sonner";
-import { besideWaiting, listPendingEdits, type ApartEdit } from "./edits";
+import { besideWaiting, listPendingEdits, takesBack, withoutTaken, type ApartEdit } from "./edits";
+import { fitEdits } from "./fit";
 import { useWorkspace } from "./store";
 import type { ChatMessage, ProposedEdit } from "./types";
 
@@ -22,11 +23,22 @@ export function place(
   task?: string,
 ): { edits: ProposedEdit[]; on: On; ownCopy: boolean } {
   const ws = useWorkspace.getState();
-  const placed: ReturnType<typeof besideWaiting> = task ? { edits } : besideWaiting(edits, ws);
-  const apart = edits.length > 0 && placed.copyId === undefined;
-  const ownCopy = apart && listPendingEdits(ws.messages).length > 0;
+  const found: ReturnType<typeof besideWaiting> = task ? { edits } : besideWaiting(edits, ws);
+  // What it took back of the change it was given waits no more, and is no change of its own.
+  const taken = new Set<ProposedEdit>();
+  const ids = edits.flatMap(({ given }, i) => {
+    const edit = found.edits[i]!;
+    if (!given || !fitEdits([edit], ws.files).every((now) => takesBack(now, ws.files))) return [];
+    taken.add(edit);
+    return given.id;
+  });
+  for (const patch of withoutTaken(ws.messages, ids))
+    ws.patchMessage(patch.id, { edits: patch.edits });
+  const placed = { ...found, edits: found.edits.filter((edit) => !taken.has(edit)) };
+  const apart = placed.edits.length > 0 && placed.copyId === undefined;
+  const ownCopy = apart && listPendingEdits(useWorkspace.getState().messages).length > 0;
   const copyId = apart ? ws.forkCopy(label, task) : placed.copyId;
-  const on = copyId && edits.length > 0 ? { copyId } : {};
+  const on = copyId && placed.edits.length > 0 ? { copyId } : {};
   return { edits: placed.edits.map((edit) => ({ ...edit, ...on })), on, ownCopy };
 }
 

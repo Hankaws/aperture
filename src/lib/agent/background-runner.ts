@@ -10,6 +10,7 @@ import type { ModelSource } from "@/lib/billing/plans";
 import { useIdeUi } from "@/lib/ui-store";
 import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
 import { place, WAIT_FOR_TURN } from "@/lib/workspace/bring-in";
+import { takesBack } from "@/lib/workspace/edits";
 import { mergeEdits } from "@/lib/workspace/preview-check";
 import { OWN_CHECKS_MS } from "@/lib/workspace/project-checks";
 import { isScriptPath } from "@/lib/workspace/syntax-check";
@@ -175,7 +176,10 @@ async function turn(
   let text = "";
   const before = owner.figures?.models ?? [];
   /** On the real text: what is hidden from the agent is hidden from it alone. */
-  const real = (edits: ProposedEdit[]) => restoreRedacted(edits, snapshot, input.pendingEdits);
+  const real = (edits: ProposedEdit[]) =>
+    restoreRedacted(edits, snapshot, input.pendingEdits).filter(
+      (edit) => !takesBack(edit, snapshot),
+    );
   await opened.run((event) => {
     const run = get(id);
     if (!run) return;

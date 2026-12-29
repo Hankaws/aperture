@@ -112,6 +112,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Long streamed replies are read faster.** When a model sends one line in many small pieces, Aperture gathers the bytes and decodes them together instead of decoding every piece.
 - **The packaged Agent Check no longer crashes on TypeScript 6 and 7 projects.** Its bundled TypeScript 6 compiler now loads as CommonJS and keeps checking types and parsing.
 - **Moving values to another list or Set is no longer a Contracts warning.** Values that are really removed still give a warning.
 - **Agent Check cleans up after itself on Node 24.** When the tests failed, it ran them on the base too, in a copy of its own, and on Node 24 that copy stayed listed in `git worktree list`. The project's files and packages were never touched. ([#754](https://github.com/Hankaws/aperture/pull/754))

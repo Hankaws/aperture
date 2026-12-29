@@ -68,6 +68,7 @@ release notes are every line from there down to the previous version.
 - **A team has as many seats as its subscription.** Add or remove them in Manage billing, and the team in Settings follows. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Email addresses stay with those who manage a team.** Its members see each other's names. ([#752](https://github.com/Hankaws/aperture/pull/752))
 - **Pro and Team are coming soon.** They are not on sale for now. A subscription that exists goes on, and can be cancelled in Settings → Plan → Manage billing. ([#755](https://github.com/Hankaws/aperture/pull/755))
+- **Confirm text without sending early.** Composer leaves Enter and arrow keys to your input method while you choose a character or word. ([#775](https://github.com/Hankaws/aperture/pull/775))
 - **Undo stays clear of Composer.** After you remove a rule, the Undo message appears at the top so you can still switch modes. ([#767](https://github.com/Hankaws/aperture/pull/767))
 - **A clearer GitHub Marketplace listing for Aperture Agent Check.** The README starts with setup and an example pull request result, and the Action uses the current headline.
 

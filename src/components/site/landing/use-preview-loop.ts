@@ -1,155 +1,148 @@
 import { useEffect, useState, type RefObject } from "react";
 
 export type PreviewLoop = {
-  /** Milliseconds into the current play, from 0 to playMs. Frozen at playMs while holding. */
+  /** The latest discrete milestone, in milliseconds. Frozen at playMs while holding. */
   playMs: number;
-  /** True while the finished picture eases back to its start before the next play. */
+  /** True while highlights and status badges gently return to idle before the next forward pass. */
   resetting: boolean;
-  /** 0 at the start of the reset, 1 at its end. */
-  resetT: number;
-  /** True once the preview has been on screen at least once. */
+  /** True once the preview has been well in view at least once. */
   started: boolean;
-  /** True once the first reset has begun, so later hidden stages rest unseen. */
-  replayed: boolean;
 };
 
-const ease = (t: number) => 1 - (1 - t) ** 3;
+const MILESTONE_SEPARATOR = ",";
 
 /**
- * Class for a stage that is not shown yet. Before the first reset it is the
- * original hidden stage. While resetting, stages ease back at full opacity and
- * then hide. After that they rest hidden without fading, until they appear again.
- */
-export function hiddenStageClass(loop: PreviewLoop) {
-  if (loop.resetting) return "mo-loop-out";
-  if (loop.replayed) return "mo-loop-rest";
-  return "mo-stage-hidden";
-}
-
-/**
- * Where a staged preview is in its play, as milliseconds of its own timeline.
- * While resetting it runs the timeline backwards, so stages leave in reverse order.
- */
-export function loopTimeline(loop: PreviewLoop, playMs: number) {
-  if (!loop.resetting) return loop.playMs;
-  return playMs * (1 - ease(loop.resetT));
-}
-
-/**
- * Loops an inner card preview: play for playMs, hold the finished state for holdMs,
- * ease back for resetMs, then play again.
+ * Loops a forward pass: play discrete milestones, hold the finished state,
+ * clear the highlights, then play forward again.
  *
- * The clock only advances while the element is on screen and the tab is visible.
- * Reduced motion never starts the clock; callers show the finished state instead.
+ * One timeout is scheduled per milestone; CSS handles the motion between them.
+ * The remaining time is preserved while off screen or in a hidden tab.
  */
 export function usePreviewLoop(
   ref: RefObject<HTMLElement | null>,
   reduced: boolean,
   playMs: number,
-  holdMs = 3500,
-  resetMs = 800,
+  milestones: readonly number[],
+  holdMs = 3000,
+  resetMs = 600,
 ): PreviewLoop {
-  const [elapsed, setElapsed] = useState(0);
-  const [started, setStarted] = useState(false);
+  const [snapshot, setSnapshot] = useState({ elapsed: 0, started: false });
+  const key = milestones.join(MILESTONE_SEPARATOR);
 
   useEffect(() => {
-    if (reduced) return;
     const el = ref.current;
     if (!el) return;
-    let inView = typeof IntersectionObserver === "undefined";
-    let frame = 0;
-    let last = 0;
-    let running = false;
+    if (reduced) {
+      delete el.dataset.moPaused;
+      setSnapshot({ elapsed: 0, started: false });
+      return;
+    }
 
-    const tick = (now: number) => {
-      if (!running) return;
-      if (last) {
-        const dt = Math.min(100, now - last);
-        setElapsed((t) => t + dt);
-      }
-      last = now;
-      frame = requestAnimationFrame(tick);
+    const resetAt = playMs + holdMs;
+    const cycle = resetAt + resetMs;
+    const points = [
+      ...new Set([
+        ...key
+          .split(MILESTONE_SEPARATOR)
+          .filter(Boolean)
+          .map(Number)
+          .filter((n) => n > 0 && n < playMs),
+        playMs,
+        resetAt,
+        cycle,
+      ]),
+    ].sort((a, b) => a - b);
+
+    let elapsed = 0;
+    let since = 0;
+    let timer = 0;
+    let running = false;
+    let began = false;
+    let inView = typeof IntersectionObserver === "undefined";
+
+    const schedule = () => {
+      const next = points.find((point) => point > elapsed) ?? cycle;
+      since = performance.now();
+      timer = window.setTimeout(
+        () => {
+          timer = 0;
+          elapsed = next;
+          if (elapsed >= cycle) elapsed = 0;
+          setSnapshot({ elapsed, started: true });
+          if (running) schedule();
+        },
+        Math.max(0, next - elapsed),
+      );
     };
+
     const sync = () => {
-      const on = inView && !document.hidden;
-      if (on) setStarted(true);
+      const on = began && inView && !document.hidden;
+      el.dataset.moPaused = on ? "false" : "true";
       if (on && !running) {
         running = true;
-        last = 0;
-        frame = requestAnimationFrame(tick);
+        schedule();
       } else if (!on && running) {
         running = false;
-        cancelAnimationFrame(frame);
+        window.clearTimeout(timer);
+        timer = 0;
+        const next = points.find((point) => point > elapsed) ?? cycle;
+        elapsed = Math.min(next, elapsed + Math.max(0, performance.now() - since));
+        setSnapshot({ elapsed, started: began });
       }
     };
+
     const observer =
       typeof IntersectionObserver === "undefined"
         ? null
         : new IntersectionObserver(
             (entries) => {
               const entry = entries[entries.length - 1];
-              inView = Boolean(entry?.isIntersecting);
+              if (!entry) return;
+              inView = entry.isIntersecting && entry.intersectionRatio > 0;
+              const viewportHeight = entry.rootBounds?.height ?? window.innerHeight;
+              // Wait until the preview itself is well in view, so a neighbouring
+              // card peeking into the viewport does not finish before it is read.
+              if (
+                inView &&
+                !began &&
+                (entry.intersectionRatio >= 0.6 ||
+                  entry.intersectionRect.height >= viewportHeight * 0.6)
+              ) {
+                began = true;
+                setSnapshot({ elapsed, started: true });
+              }
               sync();
             },
-            { threshold: 0 },
+            { threshold: Array.from({ length: 21 }, (_, i) => i / 20) },
           );
-    observer?.observe(el);
+
+    if (observer) observer.observe(el);
+    else {
+      began = true;
+      setSnapshot({ elapsed: 0, started: true });
+    }
     sync();
     document.addEventListener("visibilitychange", sync);
     return () => {
       running = false;
-      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
       observer?.disconnect();
       document.removeEventListener("visibilitychange", sync);
+      delete el.dataset.moPaused;
     };
-  }, [ref, reduced]);
+  }, [ref, reduced, playMs, holdMs, resetMs, key]);
 
-  if (reduced) return { playMs, resetting: false, resetT: 0, started: true, replayed: false };
+  if (reduced) return { playMs, resetting: false, started: true };
+  if (!snapshot.started) return { playMs: 0, resetting: false, started: false };
 
-  const cycle = playMs + holdMs + resetMs;
-  const t = elapsed % cycle;
-  const replayed = elapsed >= playMs + holdMs;
-  if (!started) return { playMs: 0, resetting: false, resetT: 0, started: false, replayed };
-  if (t < playMs) return { playMs: t, resetting: false, resetT: 0, started: true, replayed };
-  if (t < playMs + holdMs) return { playMs, resetting: false, resetT: 0, started: true, replayed };
-  return {
-    playMs,
-    resetting: true,
-    resetT: Math.min(1, (t - playMs - holdMs) / resetMs),
-    started: true,
-    replayed,
-  };
+  const t = snapshot.elapsed;
+  if (t < playMs) return { playMs: t, resetting: false, started: true };
+  if (t < playMs + holdMs) return { playMs, resetting: false, started: true };
+  return { playMs, resetting: true, started: true };
 }
 
-/**
- * True while the element is on screen and the tab is visible. Unlike useInView,
- * it turns false again when the element scrolls away or the tab is hidden.
- */
-export function useOnScreen(ref: RefObject<HTMLElement | null>) {
-  const [onScreen, setOnScreen] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let inView = typeof IntersectionObserver === "undefined";
-    const sync = () => setOnScreen(inView && !document.hidden);
-    const observer =
-      typeof IntersectionObserver === "undefined"
-        ? null
-        : new IntersectionObserver(
-            (entries) => {
-              const entry = entries[entries.length - 1];
-              inView = Boolean(entry?.isIntersecting);
-              sync();
-            },
-            { threshold: 0 },
-          );
-    observer?.observe(el);
-    sync();
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, [ref]);
-  return onScreen;
+/** Count of milestones reached in a forward pass. */
+export function reachedSteps(loop: PreviewLoop, milestones: readonly number[]) {
+  if (!loop.started) return 0;
+  return milestones.filter((ms) => loop.playMs >= ms).length;
 }

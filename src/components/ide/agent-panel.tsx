@@ -1211,7 +1211,12 @@ export function AgentPanel({
                 </div>
               )}
               <div className="rounded-[15px] bg-bg">
-                <ImageTray images={shots.images} busy={shots.busy} onRemove={shots.remove} />
+                <ImageTray
+                  images={shots.images}
+                  busy={shots.busy}
+                  onRemove={shots.remove}
+                  onCancel={shots.cancelPending}
+                />
                 <textarea
                   ref={composerRef}
                   value={draft}

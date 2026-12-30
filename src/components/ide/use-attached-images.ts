@@ -15,21 +15,29 @@ export function useAttachedImages() {
   // All pick, paste and drop events share one queue. A removal updates the
   // working list immediately, even while the next photo is being resized.
   const latest = useRef<AgentImage[]>([]);
-  const pending = useRef<Promise<void> | null>(null);
+  const pending = useRef<{ task: Promise<void>; controller: AbortController } | null>(null);
 
   function replace(next: AgentImage[]) {
     latest.current = next;
     setImages(next);
   }
 
-  async function prepare(files: File[]) {
+  function cancelPending() {
+    pending.current?.controller.abort();
+    pending.current = null;
+    setBusy(false);
+  }
+
+  async function prepare(files: File[], signal: AbortSignal) {
     for (const file of files) {
+      if (signal.aborted) return;
       if (latest.current.length >= MAX_IMAGES) {
         toast.error(`Attach at most ${MAX_IMAGES} images to a message.`);
         break;
       }
       const name = file.name || "screenshot.png";
-      const image = await toAgentImage(file, name);
+      const image = await toAgentImage(file, name, signal);
+      if (signal.aborted) return;
       if ("error" in image) {
         toast.error(image.error);
         continue;
@@ -46,14 +54,16 @@ export function useAttachedImages() {
   async function add(files: File[]) {
     if (files.length === 0) return;
     setBusy(true);
-    const task = (pending.current ?? Promise.resolve())
-      .then(() => prepare(files))
+    const controller = pending.current?.controller ?? new AbortController();
+    const task = (pending.current?.task ?? Promise.resolve())
+      .then(() => prepare(files, controller.signal))
       .catch(() => {
+        if (controller.signal.aborted) return;
         toast.error("Could not prepare the image. Try another file.");
       });
-    pending.current = task;
+    pending.current = { task, controller };
     await task;
-    if (pending.current === task) {
+    if (pending.current?.task === task) {
       pending.current = null;
       setBusy(false);
     }
@@ -64,6 +74,10 @@ export function useAttachedImages() {
     busy,
     add,
     remove: (index: number) => replace(latest.current.filter((_, i) => i !== index)),
-    clear: () => replace([]),
+    cancelPending,
+    clear: () => {
+      cancelPending();
+      replace([]);
+    },
   };
 }

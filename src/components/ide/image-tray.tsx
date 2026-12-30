@@ -8,10 +8,12 @@ export function ImageTray({
   images,
   busy,
   onRemove,
+  onCancel,
 }: {
   images: AgentImage[];
   busy: boolean;
   onRemove: (index: number) => void;
+  onCancel?: () => void;
 }) {
   if (images.length === 0 && !busy) return null;
   return (
@@ -37,8 +39,22 @@ export function ImageTray({
         </li>
       ))}
       {busy && (
-        <li className="grid size-14 place-items-center rounded-md border border-dashed border-border text-subtle">
-          <Loader2 className="size-4 animate-spin" aria-label="Preparing image" />
+        <li>
+          {onCancel ? (
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Cancel pending images"
+              className="flex h-14 min-w-14 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border px-1.5 text-xs text-muted hover:bg-elevated hover:text-fg"
+            >
+              <Loader2 className="size-4 animate-spin" aria-label="Preparing image" />
+              Cancel
+            </button>
+          ) : (
+            <div className="grid size-14 place-items-center rounded-md border border-dashed border-border text-subtle">
+              <Loader2 className="size-4 animate-spin" aria-label="Preparing image" />
+            </div>
+          )}
         </li>
       )}
     </ul>

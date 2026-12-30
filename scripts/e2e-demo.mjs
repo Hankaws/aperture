@@ -603,22 +603,24 @@ try {
     check(await first.isVisible(), "removing the second image keeps the first attachment");
     // Hold one decode open while the person removes an earlier photo and
     // picks another. Use the real browser decoder as soon as it is released.
-    await page.evaluate(() => {
-      const decode = window.createImageBitmap;
-      window.createImageBitmap = async (...args) => {
-        window.createImageBitmap = decode;
-        await new Promise((resolve) =>
-          window.addEventListener("resume-photo", resolve, { once: true }),
-        );
-        return decode.apply(window, args);
-      };
-    });
+    const pauseNextPhoto = () =>
+      page.evaluate(() => {
+        const decode = window.createImageBitmap;
+        window.createImageBitmap = async (...args) => {
+          window.createImageBitmap = decode;
+          await new Promise((resolve) =>
+            window.addEventListener("resume-photo", resolve, { once: true }),
+          );
+          return decode.apply(window, args);
+        };
+      });
     const attach = (name) =>
       page.getByLabel("Files or screenshots to attach").setInputFiles({
         name,
         mimeType: "image/png",
         buffer,
       });
+    await pauseNextPhoto();
     await attach("slow.png");
     await tray.getByLabel("Preparing image").waitFor();
     await first.tap();
@@ -638,7 +640,28 @@ try {
       "overlapping image picks stay in order and a removed image stays out",
     );
     await last.tap();
+
+    // A cancelled batch must not hold up a new pick or reappear after it finishes.
+    const draftBox = page.getByPlaceholder(/^Describe the change/);
+    await draftBox.fill("Check the screenshot");
+    await pauseNextPhoto();
+    await attach("cancelled.png");
+    const cancelImages = tray.getByRole("button", { name: "Cancel pending images" });
+    await cancelImages.waitFor();
+    await attach("queued.png");
+    await cancelImages.tap();
+    await cancelImages.waitFor({ state: "detached" });
+    check(
+      (await slow.isVisible()) && (await draftBox.inputValue()) === "Check the screenshot",
+      "cancelling pending images keeps the prepared photo and draft",
+    );
+    await attach("replacement.png");
+    const replacement = tray.getByRole("button", { name: "Remove replacement.png" });
+    await replacement.waitFor();
+    await page.evaluate(() => window.dispatchEvent(new Event("resume-photo")));
+    await replacement.tap();
     await slow.tap();
+    await draftBox.fill("");
     await tray.waitFor({ state: "detached" });
     // Pressing a suggestion keeps the draft intact until the user activates it.
     const composer = page.getByPlaceholder(/^Describe the change/);

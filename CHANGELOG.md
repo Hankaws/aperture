@@ -18,6 +18,10 @@ release notes are every line from there down to the previous version.
 - **The Agent board's title fits on a phone.** It read “Ag…”. ([#815](https://github.com/Hankaws/aperture/pull/815))
 - **An install that hangs no longer holds up a pull request's checks.** On macOS and Windows it is stopped after five minutes and tried once more. It held one run for half an hour before any test had started. ([#813](https://github.com/Hankaws/aperture/pull/813))
 
+### Added
+
+- **Hand a team over.** The owner of a team can make another member its owner on `/team`. The new owner needs a Team plan of their own, because the owner's plan pays for the seats. ([#804](https://github.com/Hankaws/aperture/pull/804))
+
 ## 0.58.0 - 2026-12-30
 
 ### Added

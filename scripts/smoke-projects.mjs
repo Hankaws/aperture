@@ -345,6 +345,23 @@ async function backup(page, section, present, absent) {
   for (const foreign of absent) assert(!text.includes(foreign), "Backup exposed another project");
 }
 
+/** Signed in, the box also holds the model picker: in a narrow panel it pushed the send button past the edge. */
+async function sendButtonFits(page) {
+  const before = page.viewportSize();
+  const composer = page.getByTestId("agent");
+  for (const width of [768, 900, 1000]) {
+    await page.setViewportSize({ width, height: before.height });
+    await waitFor(`Composer's send button is cut off in a window ${width}px wide`, async () => {
+      const box = await composer.locator("textarea").boundingBox();
+      const send = await composer.locator('button[type="submit"]').boundingBox();
+      const model = await composer.locator("select").boundingBox();
+      assert(send.x >= box.x && send.x + send.width <= box.x + box.width);
+      assert(model.width >= 60, `the model picker is ${model.width}px wide`);
+    });
+  }
+  await page.setViewportSize(before);
+}
+
 /**
  * `headers` reach only the site under test. With `deletion` false the site has no
  * deletion journal, and has to refuse to delete the account. With `existing`, the
@@ -370,6 +387,8 @@ export async function journey(
   await switchTo(a, first, "first-project-file", "manual");
   await switchTo(a, second, "second-project-file", "inherit");
   console.log("Exact-ID switching between same-name projects passed.");
+  await sendButtonFits(a);
+  console.log("Composer's send button stays inside its box in a narrow window.");
 
   const s = await openSettings(a, base, first);
   await scripts(s).uncheck();

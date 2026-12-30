@@ -1644,6 +1644,8 @@ try {
     await tabs
       .locator('[aria-current="true"]', { hasText: "store.ts" })
       .waitFor({ timeout: 60_000 });
+    // Its change first: right after the press there is no Stop yet, which is not the same as done.
+    await page.locator("[data-review-strip]").waitFor({ timeout: 60_000 });
     await page
       .getByRole("button", { name: "Stop", exact: true })
       .waitFor({ state: "detached", timeout: 60_000 });

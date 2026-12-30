@@ -730,6 +730,45 @@ try {
         `the phone shows the full ${name.slice(prefix.length)} filename and its remove button`,
       );
     }
+    // Keep the message and Send in reach when the keyboard leaves a short viewport.
+    const third = `${prefix}-archive.txt`;
+    await picker.setInputFiles([
+      note(third),
+      { name: "preview.png", mimeType: "image/png", buffer },
+    ]);
+    const preview = bot.getByRole("button", { name: "Remove preview.png" });
+    await preview.waitFor();
+    await removeVersion(third).waitFor();
+    await page.setViewportSize({ width: 360, height: 440 });
+    const pending = bot.getByRole("group", { name: "Pending attachments" });
+    check(
+      await eventually(page, () =>
+        pending.evaluate(
+          (el) => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth + 1,
+        ),
+      ),
+      "a photo and three long filenames scroll vertically within the attachment tray",
+    );
+    await removeVersion(third).scrollIntoViewIfNeeded();
+    const botSend = bot.getByRole("button", { name: "Send", exact: true });
+    for (const control of [botDraft, botSend]) {
+      check(
+        await control.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            box.top >= 0 &&
+            box.bottom <= window.innerHeight &&
+            el.contains(
+              document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
+            )
+          );
+        }),
+        `${await control.getAttribute("aria-label")} remains reachable with the tray scrolled`,
+      );
+    }
+    await removeVersion(third).tap();
+    await preview.tap();
+    await page.setViewportSize({ width: 360, height: 640 });
     await removeVersion(versions[0]).tap();
     check(
       !(await removeVersion(versions[0]).isVisible()) &&

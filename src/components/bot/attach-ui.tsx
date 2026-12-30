@@ -25,8 +25,13 @@ import type { Attachments } from "./use-attachments";
 
 /** What waits to go with the next message, above its box: each with a way to take it off. */
 export function AttachTray({ att }: { att: Attachments }) {
+  if (!att.any && !att.preparingImages) return null;
   return (
-    <>
+    <div
+      role="group"
+      aria-label="Pending attachments"
+      className="max-h-[max(5rem,30dvh)] overflow-y-auto pb-1"
+    >
       <ImageTray
         images={att.images}
         busy={att.preparingImages}
@@ -56,7 +61,7 @@ export function AttachTray({ att }: { att: Attachments }) {
           ))}
         </ul>
       )}
-    </>
+    </div>
   );
 }
 

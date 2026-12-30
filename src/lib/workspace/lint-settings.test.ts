@@ -148,6 +148,7 @@ test("ordinary edits to the linter's settings are left alone", () => {
   assert.deepEqual(judge("biome.json", disabled, `${disabled}\n`), []);
   const same: Array<[string, string]> = [
     ["a rule more", flat(`${RULES}, "no-var": "error"`)],
+    ["a rule more, as a warning", flat(`${RULES}, "no-var": "warn"`)],
     ["a rule up", flat(RULES.replace("2", '["error", { max: 0 }]'))],
     ["its options", flat(RULES.replace('"always"', '"smart", { "null": "ignore", warn: 0 }'))],
     [

@@ -60,6 +60,7 @@ import { restoreRedacted } from "./unredact";
 import { skillsForEdits, skillsOfPlan } from "./skill-checks";
 import { closedPermissions, withPermission } from "@/lib/acp/permission";
 import { withoutWords } from "../ask-server";
+import { keepReply, workOn } from "./at-work";
 import { cutOffLine, describeSendError } from "./send-error";
 import { compactFiles, RESEND_FILES } from "./wire";
 import { savedBaseline } from "@/lib/workspace/sync-controller";
@@ -88,17 +89,6 @@ function runtimeFrom(errors: string[]): string | undefined {
     0,
     4000,
   );
-}
-
-/** A failed turn keeps whatever already arrived, then says why it stopped, and offers Retry when it can. */
-function keepReply(messageId: string, why: string, retry: RetrySend | undefined) {
-  const partial = useWorkspace.getState().messages.find((m) => m.id === messageId)?.content ?? "";
-  useWorkspace.getState().patchMessage(messageId, {
-    content: partial.trim() ? `${partial}\n\n${why}` : why,
-    status: undefined,
-    failed: true,
-    ...(retry ? { retry } : {}),
-  });
 }
 
 /** Sends a failed turn's request again, exactly as it was sent. The failed reply loses its Retry. */
@@ -496,6 +486,7 @@ export async function submitAgent(
     ...(opts?.typed ? { typed: true as const } : {}),
     ...(opts?.images?.length ? { images: opts.images } : {}),
   });
+  const { marks, finish } = workOn(asstId, retry);
   state.addMessage({
     id: asstId,
     role: "assistant",
@@ -517,6 +508,7 @@ export async function submitAgent(
     ...(mode === "composer" && !opts?.agentId && source ? { modelSource: source } : {}),
     ...(copyId ? { copyId } : {}),
     ...opts?.messageExtra,
+    ...marks,
   });
   state.setAgentRunning(true, mode);
   // A Composer turn usually ends in a staged change, checked with real tsc. Start the
@@ -609,13 +601,9 @@ export async function submitAgent(
       });
       takeBack();
     } catch (error) {
-      useWorkspace.getState().patchMessage(asstId, {
-        content: describeSendError(error, Boolean(retry)),
-        status: undefined,
-        failed: true,
-        ...(retry ? { retry } : {}),
-      });
+      keepReply(asstId, describeSendError(error, Boolean(retry)), retry);
     } finally {
+      finish();
       useWorkspace.getState().setAgentRunning(false);
     }
     return;
@@ -830,6 +818,7 @@ export async function submitAgent(
       ws.patchMessage(asstId, { permissions: closedPermissions(reply.permissions) });
     if (reply?.figures)
       ws.patchMessage(asstId, { figures: { ...reply.figures, ms: Date.now() - stamp } });
+    finish();
     ws.setAgentRunning(false);
   }
 
@@ -864,7 +853,9 @@ async function continueWithBrowserRun(args: {
   if (ws.agentRunning) return;
   const used = args.runs.used + 1;
   // This run is the reply's check: the automatic test fix must not answer it a second time.
+  const { marks, finish } = workOn(args.messageId);
   ws.patchMessage(args.messageId, {
+    ...marks,
     status: `Running npm run ${args.script} in your browser…`,
     autoFixed: true,
     browserRunsUsed: used,
@@ -911,6 +902,7 @@ async function continueWithBrowserRun(args: {
     return;
   } finally {
     if (currentAbort === abort) currentAbort = null;
+    finish();
     useWorkspace.getState().setAgentRunning(false);
   }
   useWorkspace.getState().patchMessage(args.messageId, { status: undefined });

@@ -688,8 +688,9 @@ try {
     const removeKeep = bot.getByRole("button", { name: "Remove keep.txt" });
     await removeKeep.waitFor();
     const removeBox = await removeOld.boundingBox();
+    // The panel may still be sliding in, and a moving 44px button can measure 43.99999.
     check(
-      removeBox && Math.min(removeBox.width, removeBox.height) >= 44,
+      removeBox && Math.min(removeBox.width, removeBox.height) >= 43.99,
       "bot text files have a 44px removal target on phones",
     );
     await removeOld.tap();
@@ -2547,6 +2548,75 @@ try {
     check(
       said.length === 0,
       `one project in two tabs has a clean console${said.length ? `: ${said[0]}` : ""}`,
+    );
+    await context.close();
+  }
+
+  // 23. An answer that a reload or a closed tab cuts off says so, and can be asked for again.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    let slow = true;
+    // The agent takes its time. Whoever asked is gone before it answers.
+    await context.route("**/api/agent", async (route) => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 60_000).unref());
+      await route.continue().catch(() => {});
+    });
+    const open = async () => {
+      const page = await context.newPage();
+      await page.goto(`${base}/app`);
+      return page;
+    };
+    const first = await open();
+    const errors = watch(first);
+    await openDemo(first);
+    const ask = async (page) => {
+      const message = page.locator("textarea").first();
+      await message.fill("Fix the off-by-one in listTasks");
+      await message.press("Enter");
+      await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+    };
+    const seen = (what) =>
+      what.waitFor({ timeout: 10_000 }).then(
+        () => true,
+        () => false,
+      );
+    const elsewhere = (page) => page.getByText(/^Working in another tab/);
+    const cutOff = (page) =>
+      page.getByText("The page was reloaded or closed before this answer was finished.");
+    await ask(first);
+    const second = await open();
+    check(
+      (await seen(elsewhere(second))) && (await elsewhere(first).count()) === 0,
+      "a second tab says that the first one is working",
+    );
+    await second.getByRole("button", { name: "Clear chat" }).click();
+    check(
+      (await seen(second.getByText("Not cleared yet: Composer is still working on this."))) &&
+        (await elsewhere(second).count()) === 1 &&
+        (await first.getByText("Fix the off-by-one in listTasks", { exact: true }).count()) > 0,
+      "Clear chat in the second tab leaves the answer the first one is writing",
+    );
+    await first.reload();
+    check(
+      (await seen(cutOff(first))) && (await seen(cutOff(second))),
+      "after a reload in the middle of a run, both tabs say that the answer was cut off",
+    );
+    slow = false;
+    await first.getByRole("button", { name: "Retry", exact: true }).click();
+    check(
+      (await seen(first.getByRole("button", { name: /^Build it/ }).first())) &&
+        (await seen(second.getByRole("button", { name: /^Build it/ }).first())) &&
+        (await elsewhere(second).count()) === 0,
+      "Retry asks again, and the finished answer is in both tabs",
+    );
+    slow = true;
+    await ask(first);
+    await seen(elsewhere(second));
+    await first.close();
+    check(await seen(cutOff(second).last()), "a tab closed in the middle of a run is told of too");
+    check(
+      errors.length === 0,
+      `a cut-off run has a clean console${errors.length ? `: ${errors[0]}` : ""}`,
     );
     await context.close();
   }

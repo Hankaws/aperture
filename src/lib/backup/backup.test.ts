@@ -48,6 +48,9 @@ const ALLOWED: Record<string, unknown> = {
   "user_settings.billing_operation_kind": "checkout",
   "user_settings.billing_org_id": "billing_orgs-ann",
   "billing_org_members.role": "member",
+  "billing_org_events.action": "added",
+  "billing_org_events.actor_id": "ann",
+  "billing_org_events.subject_id": null,
   "staff_roles.role": "support",
   "staff_roles.granted_by": null,
 };

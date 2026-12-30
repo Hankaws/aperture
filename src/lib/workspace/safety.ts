@@ -8,16 +8,21 @@
  *
  * - `red`: a key or token in what was added, a `.env` file with values, or a
  *   check turned off (`@ts-nocheck`, `strict` loosened, a lint or typecheck
- *   script that no longer checks). Holds Apply, and goes back to the agent.
+ *   script that no longer checks, a linter told to check nothing). Holds Apply,
+ *   and goes back to the agent.
  * - `look`: worth a person's eye, not wrong by itself: a new dependency, one
  *   installed from a URL, an install script, an edited CI workflow, a lockfile
  *   that moved with no dependency change, a project check removed or
  *   changed (`.aperture/checks.json`), a new `@ts-ignore` or
- *   `eslint-disable`.
+ *   `eslint-disable`, lint rules turned off and files left out in the linter's
+ *   settings (lint-settings.ts).
  *
  * A key is never repeated in what this says: only its kind and where it is.
  * Pure: tests import it directly.
  */
+
+import { lintSettings } from "./lint-settings.ts";
+import { json, jsonc, record } from "./settings-json.ts";
 
 type Edit = { path: string; newText: string; deleted?: boolean };
 
@@ -88,7 +93,8 @@ const DEP_FIELDS = [
 const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall"] as const;
 /** Scripts that check the code: emptied, they report green on anything. */
 const CHECK_SCRIPTS = /^(?:lint|typecheck|type-check|types|check|tsc|verify)(?::.*)?$/;
-const noOp = (script: string) => /^(?:true|:|exit 0|echo\b.*)?$/.test(script.trim());
+const noOp = (script: string) =>
+  /^(?:true|:|exit 0|echo\b.*)?$|(?:\|\||;)\s*(?:true|:|exit 0)$/.test(script.trim());
 /** Installed from somewhere other than the registry: anyone who controls that place controls the code. */
 const FROM_URL =
   /^(?:https?:|git(?:\+[a-z]+)?:|github:|gitlab:|bitbucket:|file:|link:)|^[\w.-]+\/[\w.-]+(?:#.*)?$/i;
@@ -104,38 +110,6 @@ const LINT_OFF =
   /^[ \t]*(?:\/\/|\/\*)[ \t]*eslint-disable(?:-next-line|-line)?\b|\{\/\*[ \t]*eslint-disable/m;
 
 const STRICT_FLAGS = ["strict", "noImplicitAny", "strictNullChecks", "checkJs"] as const;
-
-function json(text: string | undefined): Record<string, unknown> | null {
-  try {
-    const value: unknown = JSON.parse(text ?? "");
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * tsconfig allows comments and trailing commas; strip them before JSON.parse. Strings are kept
- * whole, and so is all that follows a string or a comment without an end: that is no JSON.
- */
-function jsonc(text: string | undefined): Record<string, unknown> | null {
-  if (text === undefined) return null;
-  const stripped = text
-    .replace(
-      /("(?:[^"\\]|\\.)*")|\/\*[\s\S]*?\*\/|\/\/.*$|((?:"|\/\*)[\s\S]*)/gm,
-      (_, str: string | undefined, rest: string | undefined) => str ?? rest ?? "",
-    )
-    .replace(/,(\s*[}\]])/g, "$1");
-  return json(stripped);
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
 
 /** The lines `after` has that `before` did not, counted, with their line numbers in `after`. */
 export function addedLines(before: string, after: string): Array<{ text: string; line: number }> {
@@ -429,6 +403,8 @@ export function safetyFindings(files: Record<string, string>, edits: Edit[]): Sa
     if (CI_FILE.test(edit.path)) ci.push(edit.path);
   }
   for (const edit of edits) if (edit.deleted && CI_FILE.test(edit.path)) ci.push(edit.path);
+  for (const { which, ...finding } of lintSettings(files, edits))
+    out.push({ ...finding, what: `${finding.what} (${names(which)})` });
   if (ci.length > 0)
     out.push({
       level: "look",

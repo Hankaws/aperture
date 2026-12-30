@@ -44,7 +44,7 @@ export function PricingTable({
   billing,
 }: {
   currentPlan?: PlanId;
-  /** Whether this server sells the paid plans. Left out while it is not known: only an account is told. */
+  /** Whether this server sells the paid plans. Left out when that is not known. */
   checkoutOpen?: boolean;
   /** The account's subscription: with one, a paid plan is switched to, not bought again. */
   billing?: BillingView | null;
@@ -208,7 +208,7 @@ export function PricingTable({
         >
           Bring your own key
         </Link>
-        {paidPlansForSale
+        {paidPlansForSale && checkoutOpen !== false
           ? ". We don't mark up tokens on a key you attached. Prices exclude VAT, which is added at checkout where it applies. Cancel anytime."
           : ". We don't mark up tokens on a key you attached."}
       </p>

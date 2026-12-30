@@ -1461,6 +1461,13 @@ try {
     const tabs = page.getByRole("group", { name: "Open files" });
     const current = (within) =>
       within.locator('[aria-current="true"]').evaluateAll((all) => all.map((el) => el.textContent));
+    // Build it opens the file it changes, and once more when it is done: only then do the tabs stay as they are.
+    await tabs
+      .locator('[aria-current="true"]', { hasText: "store.ts" })
+      .waitFor({ timeout: 60_000 });
+    await page
+      .getByRole("button", { name: "Stop", exact: true })
+      .waitFor({ state: "detached", timeout: 60_000 });
     for (const name of ["types.ts", "router.ts"])
       await page.locator(".file-tree").getByRole("button", { name, exact: true }).dblclick();
     const both = [await current(tabs), await current(page.locator(".file-tree"))];

@@ -1260,7 +1260,8 @@ export function AgentPanel({
                   rows={2}
                   className="min-h-12 w-full resize-none rounded-[15px] border-0 bg-bg px-3 pt-2.5 pb-1 text-sm leading-snug text-fg placeholder:text-subtle focus-visible:outline-none"
                 />
-                <div className="flex items-center gap-1.5 px-1.5 pb-1.5 pointer-coarse:gap-1 pointer-coarse:px-1">
+                {/* Wraps in a narrow panel: the send button takes a line of its own rather than running past the edge. */}
+                <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-1.5 pointer-coarse:gap-1 pointer-coarse:px-1">
                   <PlusMenu
                     onContext={openContextPicker}
                     onAttach={() => attachRef.current?.click()}

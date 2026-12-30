@@ -48,7 +48,8 @@ export function ModelPicker({
   }
 
   return (
-    <label className="relative min-w-0 shrink">
+    // Asks for 3.75rem and grows to its text, so the row wraps before the name is squeezed to nothing.
+    <label className="relative max-w-max min-w-0 shrink grow basis-15">
       <span className="sr-only">Model</span>
       <select
         className={cn(

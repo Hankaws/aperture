@@ -78,12 +78,6 @@ async function nextFrame(page) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
 }
 
-/** At least 44px each way. In a panel that is sliding, a target of 44 is measured as 43.99999. */
-async function fingerSized(target) {
-  const box = await target.boundingBox();
-  return Boolean(box) && Math.min(box.width, box.height) >= 43.99;
-}
-
 /**
  * Waits until `ready()` holds, up to `ms`, and says whether it did. For waiting on the thing
  * itself (a dialog gone, a scroll moved) instead of a fixed pause that a slow runner outlasts.
@@ -604,7 +598,11 @@ try {
     const first = tray.getByRole("button", { name: "Remove first.png" });
     const second = tray.getByRole("button", { name: "Remove second.png" });
     await second.waitFor();
-    check(await fingerSized(second), "on a phone each attached image has a 44px removal target");
+    const target = await second.boundingBox();
+    check(
+      target && target.width >= 44 && target.height >= 44,
+      "on a phone each attached image has a 44px removal target",
+    );
     await second.tap({ position: { x: 4, y: 38 } });
     await second.waitFor({ state: "detached" });
     check(await first.isVisible(), "removing the second image keeps the first attachment");
@@ -689,7 +687,12 @@ try {
     await botCancel.waitFor();
     const removeKeep = bot.getByRole("button", { name: "Remove keep.txt" });
     await removeKeep.waitFor();
-    check(await fingerSized(removeOld), "bot text files have a 44px removal target on phones");
+    const removeBox = await removeOld.boundingBox();
+    // The panel may still be sliding in, and a moving 44px button can measure 43.99999.
+    check(
+      removeBox && Math.min(removeBox.width, removeBox.height) >= 43.99,
+      "bot text files have a 44px removal target on phones",
+    );
     await removeOld.tap();
     await botCancel.tap();
     await botCancel.waitFor({ state: "detached" });
@@ -730,7 +733,11 @@ try {
       "browsing suggestions keeps focus and the draft in Composer",
     );
     const dismiss = page.getByRole("button", { name: "Dismiss suggestions", exact: true });
-    check(await fingerSized(dismiss), "phone suggestions have a 44px dismiss button");
+    const closeSize = await dismiss.boundingBox();
+    check(
+      closeSize && closeSize.width >= 44 && closeSize.height >= 44,
+      "phone suggestions have a 44px dismiss button",
+    );
     await dismiss.tap();
     await suggestions.waitFor({ state: "detached" });
     check(

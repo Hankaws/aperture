@@ -5,8 +5,8 @@
  * 200 per seat, shared by everyone whose `user_settings.billing_org_id`
  * points at it. This module administers who holds those seats
  * (`billing_org_members`, migration 0057): creating an org, viewing it,
- * adding and removing members, changing roles, changing the seat count, and
- * leaving.
+ * renaming it, adding and removing members, changing roles, changing the seat
+ * count, leaving, and reading the log of all this.
  *
  * Rules:
  * - Team org billing is a hosted commercial capability. Unless the deployment
@@ -15,8 +15,12 @@
  *   open-source mode is unchanged.
  * - Only the signed-in caller's own org is ever read or changed. No call takes
  *   an org id, so one org cannot reach another.
- * - Owners and admins add and remove members; only the owner changes roles or
- *   the seat count. Members can view the org and leave it.
+ * - What each role may do is in team-roles.ts. The role that counts is the one
+ *   the caller has once the org's row is locked, so a right that was just taken
+ *   away is gone for a request that waited.
+ * - Every change adds a line to `billing_org_events` (migration 0060) in its own
+ *   transaction: no line without the change, no change without its line. A
+ *   change to what is already so writes nothing.
  * - Seats: with a subscription, as many as it pays for (`billing_seats`, set by Polar's notices):
  *   nothing here changes them. A Team plan that the deployment's owner set by hand picks its own
  *   number, at least `TEAM_ORG_MIN_SEATS` (2 at launch), at most `TEAM_ORG_MAX_SEATS`, never fewer
@@ -34,6 +38,16 @@ import type { Sql, TransactionRunner } from "../db.ts";
 import { deploymentMode } from "./entitlements.ts";
 import type { PlanId } from "./plans.ts";
 import { effectivePlan, type BillingRow } from "./subscription.ts";
+import {
+  isGivenRole,
+  isTeamRole,
+  mayDo,
+  mayManage,
+  type GivenRole,
+  type TeamAction,
+  type TeamEvent,
+  type TeamOrgRole,
+} from "./team-roles.ts";
 
 /** Smallest seat count an org may have. Two seats at launch; the cap stays 500. */
 export const TEAM_ORG_MIN_SEATS = 2;
@@ -42,7 +56,8 @@ export const TEAM_ORG_MAX_SEATS = 500;
 const MAX_ORG_NAME = 80;
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_:@.-]{1,200}$/;
 
-export type TeamOrgRole = "owner" | "admin" | "member";
+/** Lines of the log at a time. */
+const EVENTS_PAGE = 50;
 
 export type TeamOrgErrorCode =
   | "not_available"
@@ -70,7 +85,7 @@ export type TeamOrgFailure = { ok: false; code: TeamOrgErrorCode; error: string 
 export type TeamOrgMember = {
   userId: string;
   name: string;
-  /** Only for the owner and the admins, who add people by it. Empty for a member. */
+  /** Only for the owner, the admins and the viewers. Empty for a member. */
   email: string;
   role: TeamOrgRole;
   joinedAt: string | null;
@@ -105,6 +120,9 @@ export type TeamOrgResult =
     }
   | TeamOrgFailure;
 export type TeamOrgMutationResult = { ok: true; org: TeamOrgView | null } | TeamOrgFailure;
+export type TeamOrgEventsResult =
+  | { ok: true; events: TeamEvent[]; /** Where the next page starts. */ next: number | null }
+  | TeamOrgFailure;
 
 export type TeamOrgDeps = {
   env?: Record<string, string | undefined>;
@@ -121,7 +139,7 @@ const MESSAGES: Record<TeamOrgErrorCode, string> = {
   team_plan_required: "Team organizations need the Team plan.",
   already_in_org: "This account already belongs to a team organization.",
   not_in_org: "This account does not belong to a team organization.",
-  forbidden: "Only the team owner or an admin can do that.",
+  forbidden: "Your role in this team does not allow that.",
   member_not_found: "No member of this team matches that.",
   member_unavailable: "That account can't be added to this team.",
   member_in_other_org: "That account already belongs to a team organization.",
@@ -130,7 +148,7 @@ const MESSAGES: Record<TeamOrgErrorCode, string> = {
   seats_by_subscription: "Seats come with your subscription. Change them in Manage billing.",
   invalid_seats: `Seats must be a whole number from ${TEAM_ORG_MIN_SEATS} to ${TEAM_ORG_MAX_SEATS}.`,
   invalid_name: `The team name must be 1 to ${MAX_ORG_NAME} characters.`,
-  invalid_role: "A member's role is admin or member.",
+  invalid_role: "A role is admin, viewer or member.",
   owner_must_transfer: "The team owner can't be removed or leave while others are in the team.",
   rate_limited: "Too many requests. Try again in a moment.",
   org_unavailable: "Could not load the team organization right now. Try again in a moment.",
@@ -171,10 +189,6 @@ function isoOf(value: unknown): string | null {
     return Number.isFinite(t) ? new Date(t).toISOString() : null;
   }
   return null;
-}
-
-function isRole(value: unknown): value is TeamOrgRole {
-  return value === "owner" || value === "admin" || value === "member";
 }
 
 async function sqlFor(deps: TeamOrgDeps): Promise<Sql> {
@@ -285,7 +299,7 @@ async function loadOrgView(
       from billing_org_members m
       join "user" u on u."id" = m.user_id
      where m.org_id = ${orgId}
-     order by case m.role when 'owner' then 0 when 'admin' then 1 else 2 end, m.created_at, m.user_id
+     order by case m.role when 'owner' then 0 when 'admin' then 1 when 'viewer' then 2 else 3 end, m.created_at, m.user_id
   `;
   const owner = await ownerState(sql, orgId, now);
   const seats = Math.max(1, asInt(org.seats, 1));
@@ -306,8 +320,8 @@ async function loadOrgView(
     members: members.map((m) => ({
       userId: m.user_id,
       name: m.name ?? "",
-      email: yourRole === "member" ? "" : (m.email ?? ""),
-      role: isRole(m.role) ? m.role : "member",
+      email: mayDo(yourRole, "see_people") ? (m.email ?? "") : "",
+      role: isTeamRole(m.role) ? m.role : "member",
       joinedAt: isoOf(m.created_at),
       seated: asInt(m.place, 1) <= seats,
     })),
@@ -332,7 +346,7 @@ export async function getTeamOrg(userId: string, deps: TeamOrgDeps = {}): Promis
     const account = await accountState(sql, userId, now);
     if (!account.ok) return account;
     const membership = await membershipOf(sql, userId);
-    if (!membership || !isRole(membership.role)) {
+    if (!membership || !isTeamRole(membership.role)) {
       const { paidSeats } = account;
       return { ok: true, org: null, canCreate: account.plan === "team", paidSeats };
     }
@@ -402,6 +416,7 @@ export async function createTeamOrg(
         insert into user_settings (user_id, billing_org_id) values (${userId}, ${orgId})
         on conflict (user_id) do update set billing_org_id = ${orgId}, updated_at = now()
       `;
+      await note(tx, orgId, "created", userId, { after: String(account.paidSeats ?? seats) });
       const org = await loadOrgView(tx, orgId, "owner", now);
       return { ok: true, org };
     });
@@ -410,24 +425,46 @@ export async function createTeamOrg(
   }
 }
 
-type Actor = { orgId: string; role: TeamOrgRole };
+type Actor = { orgId: string; role: TeamOrgRole; seats: number };
 
-async function actorOf(sql: Sql, userId: string): Promise<Actor | TeamOrgFailure> {
-  const membership = await membershipOf(sql, userId);
-  if (!membership || !isRole(membership.role)) return fail("not_in_org");
-  return { orgId: membership.org_id, role: membership.role };
+/**
+ * Lock the caller's own org, so that seat checks and member changes do not race, and say what the
+ * caller is in it now. Read again after the wait: whoever held the lock may have changed it.
+ */
+async function lockedActor(sql: Sql, userId: string): Promise<Actor | TeamOrgFailure> {
+  const first = await membershipOf(sql, userId);
+  if (!first) return fail("not_in_org");
+  const [org] = await sql<{ seats: unknown }>`
+    select seats from billing_orgs where id = ${first.org_id} for update
+  `;
+  const now = await membershipOf(sql, userId);
+  if (!org || now?.org_id !== first.org_id || !isTeamRole(now.role)) return fail("not_in_org");
+  return { orgId: now.org_id, role: now.role, seats: Math.max(1, asInt(org.seats, 1)) };
 }
 
 function isActor(value: Actor | TeamOrgFailure): value is Actor {
   return "orgId" in value;
 }
 
-/** Lock the org row so seat checks and member changes do not race. */
-async function lockOrg(sql: Sql, orgId: string): Promise<number | null> {
-  const rows = await sql<{ seats: unknown }>`
-    select seats from billing_orgs where id = ${orgId} for update
+/** One line of the log, in the transaction of the change it tells of. */
+async function note(
+  tx: Sql,
+  orgId: string,
+  action: TeamAction,
+  actorId: string,
+  what: { subjectId?: string; before?: string | null; after?: string | null } = {},
+): Promise<void> {
+  const subjectId = what.subjectId ?? null;
+  await tx`
+    insert into billing_org_events
+      (org_id, action, actor_id, actor_email, subject_id, subject_email, before_value, after_value)
+    values (
+      ${orgId}, ${action},
+      ${actorId}, (select "email" from "user" where "id" = ${actorId}),
+      ${subjectId}, (select "email" from "user" where "id" = ${subjectId}),
+      ${what.before ?? null}, ${what.after ?? null}
+    )
   `;
-  return rows[0] ? Math.max(1, asInt(rows[0].seats, 1)) : null;
 }
 
 async function assignedCount(sql: Sql, orgId: string): Promise<number> {
@@ -453,34 +490,31 @@ async function memberInOrg(
        and (m.user_id = ${needle} or lower(u."email") = lower(${needle}))
   `;
   const row = rows[0];
-  return row && isRole(row.role) ? { user_id: row.user_id, role: row.role } : null;
+  return row && isTeamRole(row.role) ? { user_id: row.user_id, role: row.role } : null;
 }
 
-/** Add an existing account (by id or email) to the caller's org. Owner or admin only. */
+/** Add an existing account (by id or email). Admins add members, only the owner the other roles. */
 export async function addTeamOrgMember(
   userId: string,
-  input: { member: string; role?: "admin" | "member" },
+  input: { member: string; role?: GivenRole },
   deps: TeamOrgDeps = {},
 ): Promise<TeamOrgMutationResult> {
   const refused = gate(deps, userId);
   if (refused) return refused;
   const role = input.role ?? "member";
-  if (role !== "admin" && role !== "member") return fail("invalid_role");
+  if (!isGivenRole(role)) return fail("invalid_role");
   try {
     const run = await transactionFor(deps);
     const now = (deps.now ?? (() => new Date()))();
     return await run(async (tx) => {
       const account = await accountState(tx, userId, now);
       if (!account.ok) return account;
-      const actor = await actorOf(tx, userId);
+      const actor = await lockedActor(tx, userId);
       if (!isActor(actor)) return actor;
-      if (actor.role === "member") return fail("forbidden");
-      if (role === "admin" && actor.role !== "owner") return fail("forbidden");
+      if (!mayManage(actor.role, role)) return fail("forbidden");
       if ((await ownerState(tx, actor.orgId, now))?.plan !== "team") {
         return fail("team_plan_required");
       }
-      const seats = await lockOrg(tx, actor.orgId);
-      if (seats === null) return fail("not_in_org");
 
       const needle = input.member.trim();
       if (!needle) return fail("member_unavailable");
@@ -500,7 +534,7 @@ export async function addTeamOrgMember(
       `;
       if (targetMembership?.org_id === actor.orgId) return fail("already_in_org");
       if (targetMembership || linked[0]?.billing_org_id) return fail("member_in_other_org");
-      if ((await assignedCount(tx, actor.orgId)) >= seats) return fail("seat_limit_reached");
+      if ((await assignedCount(tx, actor.orgId)) >= actor.seats) return fail("seat_limit_reached");
 
       await tx`
         insert into billing_org_members (org_id, user_id, role) values (${actor.orgId}, ${target}, ${role})
@@ -509,6 +543,7 @@ export async function addTeamOrgMember(
         insert into user_settings (user_id, billing_org_id) values (${target}, ${actor.orgId})
         on conflict (user_id) do update set billing_org_id = ${actor.orgId}, updated_at = now()
       `;
+      await note(tx, actor.orgId, "added", userId, { subjectId: target, after: role });
       return { ok: true, org: await loadOrgView(tx, actor.orgId, actor.role, now) };
     });
   } catch {
@@ -540,15 +575,19 @@ export async function removeTeamOrgMember(
     return await run(async (tx) => {
       const account = await accountState(tx, userId, now);
       if (!account.ok) return account;
-      const actor = await actorOf(tx, userId);
+      const actor = await lockedActor(tx, userId);
       if (!isActor(actor)) return actor;
-      if (actor.role === "member") return fail("forbidden");
-      if ((await lockOrg(tx, actor.orgId)) === null) return fail("not_in_org");
+      // Before the search: who is in the team is not for a member to find out this way.
+      if (!mayManage(actor.role, "member")) return fail("forbidden");
       const target = await memberInOrg(tx, actor.orgId, input.member);
       if (!target) return fail("member_not_found");
       if (target.role === "owner") return fail("owner_must_transfer");
-      if (target.role === "admin" && actor.role !== "owner") return fail("forbidden");
+      if (!mayManage(actor.role, target.role)) return fail("forbidden");
       await detach(tx, actor.orgId, target.user_id);
+      await note(tx, actor.orgId, "removed", userId, {
+        subjectId: target.user_id,
+        before: target.role,
+      });
       return { ok: true, org: await loadOrgView(tx, actor.orgId, actor.role, now) };
     });
   } catch {
@@ -556,32 +595,38 @@ export async function removeTeamOrgMember(
   }
 }
 
-/** Change a member's role between admin and member. Owner only. */
+/** Change what a member is in the team. Owner only. */
 export async function setTeamOrgMemberRole(
   userId: string,
-  input: { member: string; role: "admin" | "member" },
+  input: { member: string; role: GivenRole },
   deps: TeamOrgDeps = {},
 ): Promise<TeamOrgMutationResult> {
   const refused = gate(deps, userId);
   if (refused) return refused;
-  if (input.role !== "admin" && input.role !== "member") return fail("invalid_role");
+  if (!isGivenRole(input.role)) return fail("invalid_role");
   try {
     const run = await transactionFor(deps);
     const now = (deps.now ?? (() => new Date()))();
     return await run(async (tx) => {
       const account = await accountState(tx, userId, now);
       if (!account.ok) return account;
-      const actor = await actorOf(tx, userId);
+      const actor = await lockedActor(tx, userId);
       if (!isActor(actor)) return actor;
-      if (actor.role !== "owner") return fail("forbidden");
-      if ((await lockOrg(tx, actor.orgId)) === null) return fail("not_in_org");
+      if (!mayDo(actor.role, "roles")) return fail("forbidden");
       const target = await memberInOrg(tx, actor.orgId, input.member);
       if (!target) return fail("member_not_found");
       if (target.role === "owner") return fail("owner_must_transfer");
-      await tx`
-        update billing_org_members set role = ${input.role}
-         where org_id = ${actor.orgId} and user_id = ${target.user_id}
-      `;
+      if (target.role !== input.role) {
+        await tx`
+          update billing_org_members set role = ${input.role}
+           where org_id = ${actor.orgId} and user_id = ${target.user_id}
+        `;
+        await note(tx, actor.orgId, "role", userId, {
+          subjectId: target.user_id,
+          before: target.role,
+          after: input.role,
+        });
+      }
       return { ok: true, org: await loadOrgView(tx, actor.orgId, actor.role, now) };
     });
   } catch {
@@ -609,19 +654,23 @@ export async function setTeamOrgSeats(
     return await run(async (tx) => {
       const account = await accountState(tx, userId, now);
       if (!account.ok) return account;
-      const actor = await actorOf(tx, userId);
+      const actor = await lockedActor(tx, userId);
       if (!isActor(actor)) return actor;
-      if (actor.role !== "owner") return fail("forbidden");
+      if (!mayDo(actor.role, "seats")) return fail("forbidden");
       if (account.paidSeats !== null) return fail("seats_by_subscription");
-      const current = await lockOrg(tx, actor.orgId);
-      if (current === null) return fail("not_in_org");
-      if (input.seats > current && account.plan !== "team") return fail("team_plan_required");
+      if (input.seats > actor.seats && account.plan !== "team") return fail("team_plan_required");
       if (input.seats < (await assignedCount(tx, actor.orgId))) {
         return fail("seats_below_assigned");
       }
-      await tx`
-        update billing_orgs set seats = ${input.seats}, updated_at = now() where id = ${actor.orgId}
-      `;
+      if (input.seats !== actor.seats) {
+        await tx`
+          update billing_orgs set seats = ${input.seats}, updated_at = now() where id = ${actor.orgId}
+        `;
+        await note(tx, actor.orgId, "seats", userId, {
+          before: String(actor.seats),
+          after: String(input.seats),
+        });
+      }
       return { ok: true, org: await loadOrgView(tx, actor.orgId, actor.role, now) };
     });
   } catch {
@@ -632,8 +681,8 @@ export async function setTeamOrgSeats(
 /**
  * Leave the caller's org. A member or admin leaves alone. An owner who is the
  * last person in the org dissolves it: the org row stays (shared billing
- * records are kept) but nobody is linked to it any more. The runs used this
- * month go back to the owner's own count.
+ * records are kept) but nobody is linked to it any more, and its log goes. The
+ * runs used this month go back to the owner's own count.
  */
 export async function leaveTeamOrg(
   userId: string,
@@ -647,9 +696,8 @@ export async function leaveTeamOrg(
     return await run(async (tx) => {
       const account = await accountState(tx, userId, now);
       if (!account.ok) return account;
-      const actor = await actorOf(tx, userId);
+      const actor = await lockedActor(tx, userId);
       if (!isActor(actor)) return actor;
-      if ((await lockOrg(tx, actor.orgId)) === null) return fail("not_in_org");
       if (actor.role === "owner" && (await assignedCount(tx, actor.orgId)) > 1) {
         return fail("owner_must_transfer");
       }
@@ -662,8 +710,95 @@ export async function leaveTeamOrg(
         `;
       }
       await detach(tx, actor.orgId, userId);
+      if (actor.role === "owner") {
+        await tx`delete from billing_org_events where org_id = ${actor.orgId}`;
+      } else {
+        await note(tx, actor.orgId, "left", userId, { before: actor.role });
+      }
       return { ok: true, org: null };
     });
+  } catch {
+    return fail("org_unavailable");
+  }
+}
+
+/** Give the team another name. Owner or admin. */
+export async function renameTeamOrg(
+  userId: string,
+  input: { name: string },
+  deps: TeamOrgDeps = {},
+): Promise<TeamOrgMutationResult> {
+  const refused = gate(deps, userId);
+  if (refused) return refused;
+  const cleaned = cleanName(input.name);
+  if (!cleaned.ok) return cleaned;
+  const { name } = cleaned;
+  if (name === null) return fail("invalid_name");
+  try {
+    const run = await transactionFor(deps);
+    const now = (deps.now ?? (() => new Date()))();
+    return await run(async (tx) => {
+      const account = await accountState(tx, userId, now);
+      if (!account.ok) return account;
+      const actor = await lockedActor(tx, userId);
+      if (!isActor(actor)) return actor;
+      if (!mayDo(actor.role, "rename")) return fail("forbidden");
+      const [org] = await tx<{ name: string | null }>`
+        select name from billing_orgs where id = ${actor.orgId}
+      `;
+      if (org?.name !== name) {
+        await tx`
+          update billing_orgs set name = ${name}, updated_at = now() where id = ${actor.orgId}
+        `;
+        await note(tx, actor.orgId, "renamed", userId, { before: org?.name, after: name });
+      }
+      return { ok: true, org: await loadOrgView(tx, actor.orgId, actor.role, now) };
+    });
+  } catch {
+    return fail("org_unavailable");
+  }
+}
+
+/** The log of the caller's own org, newest first. Owner, admin or viewer. */
+export async function getTeamOrgEvents(
+  userId: string,
+  input: { before?: number } = {},
+  deps: TeamOrgDeps = {},
+): Promise<TeamOrgEventsResult> {
+  const refused = gate(deps, userId);
+  if (refused) return refused;
+  try {
+    const sql = await sqlFor(deps);
+    const account = await accountState(sql, userId, (deps.now ?? (() => new Date()))());
+    if (!account.ok) return account;
+    const membership = await membershipOf(sql, userId);
+    if (!membership || !isTeamRole(membership.role)) return fail("not_in_org");
+    if (!mayDo(membership.role, "see_log")) return fail("forbidden");
+    const rows = await sql<{
+      id: unknown;
+      action: TeamAction;
+      actor_email: string | null;
+      subject_email: string | null;
+      before_value: string | null;
+      after_value: string | null;
+      created_at: unknown;
+    }>`
+      select id, action, actor_email, subject_email, before_value, after_value, created_at
+        from billing_org_events
+       where org_id = ${membership.org_id} and id < ${input.before ?? Number.MAX_SAFE_INTEGER}::bigint
+       order by id desc
+       limit ${EVENTS_PAGE + 1}
+    `;
+    const events = rows.slice(0, EVENTS_PAGE).map((row) => ({
+      id: asInt(row.id, 0),
+      action: row.action,
+      actor: row.actor_email,
+      subject: row.subject_email,
+      before: row.before_value,
+      after: row.after_value,
+      at: isoOf(row.created_at),
+    }));
+    return { ok: true, events, next: rows.length > EVENTS_PAGE ? events.at(-1)!.id : null };
   } catch {
     return fail("org_unavailable");
   }

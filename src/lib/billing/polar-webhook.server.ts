@@ -212,12 +212,22 @@ export async function storePolarChange(tx: Sql, change: SubscriptionChange): Pro
   `;
   if (updated.length === 0) return false;
   if (change.seats) {
-    await tx`
-      update billing_orgs o set seats = ${change.seats}, updated_at = now()
-        from billing_org_members m
-       where m.org_id = o.id and m.user_id = ${change.userId} and m.role = 'owner'
-         and o.seats <> ${change.seats}
+    // Locked as team-org.server.ts locks it: this waits for a change that is under way there.
+    const [team] = await tx<{ id: string; seats: number }>`
+      select o.id, o.seats from billing_orgs o
+        join billing_org_members m on m.org_id = o.id
+       where m.user_id = ${change.userId} and m.role = 'owner'
+         for update of o
     `;
+    if (team && Number(team.seats) !== change.seats) {
+      await tx`
+        update billing_orgs set seats = ${change.seats}, updated_at = now() where id = ${team.id}
+      `;
+      await tx`
+        insert into billing_org_events (org_id, action, before_value, after_value)
+        values (${team.id}, 'seats_paid', ${String(team.seats)}, ${String(change.seats)})
+      `;
+    }
   }
   return true;
 }

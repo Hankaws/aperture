@@ -33,6 +33,7 @@ export type PageKey =
   | "terms"
   | "login"
   | "settings"
+  | "team"
   | "admin"
   | "notFound";
 
@@ -121,6 +122,7 @@ export const PAGES: Record<PageKey, { title: string; description: string }> = {
       "Sign in to Aperture to send to a model and save your project. The demo editor needs no account.",
   },
   settings: { title: "Settings", description: "Your plan, model keys, limits and agent tokens." },
+  team: { title: "Team console", description: "A team's members, their roles, and its log." },
   admin: { title: "Administration", description: "Internal administration for Aperture staff." },
   notFound: {
     title: "Page not found",

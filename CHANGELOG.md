@@ -35,6 +35,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **More room to type in Bot chats.** On short screens you can scroll through draft attachments without pushing the message box and Send button out of reach. ([#823](https://github.com/Hankaws/aperture/pull/823))
 - **Tell similar filenames apart in Bot chats.** Long attachment names wrap before and after sending so you can see the version and extension on a phone. ([#817](https://github.com/Hankaws/aperture/pull/817))
 - **Pro and Team are on sale again.** `/pricing` shows $12 a month and $29 per seat a month, with Get Pro and Get Team, where checkout is set up. ([#818](https://github.com/Hankaws/aperture/pull/818))
 - **Enterprise looks like the other plans.** On `/pricing` it was a wide card below the rest. It now stands beside Hobby, Pro and Team, built the same way. Pro and Team also list some of what they include from the plan before. ([#818](https://github.com/Hankaws/aperture/pull/818))

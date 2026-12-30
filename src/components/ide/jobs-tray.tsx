@@ -97,12 +97,7 @@ export function JobsTray({
                 {job.instruction}
               </span>
               {job.status === "done" && job.edits && job.edits.length > 0 && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-xs"
-                  onClick={() => openJobInComposer(job)}
-                >
+                <Button size="xs" variant="ghost" onClick={() => openJobInComposer(job)}>
                   Open
                 </Button>
               )}
@@ -169,12 +164,7 @@ export function JobsTray({
                       {job.instruction}
                     </span>
                     {job.status === "done" && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-6 px-2 text-xs"
-                        onClick={() => openJobInComposer(job)}
-                      >
+                      <Button size="xs" variant="ghost" onClick={() => openJobInComposer(job)}>
                         Open
                       </Button>
                     )}

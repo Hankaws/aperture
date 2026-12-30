@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isLive, type BackgroundRun } from "@/lib/agent/background";
 import { together } from "@/lib/agent/figures";
-import { bestLine, rankAttempts } from "@/lib/agent/best-of";
+import { bestLine, rankAttempts, someOpened } from "@/lib/agent/best-of";
 import { discardGroup, rerunGroup, stopBackgroundRun } from "@/lib/agent/background-runner";
 import { CheckDots } from "./background-runs";
 import { openRun } from "./open-background-run";
@@ -34,6 +34,7 @@ export function BestOfCard({
   const { ranked, unfinished, live } = attempts;
   const changed = ranked.filter((a) => a.files > 0);
   const done = live.length === 0;
+  const opened = someOpened(group);
   const figures = together(group.map((run) => run.figures));
   // They ran side by side: it took as long as the slowest.
   if (figures) figures.ms = Math.max(...group.map((run) => run.figures?.ms ?? 0));
@@ -46,10 +47,11 @@ export function BestOfCard({
       <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-accent uppercase">
         <Trophy className="size-3" aria-hidden />
         Best of {first.group?.of ?? group.length}
+        {opened && ` · ${group.length} left`}
       </p>
       <p className="mt-1 line-clamp-2 text-sm text-fg">{first.instruction}</p>
       <p className={cn("mt-1 text-xs text-muted", !done && "shimmer-text")} data-best-line>
-        {bestLine(attempts)}
+        {bestLine(attempts, opened)}
       </p>
 
       <ol className="mt-2 space-y-1.5">
@@ -67,16 +69,17 @@ export function BestOfCard({
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-xs font-medium text-fg">
                   {a.rank}. {label(a.run)}
-                  {a.rank === 1 && a.files > 0 && <span className="ml-1.5 text-ok">best</span>}
+                  {a.rank === 1 && a.files > 0 && (
+                    <span className="ml-1.5 text-ok">{opened ? "best of these" : "best"}</span>
+                  )}
                 </span>
                 {(a.files > 0 || !!a.run.memoryReceipts?.length) && (
                   <Button
-                    size="sm"
+                    size="xs"
                     variant={a.rank === 1 && a.files > 0 ? "default" : "outline"}
-                    className="h-6 px-2 text-xs"
                     onClick={() => openRun(a.run)}
                   >
-                    {a.rank === 1 && a.files > 0 ? "Open the best" : "Open"}
+                    {a.rank === 1 && a.files > 0 && !opened ? "Open the best" : "Open"}
                   </Button>
                 )}
               </div>
@@ -110,12 +113,7 @@ export function BestOfCard({
                 </span>
               </span>
               {isLive(run) && !run.elsewhere && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-xs"
-                  onClick={() => stopBackgroundRun(run.id)}
-                >
+                <Button size="xs" variant="ghost" onClick={() => stopBackgroundRun(run.id)}>
                   <Square className="size-3 fill-current" />
                   Stop
                 </Button>
@@ -129,9 +127,8 @@ export function BestOfCard({
         <div className="mt-2 flex flex-wrap gap-1">
           {changed.length >= 2 && (
             <Button
-              size="sm"
+              size="xs"
               variant="outline"
-              className="h-6 px-2 text-xs"
               onClick={() => onCompare([changed[0]!.run.id, changed[1]!.run.id])}
             >
               <Columns2 className="size-3" />
@@ -139,9 +136,8 @@ export function BestOfCard({
             </Button>
           )}
           <Button
-            size="sm"
+            size="xs"
             variant="ghost"
-            className="h-6 px-2 text-xs"
             onClick={() => {
               const why = rerunGroup(first.group!.id);
               if (why) toast.error(why);
@@ -149,12 +145,7 @@ export function BestOfCard({
           >
             Run all again
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-6 px-2 text-xs"
-            onClick={() => discardGroup(first.group!.id)}
-          >
+          <Button size="xs" variant="ghost" onClick={() => discardGroup(first.group!.id)}>
             Discard all
           </Button>
         </div>

@@ -21,6 +21,7 @@ release notes are every line from there down to the previous version.
 - **A project can be open in two tabs.** Each tab wrote its own picture of the project over the other's, so one click in one took back files, chat and waiting changes made in the other. Now every tab shows what the others do, and changes to different lines of a file come together. If both change the same lines at once, one version stays and the page says which file. ([#820](https://github.com/Hankaws/aperture/pull/820))
 - **A second tab is not “another device”.** With an account, typing in one tab and then in the other said the project was saved elsewhere, and stopped saving. ([#820](https://github.com/Hankaws/aperture/pull/820))
 - **An old tab no longer brings its project back.** Clicking in a tab with the last project, or closing one that was still empty, put that project in place of the one you had opened since. ([#820](https://github.com/Hankaws/aperture/pull/820))
+- **A tool's request is sent once, also from two tabs.** With the project open in two tabs, both offered to confirm what an agent wanted to do through a connected tool, and confirming it in both did it twice. Now the first answer counts, and the other tab shows what came of it. ([#821](https://github.com/Hankaws/aperture/pull/821))
 - **An install that hangs no longer holds up a pull request's checks.** On macOS and Windows it is stopped after five minutes and tried once more. It held one run for half an hour before any test had started. ([#813](https://github.com/Hankaws/aperture/pull/813))
 
 ### Added

@@ -86,8 +86,11 @@ export function failure(error: unknown, server: string): McpReply {
   return { ok: false, error: mayHaveRun(server), sent: true };
 }
 
-const mayHaveRun = (server: string) =>
-  `${server} did not answer properly, so this may have run. Check there before you ask for it again.`;
+const CHECK = "so this may have run. Check there before you ask for it again.";
+const mayHaveRun = (server: string) => `${server} did not answer properly, ${CHECK}`;
+/** For a page that was reloaded, or another tab, while the one that sent it waits. */
+const noAnswerYet = (server: string) =>
+  `This went to ${server} and no answer has come back, ${CHECK}`;
 
 /** What becomes of a call once Aperture replied, or did not. */
 export function settled(call: McpWrite, reply: McpReply | null): Partial<McpCall> {
@@ -101,13 +104,15 @@ export function settled(call: McpWrite, reply: McpReply | null): Partial<McpCall
 
 /**
  * Calls as the chat is saved, and read back. One that is on its way counts as lost: after
- * a reload nobody can tell whether it ran, so it is not offered a second time.
+ * a reload nobody can tell whether it ran, so it is not offered a second time. The page that
+ * waits for the answer still has it as it is, and saves what comes of it.
  */
 export function savedCalls(calls: unknown): McpCall[] | undefined {
   const kept = (Array.isArray(calls) ? calls : []).filter(isCall).map((call) => {
     if (call.status === "pending") return call;
     const args = call.args.length > MAX_KEPT ? `${call.args.slice(0, MAX_KEPT - 1)}…` : call.args;
-    return { ...call, args, ...(call.status === "sent" ? settled(call, null) : {}) };
+    if (call.status !== "sent") return { ...call, args };
+    return { ...call, args, status: "failed" as const, result: noAnswerYet(call.server) };
   });
   return kept.length ? kept : undefined;
 }

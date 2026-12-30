@@ -36,7 +36,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Find the public pull request checker first.** The home page, navigation and site search put Check up front, while keeping the editor one click away. The README links to each way to use Aperture and the Phase 8 examples say when their measurements were recorded.
+- **Find the public pull request checker first.** The home page, navigation and site search put Check up front, while keeping the editor one click away. The README links to each way to use Aperture and the Phase 8 examples say when their measurements were recorded. ([#829](https://github.com/Hankaws/aperture/pull/829))
 - **More room to type in Bot chats.** On short screens you can scroll through draft attachments without pushing the message box and Send button out of reach. ([#823](https://github.com/Hankaws/aperture/pull/823))
 - **Tell similar filenames apart in Bot chats.** Long attachment names wrap before and after sending so you can see the version and extension on a phone. ([#817](https://github.com/Hankaws/aperture/pull/817))
 - **Pro and Team are on sale again.** `/pricing` shows $12 a month and $29 per seat a month, with Get Pro and Get Team, where checkout is set up. ([#818](https://github.com/Hankaws/aperture/pull/818))

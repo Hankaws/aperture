@@ -576,7 +576,12 @@ function NeedsYou({ folded }: { folded: boolean }) {
       return {
         id: `run:${run.id}`,
         title: run.title,
-        line: apply ? `Apply ${short}` : run.status,
+        // The row cuts a long name short, so what else goes in is said instead of it.
+        line: !apply
+          ? run.status
+          : run.more > 0
+            ? `Apply, with ${run.more} more ${run.more === 1 ? "request" : "requests"}`
+            : `Apply ${short}`,
         href: "/app",
         runId: run.id,
         move: apply ? ("apply" as const) : ("open" as const),

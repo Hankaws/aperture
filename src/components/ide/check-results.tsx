@@ -3,6 +3,7 @@ import { useKeyedAsync } from "@/lib/use-keyed-async";
 import { Check, LoaderCircle, Minus, RotateCw, TriangleAlert, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
+import { workedOnElsewhere } from "@/lib/agent/at-work";
 import { submitAgent } from "@/lib/agent/run";
 import { startOnce } from "@/lib/agent/start-once";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -27,7 +28,7 @@ import { renderProbeDocument } from "@/lib/workspace/design-mode";
 import { outsideAddresses, outsideSites, sealedFrame } from "@/lib/workspace/sealed-page";
 import { VisualProof } from "./visual-proof";
 import { ReviewGuide } from "./review-guide";
-import { sendBack } from "./send-back";
+import { sendBack, takenElsewhere } from "./send-back";
 import { pageErrorEvidence, type PageError } from "@/lib/runner/stack";
 import { mergeEdits } from "@/lib/workspace/preview-check";
 import { pressedAgain } from "@/lib/workspace/pressed-again";
@@ -680,10 +681,11 @@ export function CheckResults({
   const makeCheck = (row = mistake) => {
     const state = useWorkspace.getState();
     if (!row || state.agentRunning) return;
-    if (repeat) saveLog(quietMistake(log, repeat.key, Date.now()));
     const message = pendingSource(state.messages);
-    void startOnce(() =>
-      submitAgent(
+    void startOnce(() => {
+      if (takenElsewhere(edits)) return;
+      if (repeat) saveLog(quietMistake(log, repeat.key, Date.now()));
+      return submitAgent(
         `Make a project check so this does not happen again (${row.label}).`,
         "composer",
         message?.modelSource,
@@ -691,8 +693,8 @@ export function CheckResults({
           apiInstruction: checkFromMistakePrompt(row, files[CHECKS_PATH]),
           pendingEdits: edits,
         },
-      ),
-    );
+      );
+    });
   };
   useEffect(() => {
     if (!ready) return;
@@ -700,9 +702,8 @@ export function CheckResults({
     const due = () => {
       const { agentRunning, messages } = useWorkspace.getState();
       const message = pendingSource(messages);
-      return !agentRunning && shouldLookAgain(message, rows, Date.now(), { ready, replay, typed })
-        ? message
-        : null;
+      if (agentRunning || workedOnElsewhere(messages, edits)) return null;
+      return shouldLookAgain(message, rows, Date.now(), { ready, replay, typed }) ? message : null;
     };
     if (!due()) return;
     // Another tab checks the same change, and is done about now too.

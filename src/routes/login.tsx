@@ -102,8 +102,8 @@ const HIGHLIGHTS = [
     body: "No model in the check. The same change gets the same result, with the line that failed.",
   },
   {
-    title: "Read-only on GitHub",
-    body: "Checking a pull request only reads it. Nothing is written unless the bot opens a pull request of its own.",
+    title: "Nothing written on GitHub unasked",
+    body: "Checking a link only reads it. Aperture writes there when your bot opens a pull request, or when you turn on checks for a repository.",
   },
   {
     title: "Your key, your data",

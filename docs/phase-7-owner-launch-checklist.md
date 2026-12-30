@@ -51,5 +51,5 @@ Work through every item below and record the decision before setting `APERTURE_P
 
 ## 7. Go / no-go
 
-- [ ] Before publishing the version with `paidPlansForSale` on (#818): try everything the two plans name on the hosted site, the hosted check on a pull request and a test run in the sandbox.
+- [ ] Before publishing the version with `paidPlansForSale` on (#818): try everything the two plans name on the hosted site, the hosted check on a pull request (Settings → Plan → Check pull requests, with a small repository: one pull request that parses and one that does not) and a test run in the sandbox.
 - [x] The owner approved live sales on 26 December 2026. Besides `paidPlansForSale`, checkout requires the hosted deployment to have `APERTURE_DEPLOYMENT_MODE=hosted`, `APERTURE_BILLING_PROVIDER=polar`, `APERTURE_BILLING_ENABLED=1`, and `APERTURE_POLAR_LIVE_APPROVED=1`.

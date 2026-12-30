@@ -321,6 +321,15 @@ function PrivacyPage() {
             here, and Aperture asks GitHub to end it if it came from GitHub&apos;s approval screen.
             A token you made yourself works until you delete it on GitHub.
           </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            If you turn on checks for a repository in Settings, Aperture adds a webhook there, and a
+            rule if you ask for one. On each push to a pull request GitHub sends it that pull
+            request&apos;s details, and Aperture reads the change and the files it needs, checks
+            them in memory and writes the result on GitHub. The code is not saved, run or sent to a
+            model. The account keeps the repository&apos;s name, and for its newest 50 pull requests
+            the number, the commit and a one-line result, until you turn the checks off. They are
+            also turned off when you disconnect GitHub or delete the account.
+          </p>
 
           <h2 className="mt-10 text-lg font-medium tracking-tight">Reporting a problem</h2>
           <p className="mt-3 text-sm leading-relaxed text-muted">

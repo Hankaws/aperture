@@ -193,6 +193,9 @@ export const NOT_COPIED: Readonly<Record<string, string>> = {
     "opens the administration console: the owners the server's setting names give the roles again",
   sandbox_execution_approvals: "a yes for one run, minutes ago",
   rate_limit_counts: "over after a few minutes",
+  hosted_check_repos:
+    "works with a saved GitHub token and a webhook's secret, which stay behind: turned on again after",
+  hosted_check_pulls: "how the last checks went, which GitHub shows too",
   user_workspaces: "work from before there were projects, which has long been one",
   user_job_steps: "only of use while its job runs",
   user_job_events: "made anew by the database, and notices from before are read",

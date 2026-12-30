@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { createFileRoute, Link, Navigate, redirect } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { AppShell } from "@/components/app/app-shell";
 import { LearnMore } from "@/components/ui/learn-more";
 import { ModelKeys } from "@/components/site/model-keys";
 import { GithubAccountCard } from "@/components/site/github-account";
+import { HostedChecksCard } from "@/components/site/hosted-checks";
+import type { GithubAccount } from "@/lib/github/api";
 import { SessionLimits } from "@/components/site/session-limits";
 import { AgentTokens } from "@/components/site/agent-tokens";
 import { ExternalAgents } from "@/components/site/external-agents";
@@ -72,6 +75,7 @@ export const Route = createFileRoute("/settings")({
 function SettingsPage() {
   const { tab, checkout, switched } = Route.useSearch();
   const { account, setAccount, user, isPending, refresh, failed, loading } = useAccount();
+  const [github, setGithub] = useState<GithubAccount | null>(null);
 
   if (isPending) {
     return (
@@ -175,7 +179,8 @@ function SettingsPage() {
               refresh={refresh}
             />
             <BillingUsagePanel key={account.plan} refreshAccount={refresh} />
-            <GithubAccountCard />
+            <GithubAccountCard onAccount={setGithub} />
+            <HostedChecksCard connected={github?.connected ?? null} />
           </section>
         )}
 

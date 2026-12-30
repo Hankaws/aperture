@@ -27,6 +27,7 @@ import {
   type EntitlementSnapshot,
 } from "./entitlements.ts";
 import type { PlanId } from "./plans.ts";
+import { isTeamRole, type TeamOrgRole } from "./team-roles.ts";
 
 export type BillingUsageFailure = {
   ok: false;
@@ -57,7 +58,7 @@ export type BillingUsageView = {
   /** Show the customer portal entry point (the account has a billing customer at Polar). */
   portalAvailable: boolean;
   /** Team org summary for a member, only on hosted deployments. */
-  team: { seats: number; assignedSeats: number; role: "owner" | "admin" | "member" } | null;
+  team: { seats: number; assignedSeats: number; role: TeamOrgRole } | null;
 };
 
 export type BillingUsageResult = { ok: true; usage: BillingUsageView } | BillingUsageFailure;
@@ -137,7 +138,7 @@ export async function loadBillingUsage(
          where m.user_id = ${userId}
       `;
       const m = membership[0];
-      if (m && (m.role === "owner" || m.role === "admin" || m.role === "member")) {
+      if (m && isTeamRole(m.role)) {
         const assigned = await sql<{ n: unknown }>`
           select count(*)::int as n from billing_org_members where org_id = ${m.org_id}
         `;

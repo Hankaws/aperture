@@ -10,12 +10,14 @@
  * name, in another file of the same change were moved, not removed. A skip
  * that names its condition and its reason (`test.skip(isCloudflare, "no
  * workers yet")`) is a decision written down: worth a look, not tampering.
+ * Code outside the tests that asks whether it is being tested (test-aware.ts) is worth a look too.
  * Pure: tests import it directly.
  */
 
 import { plural } from "../plural.ts";
 import { hollowTests } from "./hollow-tests.ts";
 import { runnerSettings } from "./runner-settings.ts";
+import { testAware } from "./test-aware.ts";
 import { CHAIN, INNER, named, ON_OBJECT, readTest, TITLED } from "./test-source.ts";
 type Edit = { path: string; newText: string };
 
@@ -352,7 +354,12 @@ export function testChanges(
       .filter(({ path }) => isTestPath(path) && SCRIPT.test(path))
       .map(({ path, newText }) => ({ path, before: files[path] ?? "", after: newText })),
   );
-  return { red: [...red, ...hollow.red], look: [...look, ...hollow.look] };
+  const aware = testAware(
+    edits
+      .filter(({ path }) => SCRIPT.test(path) && !isTestPath(path))
+      .map(({ path, newText }) => ({ path, before: files[path] ?? "", after: newText })),
+  );
+  return { red: [...red, ...hollow.red], look: [...look, ...hollow.look, ...aware] };
 }
 
 /** What the change does to the tests that holds it, one clause each ("skips 1 test in tests/a.test.ts"); empty when nothing. */

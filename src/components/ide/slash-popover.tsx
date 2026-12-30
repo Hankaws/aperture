@@ -14,14 +14,16 @@ export function SlashPopover({
   items,
   active,
   onPick,
+  onDismiss,
 }: {
   items: SlashHit[];
   active: number;
+  onDismiss: () => void;
   onPick: (item: SlashHit) => void;
 }) {
   if (items.length === 0) return null;
   return (
-    <ComposerSuggestions active={active} label="Command suggestions">
+    <ComposerSuggestions active={active} onDismiss={onDismiss} label="Command suggestions">
       {items.map((item, index) => {
         const Icon = iconFor(item);
         return (

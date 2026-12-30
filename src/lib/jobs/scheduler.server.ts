@@ -121,6 +121,7 @@ async function startOccurrence(
     mode: "composer",
     phase: "skip",
     instruction: openText(task.instruction),
+    typed: openText(task.instruction),
     history: [],
     files: Object.entries(files).map(([path, content]) => ({ path, content })),
   });

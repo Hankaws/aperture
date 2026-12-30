@@ -180,8 +180,8 @@ export function PricingTable({
             {[
               "Mode 2, spec-only: 0% raw company data leakage to external model providers",
               "The model only ever sees specs and instructions written by your team",
-              "Role-based company admin: owner, admin, support, billing, and analyst",
-              "An audit trail of every admin change",
+              "Tab, inline edit, reviews and external agents stay off, because they send code",
+              "Lock a deployment of your own to it with one setting",
             ].map((feature) => (
               <li key={feature} className="flex gap-2">
                 <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />

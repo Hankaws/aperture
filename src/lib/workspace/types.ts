@@ -138,6 +138,8 @@ export type ChatMessage = {
   browserRunsUsed?: number;
   /** A user-side message the editor sent itself (a test run's result, the automatic fix), not the person. */
   automatic?: boolean;
+  /** The person typed this message in Composer's box, all of it (`AgentInput.typed`). */
+  typed?: true;
   /** MCP calls from this turn. Writes stay pending until the user confirms. */
   mcpCalls?: McpCall[];
   /** What an outside agent asked to be allowed, and the answers (`acp/permission.ts`). */

@@ -109,7 +109,11 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     const row = turn as Record<string, unknown>;
     const role = row.role === "assistant" ? "assistant" : row.role === "user" ? "user" : null;
     if (!role || typeof row.content !== "string") continue;
-    history.push({ role, content: hiddenThenCut(row.content, MAX_HISTORY_CHARS) });
+    history.push({
+      role,
+      content: hiddenThenCut(row.content, MAX_HISTORY_CHARS),
+      ...(role === "user" && row.typed === true ? { typed: true as const } : {}),
+    });
   }
 
   let selection: AgentInput["selection"] = null;
@@ -280,6 +284,10 @@ export function sanitizeAgentInput(raw: unknown): AgentInput | { error: string }
     privacyMode:
       PrivacyModePolicy.parse(input.privacyMode) === PrivacyModePolicy.ENTERPRISE
         ? PrivacyModePolicy.ENTERPRISE
+        : undefined,
+    typed:
+      typeof input.typed === "string" && input.typed.trim()
+        ? hiddenThenCut(input.typed, MAX_INSTRUCTION)
         : undefined,
     // The skills this change was made under, or that the person named (`/release`): their checks still run.
     skillsInRun: skillPaths(input.skillsInRun),

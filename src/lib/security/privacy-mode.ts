@@ -4,10 +4,10 @@
  * - `standard` (the default): Aperture runs retrieval itself and sends only
  *   the smallest relevant snippets: files named with @, open tabs and recently
  *   viewed files, each clipped, plus what the agent asks to read.
- * - `enterprise_spec_only`: the model receives only what the person wrote:
- *   their instruction, their earlier messages and Aperture's own system
- *   prompt. Project files, snippets, diffs, selections, tool results, attached
- *   files and pictures are withheld before the request leaves the server.
+ * - `enterprise_spec_only`: the model receives only what the person typed,
+ *   Aperture's own rules, and what the model itself wrote in the same turn.
+ *   A message says of itself what may go (`ChatMessage.spec`), and one that says
+ *   nothing is withheld, so a part added later stays here until somebody decides.
  *
  * A deployment can lock Enterprise with `APERTURE_PRIVACY_MODE=enterprise_spec_only`.
  * A request may ask for Enterprise, but it can never loosen that lock.
@@ -23,6 +23,9 @@ export type PrivacyScopeState = {
   company: string[];
 };
 
+/** The company's text, cut into what `redactText` looks for. */
+export type CompanyIndex = { lines: ReadonlySet<string>; windows: ReadonlySet<string> };
+
 export class PrivacyModePolicy {
   static readonly STANDARD: PrivacyMode = "standard";
   static readonly ENTERPRISE: PrivacyMode = "enterprise_spec_only";
@@ -36,6 +39,18 @@ export class PrivacyModePolicy {
   static readonly EXTERNAL_AGENT_REFUSED =
     "Enterprise spec-only mode is on: external agents receive the project's files, so they are not used. Use Aperture's own agent, or switch to Standard.";
 
+  /** Said to the agent, so that it does not ask again and again for what it will not get. */
+  static readonly AGENT_RULE =
+    "Enterprise spec-only mode is on: you see the person's own messages and nothing of the project. Tools run, but their results are withheld from you, so do not search, read or run anything to learn about it. Do not guess what existing files hold or edit them. Create new files from the specification with propose_edit, an empty search and the whole file as replace, or answer from the specification alone. If the task needs existing code, say so in one sentence and stop.";
+
+  /** A rewrite of selected code needs that code. */
+  static readonly INLINE_REFUSED =
+    "Inline edit is off in Enterprise spec-only mode: it sends the selected code. Describe the change in Composer, or switch to Standard.";
+
+  /** In place of a reviewer's answer: the change stays as it was. */
+  static readonly REVIEW_SKIPPED =
+    "Not reviewed: a review sends the changed code, which Enterprise spec-only mode does not.";
+
   /** Tab sends the code around the cursor, so Enterprise turns it off. */
   static readonly TAB_REFUSED =
     "Tab is off in Enterprise spec-only mode: it sends the code around the cursor.";
@@ -48,7 +63,7 @@ export class PrivacyModePolicy {
 
   /** A line of company text this long or longer is withheld wherever it appears. */
   static readonly MIN_LINE = 12;
-  /** Any run of company text this long is withheld, even inside a longer line. */
+  /** A longer line is cut into pieces of this length, each found inside other text too. */
   static readonly WINDOW = 32;
 
   static parse(value: unknown): PrivacyMode | null {
@@ -98,46 +113,48 @@ export class PrivacyModePolicy {
   }
 
   /**
-   * Pieces of company text that must not leave: whole texts, lines, and
-   * windows of long lines. Short, common lines (a lone brace) are left alone,
-   * since they carry nothing of the company and appear in any specification.
+   * What `text` repeats of the company's: whole lines of `MIN_LINE` or longer, and any run that
+   * covers one of the `WINDOW`-long pieces the text was cut into. The second lock on what the
+   * person typed: it finds code that was pasted, not everything that could be.
+   * Short, common lines (a lone brace) are left alone: any specification has them.
    */
-  static pieces(company: readonly string[]): string[] {
-    const seen = new Set<string>();
+  static indexOf(company: readonly string[]): CompanyIndex {
+    const { MIN_LINE, WINDOW } = PrivacyModePolicy;
+    const lines = new Set<string>();
+    const windows = new Set<string>();
     for (const text of company) {
-      const whole = text.trim();
-      if (whole.length >= PrivacyModePolicy.MIN_LINE && whole.length <= 20_000) seen.add(whole);
       for (const raw of text.split(/\r?\n/)) {
         const line = raw.trim();
-        if (line.length >= PrivacyModePolicy.MIN_LINE && /[A-Za-z0-9]/.test(line)) seen.add(line);
-        if (raw.length > PrivacyModePolicy.WINDOW) {
-          for (
-            let i = 0;
-            i + PrivacyModePolicy.WINDOW <= raw.length;
-            i += PrivacyModePolicy.WINDOW / 2
-          ) {
-            const piece = raw.slice(i, i + PrivacyModePolicy.WINDOW);
-            if (piece.trim().length >= PrivacyModePolicy.MIN_LINE && /[A-Za-z0-9]/.test(piece))
-              seen.add(piece);
-          }
-          const tail = raw.slice(-PrivacyModePolicy.WINDOW);
-          if (tail.trim().length >= PrivacyModePolicy.MIN_LINE) seen.add(tail);
-        }
+        if (line.length < MIN_LINE || !/[A-Za-z0-9]/.test(line)) continue;
+        if (line.length <= WINDOW) lines.add(line);
+        for (let i = 0; i + WINDOW <= line.length; i += WINDOW / 2)
+          windows.add(line.slice(i, i + WINDOW));
+        if (line.length > WINDOW) windows.add(line.slice(-WINDOW));
       }
     }
-    return [...seen].sort((a, b) => b.length - a.length);
+    return { lines, windows };
   }
 
-  /** Replace every company piece in `text` with the notice. */
-  static redactText(text: string, pieces: readonly string[]): { text: string; withheld: boolean } {
-    let next = text;
-    let withheld = false;
-    for (const piece of pieces) {
-      if (piece && next.includes(piece)) {
-        next = next.split(piece).join(PrivacyModePolicy.NOTICE);
-        withheld = true;
+  /** `text` with the notice in place of each stretch that `index` knows. */
+  static redactText(text: string, { lines, windows }: CompanyIndex) {
+    const { MIN_LINE, WINDOW } = PrivacyModePolicy;
+    if (lines.size === 0 && windows.size === 0) return { text, withheld: false };
+    let out = "";
+    let from = 0;
+    for (let i = 0; i < text.length;) {
+      let end = windows.has(text.slice(i, i + WINDOW)) ? i + WINDOW : 0;
+      for (let n = Math.min(WINDOW, text.length - i); !end && n >= MIN_LINE; n -= 1)
+        if (lines.has(text.slice(i, i + n))) end = i + n;
+      if (!end) {
+        i += 1;
+        continue;
       }
+      // On through the rest of the same stretch: windows overlap by half.
+      for (let j = i + 1; j <= end && j < text.length; j += 1)
+        if (windows.has(text.slice(j, j + WINDOW))) end = Math.max(end, j + WINDOW);
+      out += text.slice(from, i) + PrivacyModePolicy.NOTICE;
+      from = i = end;
     }
-    return { text: next, withheld };
+    return { text: out + text.slice(from), withheld: from > 0 };
   }
 }

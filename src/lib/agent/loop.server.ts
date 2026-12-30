@@ -1,3 +1,4 @@
+import { PrivacyModePolicy } from "@/lib/security/privacy-mode";
 import { loadProjectMemorySnapshot } from "./memory-store.server";
 import { memoryTask } from "./subject";
 import type { MemoryContextReceipt } from "./memory-receipt";
@@ -186,11 +187,6 @@ async function runAgentLoopInScope(input: AgentInput, cfg: ServerLoopCfg): Promi
       ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, memoryTask(input))
       : undefined;
   const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
-  {
-    // Saved project memory is company text too: Enterprise withholds it like a file.
-    const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
-    if (projectContext) PrivacyScope.current().company.push(projectContext);
-  }
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
@@ -230,11 +226,6 @@ async function runAgentLoopStreamingInScope(
       ? await loadProjectMemorySnapshot(cfg.userId, input.projectId, input.mode, memoryTask(input))
       : undefined;
   const projectContext = cfg.projectContext ?? snapshot?.context ?? "";
-  {
-    // Saved project memory is company text too: Enterprise withholds it like a file.
-    const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
-    if (projectContext) PrivacyScope.current().company.push(projectContext);
-  }
   const memoryReceipt = cfg.projectContext === undefined ? snapshot?.receipt : cfg.memoryReceipt;
   const cutoff =
     input.mode === "inline" ? AbortSignal.timeout(Math.max(0, deadline - Date.now())) : undefined;
@@ -254,11 +245,29 @@ async function runAgentLoopStreamingInScope(
 }
 
 /**
+ * What Enterprise does not ask a model at all, because the code is the whole question. A rewrite
+ * of a selection would put a blind answer in its place, and a review would find nothing.
+ */
+function withoutCode(input: AgentInput, enterprise: boolean): AgentResult | null {
+  if (!enterprise) return null;
+  if (input.mode === "inline") return { ok: false, error: PrivacyModePolicy.INLINE_REFUSED };
+  if (input.role !== "review") return null;
+  return {
+    ok: true,
+    text: PrivacyModePolicy.REVIEW_SKIPPED,
+    traces: [],
+    edits: input.pendingEdits ?? [],
+  };
+}
+
+/**
  * Every server turn runs inside its privacy scope, so the model calls it makes
  * know whether Enterprise spec-only mode applies and which company text to withhold.
  */
 export async function runAgentLoop(input: AgentInput, cfg: ServerLoopCfg): Promise<AgentResult> {
   const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+  const without = withoutCode(input, PrivacyScope.enterpriseNow(input.privacyMode));
+  if (without) return without;
   return PrivacyScope.runForAgent(input, () => runAgentLoopInScope(input, cfg));
 }
 
@@ -269,6 +278,8 @@ export async function runAgentLoopStreaming(
   signal?: AbortSignal,
 ): Promise<AgentResult> {
   const { PrivacyScope } = await import("@/lib/security/privacy-mode.server");
+  const without = withoutCode(input, PrivacyScope.enterpriseNow(input.privacyMode));
+  if (without) return without;
   return PrivacyScope.runForAgent(input, () =>
     runAgentLoopStreamingInScope(input, cfg, emit, signal),
   );

@@ -236,7 +236,12 @@ export function chatMessages(
   const withAttachments =
     recent[last]?.role === "user" && (attached.images.length > 0 || attached.files.length > 0);
   return [
-    { role: "system", content: botChatSystem(repo, today, persona, teammates), cache: true },
+    {
+      role: "system",
+      content: botChatSystem(repo, today, persona, teammates),
+      cache: true,
+      spec: true,
+    },
     // What this bot remembers changes as the person keeps lines: apart, so the rules stay cached.
     ...(memories ? [{ role: "system" as const, content: memoryPrompt(memories) }] : []),
     ...(lessons ? [{ role: "system" as const, content: lessons }] : []),
@@ -246,9 +251,14 @@ export function chatMessages(
             role: t.role,
             // The files go whole with their message: the person's words are clipped as ever.
             content: withFiles(clip(saidBy(t), CHAT_LIMITS.turnChars), attached.files),
+            spec: clip(saidBy(t), CHAT_LIMITS.turnChars),
             ...(attached.images.length > 0 ? { images: attached.images } : {}),
           }
-        : { role: t.role, content: clip(saidBy(t), CHAT_LIMITS.turnChars) },
+        : {
+            role: t.role,
+            content: clip(saidBy(t), CHAT_LIMITS.turnChars),
+            ...(t.role === "user" ? { spec: true as const } : {}),
+          },
     ),
   ];
 }
@@ -305,6 +315,7 @@ export async function runBotChat(
     messages.push({
       role: "assistant",
       content: out.content || null,
+      spec: true,
       tool_calls: calls,
       ...(out.blocks && { blocks: out.blocks }),
     });

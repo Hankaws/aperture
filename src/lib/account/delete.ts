@@ -19,6 +19,9 @@ export const deleteAccount = createServerFn({ method: "POST" })
     const { accountToken } = await import("@/lib/github/bot-github.server");
     const { endGithubToken } = await import("@/lib/github/token-store.server");
     const githubToken = await accountToken(userId).catch(() => null);
+    // Also read while it is there: a rule on GitHub would go on holding back merges.
+    const { hostedDeps, leaveGithub } = await import("@/lib/github/hosted-check.server");
+    const tidyGithub = await leaveGithub(await hostedDeps(), userId).catch(() => null);
     // Claim before inspecting billing so a concurrent checkout or plan change
     // cannot start between the provider check and the account purge.
     const { withBillingOperation, BILLING_BUSY } = await import("@/lib/billing/operation-lock");
@@ -90,6 +93,7 @@ export const deleteAccount = createServerFn({ method: "POST" })
       await journal.close();
     }
     await expireSessionCookies();
+    await tidyGithub?.(githubToken).catch(() => undefined);
     if (githubToken) await endGithubToken(githubToken);
     return { ok: true };
   });

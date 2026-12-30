@@ -198,7 +198,8 @@ function WorksWith() {
   );
 }
 
-export function Landing() {
+/** `checkoutOpen`: whether this server sells the paid plans, left out when that is not known. */
+export function Landing({ checkoutOpen }: { checkoutOpen?: boolean }) {
   const mainRef = useRef<HTMLElement>(null);
   useScrollParallax(mainRef);
   return (
@@ -423,7 +424,7 @@ export function Landing() {
                 <p className="mt-5 max-w-2xl text-lg text-muted">{PRICING_INTRO}</p>
               </Reveal>
               <Reveal delay={120} className="mt-10">
-                <PricingTable />
+                <PricingTable checkoutOpen={checkoutOpen} />
               </Reveal>
             </div>
           </section>

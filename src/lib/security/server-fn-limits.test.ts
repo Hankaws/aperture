@@ -58,7 +58,7 @@ const IN_A_HELPER: Record<string, [file: string, helper: string]> = {
 
 /** Open to everybody, and the same for everybody. */
 const NOBODY_ASKED = named(`countEvent ensureVisitor getAiStatus getConnectorReadiness
-  getDirectGoogleMode githubConnectAvailable isTestSite readChangelog`);
+  getDirectGoogleMode githubConnectAvailable isTestSite readChangelog salesOpen`);
 
 const COUNTS = /\b(?:overLimit|withinLimit)\(/;
 

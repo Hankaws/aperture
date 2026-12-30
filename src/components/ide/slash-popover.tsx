@@ -1,4 +1,5 @@
 import { BookOpen, Search, Sparkles, Wrench } from "lucide-react";
+import { ComposerSuggestions } from "./composer-suggestions";
 import { cn } from "@/lib/utils";
 import type { SlashHit } from "@/lib/agent/slash";
 
@@ -20,7 +21,7 @@ export function SlashPopover({
 }) {
   if (items.length === 0) return null;
   return (
-    <ul className="mb-2 max-h-56 overflow-y-auto rounded-lg border border-border bg-elevated py-1">
+    <ComposerSuggestions active={active} label="Command suggestions">
       {items.map((item, index) => {
         const Icon = iconFor(item);
         return (
@@ -51,6 +52,6 @@ export function SlashPopover({
           </li>
         );
       })}
-    </ul>
+    </ComposerSuggestions>
   );
 }

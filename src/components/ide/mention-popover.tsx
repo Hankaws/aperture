@@ -1,4 +1,5 @@
 import { FileCode, Folder, Library, ListTree } from "lucide-react";
+import { ComposerSuggestions } from "./composer-suggestions";
 import { cn } from "@/lib/utils";
 import type { MentionItem } from "@/lib/workspace/mentions";
 
@@ -20,7 +21,7 @@ export function MentionPopover({
 }) {
   if (items.length === 0) return null;
   return (
-    <ul className="mb-2 max-h-56 overflow-y-auto rounded-lg border border-border bg-elevated py-1">
+    <ComposerSuggestions active={active} label="Context suggestions">
       {items.map((item, index) => {
         const Icon = mentionIcon(item);
         return (
@@ -53,6 +54,6 @@ export function MentionPopover({
           </li>
         );
       })}
-    </ul>
+    </ComposerSuggestions>
   );
 }

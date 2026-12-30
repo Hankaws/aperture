@@ -101,7 +101,7 @@ export function PricingTable({
 
   return (
     <div>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {PLANS.map((plan) => {
           const card = publicPlanCard(plan);
           const current = currentPlan === plan.id;
@@ -164,49 +164,8 @@ export function PricingTable({
             </article>
           );
         })}
+        <EnterpriseCard />
       </div>
-      <article
-        aria-labelledby="enterprise-plan"
-        className="mt-4 grid gap-6 rounded-2xl border border-fg/30 bg-surface p-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
-      >
-        <div>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p id="enterprise-plan" className="text-sm font-medium">
-              Enterprise
-            </p>
-            <p className="text-xs font-medium tracking-[0.16em] text-muted uppercase">
-              Spec-only · 0% raw data leakage
-            </p>
-          </div>
-          <p className="mt-1 text-sm text-muted">
-            For companies that need a hard boundary on what reaches a model provider.
-          </p>
-          <p className="mt-5 font-medium tracking-tight">
-            <span className="text-4xl">Custom</span>
-          </p>
-          <ul className="mt-5 grid gap-2 text-sm text-muted sm:grid-cols-2">
-            {[
-              "Mode 2, spec-only: 0% raw company data leakage to external model providers",
-              "The model only ever sees specs and instructions written by your team",
-              "Tab, inline edit, reviews and external agents stay off, because they send code",
-              "Lock a deployment of your own to it with one setting",
-              "A console for your team: owner, admin, viewer and member, and a log of every change",
-            ].map((feature) => (
-              <li key={feature} className="flex gap-2">
-                <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
-                <span>{feature}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <Link
-          to="/about"
-          hash="contact-heading"
-          className={cn(buttonVariants({ variant: "outline" }), "h-11 w-full md:w-auto md:px-6")}
-        >
-          Contact us
-        </Link>
-      </article>
       <p className="mt-6 text-center text-xs text-subtle">
         <Link
           to="/settings"
@@ -220,6 +179,45 @@ export function PricingTable({
           : ". We don't mark up tokens on a key you attached."}
       </p>
     </div>
+  );
+}
+
+const ENTERPRISE_FEATURES = [
+  "Mode 2, spec-only: 0% raw company data leakage to external model providers",
+  "The model only ever sees specs and instructions written by your team",
+  "Tab, inline edit, reviews and external agents stay off, because they send code",
+  "Lock a deployment of your own to it with one setting",
+  "A console for your team: owner, admin, viewer and member, and a log of every change",
+];
+
+/** Built like the plan cards beside it. It is not a plan an account can hold, so it leads to contact. */
+function EnterpriseCard() {
+  return (
+    <article className="flex flex-col rounded-2xl border border-border bg-surface p-5">
+      <p className="text-sm font-medium">Enterprise</p>
+      <p className="mt-1 text-sm text-muted">
+        For companies that need a hard boundary on what reaches a model provider.
+      </p>
+      <p className="mt-5 font-medium tracking-tight">
+        <span className="text-4xl">Custom</span>
+      </p>
+      <p className="mt-1 text-xs text-subtle">Price on request</p>
+      <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm text-muted">
+        {ENTERPRISE_FEATURES.map((feature) => (
+          <li key={feature} className="flex gap-2">
+            <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
+            <span>{feature}</span>
+          </li>
+        ))}
+      </ul>
+      <Link
+        to="/about"
+        hash="contact-heading"
+        className={cn(buttonVariants({ variant: "outline" }), "mt-6 h-11 w-full")}
+      >
+        Contact us
+      </Link>
+    </article>
   );
 }
 

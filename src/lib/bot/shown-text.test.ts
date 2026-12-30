@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quickly } from "../test-helpers.ts";
 import { shownText, withoutUnseen } from "./shown-text.ts";
 
 const same = (text: string) => assert.equal(shownText(text), text);
@@ -56,7 +57,5 @@ test("a long text of open marks takes no time", () => {
     "\n```a".repeat(12_000),
     `[a]: # (${"\\(".repeat(30_000)}`,
   ];
-  const started = performance.now();
-  for (const text of long) shownText(text);
-  assert.ok(performance.now() - started < 2_000);
+  for (const text of long) quickly(() => shownText(text), 2_000);
 });

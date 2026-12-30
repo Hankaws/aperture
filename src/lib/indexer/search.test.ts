@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { quickly } from "../test-helpers.ts";
 import {
   INDEX_CACHE_BYTES,
   clearIndexCache,
@@ -269,18 +270,15 @@ test("grep never runs a pattern that can backtrack for minutes", () => {
 
 test("a refused pattern is searched as plain text, quickly, and the search says so", () => {
   const files = { "a.txt": "a".repeat(5000) + "!", "b.txt": "has (a+)+$ in it" };
-  const started = Date.now();
-  const nested = grepSearch(files, "(a+)+$");
-  assert.ok(Date.now() - started < 500, "returns at once, without backtracking");
+  // At once, without backtracking.
+  const nested = quickly(() => grepSearch(files, "(a+)+$"), 500);
   assert.match(nested.plainText ?? "", /repeats a group/);
   assert.deepEqual(
     nested.hits.map((h) => h.path),
     ["b.txt"],
   );
   // Two open-ended repeats may run, but only on the start of a long line, so they stay quick.
-  const t = Date.now();
-  grepSearch({ "a.txt": "a".repeat(5000) + "!" }, "a*a*b");
-  assert.ok(Date.now() - t < 1500, `a*a*b on a long line took ${Date.now() - t}ms`);
+  quickly(() => grepSearch({ "a.txt": "a".repeat(5000) + "!" }, "a*a*b"), 1_500);
 });
 
 test("a search that runs out of time stops between lines and says so", () => {

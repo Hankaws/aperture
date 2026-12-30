@@ -17,7 +17,7 @@ release notes are every line from there down to the previous version.
 - **Work that a closed tab cut off says so in Composer.** It was only on the Agent board, under Done. It now waits above the message box, with Run again. ([#815](https://github.com/Hankaws/aperture/pull/815))
 - **The Agent board's title fits on a phone.** It read “Ag…”. ([#815](https://github.com/Hankaws/aperture/pull/815))
 - **Background work has buttons for a finger.** On a phone or tablet, the buttons on the Agent board, in Compare and above the message box were as small as 16 pixels high. They are now 44. ([#816](https://github.com/Hankaws/aperture/pull/816))
-- **Best of 3 says what is left.** After you opened one attempt, the card went on as if there had been two all along, and called one of them the best. It now says how many are left, and which is best of these. ([#816](https://github.com/Hankaws/aperture/pull/816))
+- **Best of 3 says what is left.** After you opened one attempt, the card still called one of the other two the best. It now says how many are left, and which is best of these. ([#816](https://github.com/Hankaws/aperture/pull/816))
 - **An install that hangs no longer holds up a pull request's checks.** On macOS and Windows it is stopped after five minutes and tried once more. It held one run for half an hour before any test had started. ([#813](https://github.com/Hankaws/aperture/pull/813))
 
 ### Added

@@ -820,14 +820,35 @@ try {
           (await page.getByRole("button", { name: /^Get (Pro|Team)$/ }).count()) === 0,
         "without a Polar account the pricing page offers no way to buy Pro or Team",
       );
-      // While the account is not known, the button is there, and it is the server that refuses.
+      // Signed out it is the same, on the front page too, whose plans stay hidden until scrolled to.
+      const visitor = await (await profile(browser, { demoHost: true })).newPage();
+      for (const path of ["/", "/pricing"]) {
+        await visitor.goto(`${base}${path}`, { waitUntil: "networkidle" });
+        check(
+          (await visitor
+            .getByRole("button", {
+              name: "Not sold on this site",
+              disabled: true,
+              includeHidden: true,
+            })
+            .count()) === 2 &&
+            (await visitor
+              .getByRole("button", { name: /^Get (Pro|Team)$/, includeHidden: true })
+              .count()) === 0,
+          `signed out, ${path} offers no way to buy Pro or Team either`,
+        );
+      }
+      await visitor.context().close();
+      // When neither the page nor the account could read it, the button is there, and it is the
+      // server that refuses. The page is opened from another one: its first load carries the answer.
       // A click before the session has loaded does nothing: press until there is an answer.
       const reads = (url) => url.pathname.startsWith("/_serverFn/");
       await page.route(reads, (route) =>
-        // Only the purchase names a plan; the account is asked for without one.
+        // Only the purchase names a plan; the rest is asked for without one.
         /"pro"/.test(route.request().postData() ?? "") ? route.continue() : route.abort(),
       );
-      await page.goto(`${base}/pricing`);
+      await page.goto(`${base}/security`);
+      await page.getByRole("link", { name: "Pricing", exact: true }).first().click();
       const buy = page.getByRole("button", { name: "Get Pro", exact: true });
       let refused = false;
       for (let tries = 0; tries < 10 && !refused; tries += 1) {

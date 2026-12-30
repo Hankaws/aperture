@@ -13,6 +13,7 @@ import { useCloseOnLeave } from "@/lib/ui/use-close-on-leave";
 type Item = { label: string; to: string };
 
 const ITEMS: Item[] = [
+  { label: "Check", to: "/check" },
   { label: "Editor", to: "/editor" },
   { label: "Chat", to: "/chat" },
   { label: "Bot", to: "/bot" },

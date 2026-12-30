@@ -1,9 +1,10 @@
 # Phase 8.7 — Documentation, contributor onboarding, demo and positioning
 
-This page says what Aperture does today, gives a demo a newcomer or evaluator can repeat on their
-own computer, and points to the other documents. Everything here was checked against this branch
-(the Phase 8 stack on top of `main`, whose newest release is `v0.56.1`). It does not describe
-anything that is only in a draft pull request as if it were live.
+This page describes Aperture's product surfaces, gives a demo a newcomer or evaluator can repeat
+on their own computer, and points to the other documents. The measured examples and release
+candidate output below are historical evidence recorded on 25 December 2026, against the Phase 8
+stack based on `main` at release `v0.56.1`. They are not a current deployment or release report.
+For current product changes and released versions, see [CHANGELOG.md](../CHANGELOG.md).
 
 `node --experimental-strip-types scripts/doc-claims-check.ts` checks this page and the other
 documents listed below: every relative link leads to a file in the repository, every
@@ -13,8 +14,8 @@ document says something of the paid plans that does not fit `paidPlansForSale`.
 ## Positioning, from what is verified
 
 **What Aperture is.** Aperture is an MIT-licensed, open-source AI coding editor, with checks that
-say what an AI agent's change got wrong, and what they could not check. The same checks are
-available in four places:
+say what an AI agent's change got wrong, and what they could not check. The checks are available
+through four entry points, with capabilities depending on where they run.
 
 - **The editor** ([README.md](../README.md)): Composer plans, then builds; edits arrive as staged
   diffs; Parses, Imports resolve, Types, Preview renders, Tests, Safety and Project checks run on
@@ -29,7 +30,8 @@ available in four places:
   Check finds nothing red.
 - **The MCP server and the public checker**: `/api/mcp` offers `check_change` to any MCP client
   ([/agents](https://aperturesais.grok.me/agents)), and [/check](https://aperturesais.grok.me/check)
-  checks a public pull request.
+  checks a public pull request without sign-in. The public checker names work it could not verify,
+  such as tests or typechecking that require the repository's own runner.
 
 **What runs where.**
 
@@ -42,22 +44,26 @@ available in four places:
 
 **Boundaries: what Aperture does not claim.**
 
-- **Paid plans are sold on the hosted site only.** Hobby is free. Pro and Team are on sale there
-  from the version after 0.58.0, with Polar as the seller. A self-hosted copy does not sell plans,
-  and legacy Paddle stays inactive.
+- **Paid checkout is a hosted-only capability.** Hobby is free. Pro and Team use Polar when
+  hosted checkout is configured and enabled; a self-hosted copy does not sell plans, and legacy
+  Paddle stays inactive. The source switch alone does not establish that checkout is enabled on
+  a particular deployment.
 - **No benchmark beyond the published one.** [/benchmark](https://aperturesais.grok.me/benchmark)
   lists 48 staged edits, misses and false alarms included, and `npm run bench` reproduces it.
   Nothing here claims more than that.
 - **The Phase 8 measurements are local.** The recovery, load and soak numbers come from disposable
   databases in memory on one machine. They are not production capacity, and their targets are
   proposals the owner has not approved.
-- **Phase 8 is not released.** Slices 8.1 to 8.7 are draft pull requests. Nothing in them is
-  merged, deployed, tagged or published.
+- **Phase 8 evidence is historical.** At the time of the original checks, the Phase 8 slices were
+  still drafts. The measurements and blocked release-plan output below describe that run, not
+  the current state. The changelog records later changes; the release verification check is the
+  way to confirm deployment and publishing status.
 
 ## A demo you can repeat locally
 
-Needs Node 22.6 or newer (CI uses Node 22) and npm. Every command below was run on this branch on
-25 December 2026, and the output quoted is what it printed, shortened where marked.
+Needs Node 22.13 or a newer 22.x release (matching the root package engine) and npm. The
+commands and output below were recorded against the original Phase 8 branch on 25 December
+2026; output may differ when run against a newer checkout.
 
 ### 1. The editor, with recorded runs
 
@@ -69,7 +75,7 @@ npm run demo
 ```
 
 Open <http://localhost:8080/app> and follow [README.md](../README.md#try-it-in-a-minute-no-api-key-needed).
-On this branch the demo server answered `/` and `/app` with 200, and `/api/health` with
+In that recorded run the demo server answered `/` and `/app` with 200, and `/api/health` with
 `"ok": true` and `"source": "pglite"`.
 
 ### 2. Agent Check on a small project
@@ -155,7 +161,7 @@ package.
 
 ### 3. The Phase 8 checks, offline
 
-Run these from the repository root of this branch:
+Run these from the repository root; the output shown is from the original Phase 8 run:
 
 | Command | What it printed here | Exit |
 | --- | --- | --- |
@@ -192,7 +198,7 @@ find the newest release tag; give it `--base HEAD` or fetch the tags.
 | [packages/agent-check/action/README.md](../packages/agent-check/action/README.md) | Maintainers | The GitHub Action and its inputs. |
 | [packages/agent-check/hooks/README.md](../packages/agent-check/hooks/README.md) | Agent users | Stop hooks for Claude Code, Cursor, Codex and Copilot. |
 | [packages/aperture-bot/action/README.md](../packages/aperture-bot/action/README.md) | Maintainers | Adding Aperture Bot to a repository. |
-| [phase-8-production-readiness.md](phase-8-production-readiness.md) | Reviewers | The Phase 8 slices and their state. |
+| [phase-8-production-readiness.md](phase-8-production-readiness.md) | Reviewers | The original Phase 8 slice plan and historical state. |
 | [phase-8-recovery-rpo-rto.md](phase-8-recovery-rpo-rto.md) | Operators | The recovery drill and proposed RPO and RTO. |
 | [phase-8-incident-support-runbooks.md](phase-8-incident-support-runbooks.md) | Operators | Alerting, severity levels and runbooks. |
 | [phase-8-load-soak.md](phase-8-load-soak.md) | Operators | Local load and soak measurements and their limits. |

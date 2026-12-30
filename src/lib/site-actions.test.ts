@@ -13,11 +13,11 @@ const context: SiteContext = {
 test("with no query, only the first page's links", () => {
   assert.deepEqual(
     siteItems("", context).map((item) => item.label),
-    ["Editor", "Chat", "Bot", "Benchmark", "Docs"],
+    ["Check a pull request", "Editor", "Chat", "Bot", "Benchmark", "Docs"],
   );
   assert.deepEqual(
     siteItems("", { ...context, showPricing: true }).map((item) => item.label),
-    ["Editor", "Chat", "Bot", "Pricing", "Benchmark", "Docs"],
+    ["Check a pull request", "Editor", "Chat", "Bot", "Pricing", "Benchmark", "Docs"],
   );
 });
 

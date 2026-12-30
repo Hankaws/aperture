@@ -122,7 +122,15 @@ export function siteActions(context: SiteContext): SiteItem[] {
 }
 
 /** What an empty search shows: the same links as the first page, nothing else. */
-const FIRST_PAGE = ["Editor", "Chat", "Bot", "Pricing", "Benchmark", "Docs"];
+const FIRST_PAGE = [
+  "Check a pull request",
+  "Editor",
+  "Chat",
+  "Bot",
+  "Pricing",
+  "Benchmark",
+  "Docs",
+];
 
 /**
  * The items for a query, in order. A pull request's link (or `owner/repo#12`) comes first, as its

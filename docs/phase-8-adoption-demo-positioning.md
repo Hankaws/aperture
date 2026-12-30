@@ -8,7 +8,7 @@ anything that is only in a draft pull request as if it were live.
 `node --experimental-strip-types scripts/doc-claims-check.ts` checks this page and the other
 documents listed below: every relative link leads to a file in the repository, every
 `npm run <script>` exists in `package.json`, every `scripts/...` path exists, and no checked
-document says paid plans are live.
+document says something of the paid plans that does not fit `paidPlansForSale`.
 
 ## Positioning, from what is verified
 
@@ -164,7 +164,7 @@ Run these from the repository root of this branch:
 | `node --experimental-strip-types --expose-gc scripts/load-soak-check.ts` | `Passed.` | 0 |
 | `node --experimental-strip-types scripts/release-candidate-check.ts` | `Release candidate review: v0.56.1 ... → HEAD` and `Passed: no blocking findings, 1 warning.` (no `engines.node`) | 0 |
 | `node --experimental-strip-types scripts/release-plan-check.ts` | `Release plan gate: BLOCKED`, because no gate is recorded as done and the owner has not approved. | 1 |
-| `node --experimental-strip-types scripts/doc-claims-check.ts` | `Passed: every relative link, npm script and scripts/ path resolves, and no doc says paid plans are live.` | 0 |
+| `node --experimental-strip-types scripts/doc-claims-check.ts` | `Passed: every relative link, npm script and scripts/ path resolves, and what the docs say of the paid plans fits the sale.` | 0 |
 
 The blocked release plan and the health page on the demo are the checks working as written, not
 failures to fix.

@@ -27,10 +27,9 @@ export function SlashPopover({
           <li key={`${item.skill ? "skill" : "command"}:${item.name}`}>
             <button
               type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onPick(item);
-              }}
+              // Keep the caret in Composer on press. Commit only on activation.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onPick(item)}
               className={cn(
                 "flex w-full items-start gap-2 px-2.5 py-1.5 text-left",
                 index === active

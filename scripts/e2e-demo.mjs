@@ -603,6 +603,30 @@ try {
     check(await first.isVisible(), "removing the second image keeps the first attachment");
     await first.tap();
     await tray.waitFor({ state: "detached" });
+    // Pressing a suggestion keeps the draft intact until the user activates it.
+    const composer = page.getByPlaceholder(/^Describe the change/);
+    await composer.fill("Review @codeb");
+    const source = page.getByRole("button", { name: /^codebase Search the indexed repo/i });
+    await source.dispatchEvent("mousedown", { button: 0 });
+    check((await composer.inputValue()) === "Review @codeb", "a press alone keeps the draft");
+    await source.tap();
+    check(
+      await eventually(page, () =>
+        composer.evaluate(
+          (el) => el.value === "Review @codebase " && document.activeElement === el,
+        ),
+      ),
+      "tapping a context suggestion inserts it and returns to Composer",
+    );
+    await composer.fill("/fi");
+    await page.getByRole("button", { name: /^\/fix Fix the selection/i }).press("Enter");
+    check(
+      await eventually(page, () =>
+        composer.evaluate((el) => el.value === "/fix " && document.activeElement === el),
+      ),
+      "Enter on a focused command inserts it without sending",
+    );
+    await composer.fill("");
     const gap = await page.evaluate(() => {
       const select = document.querySelector("form select");
       const send = [...document.querySelectorAll("form button[type=submit]")].pop();

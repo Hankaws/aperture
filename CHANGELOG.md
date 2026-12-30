@@ -12,6 +12,7 @@ release notes are every line from there down to the previous version.
 - **A waiting change is called what you asked for.** Planned while another change waited, a change got a tab called “Build it.” after the button; it now has the name of the request. When the first of several requests in a tab is rejected, the tab takes the name of one that still waits, in the review strip and on the board. ([#812](https://github.com/Hankaws/aperture/pull/812))
 - **Undo says what it takes back.** A change that was planned first was kept as “Build it.” in History, beside Last run and in the command palette. It is now kept under the request it was made for. ([#812](https://github.com/Hankaws/aperture/pull/812))
 - **The Agent board opens as the board.** After Compare it came back as the last comparison, also when you had closed it in between. A patch you paste is now called a pasted patch there and in the chat, not “ACP patch”. ([#812](https://github.com/Hankaws/aperture/pull/812))
+- **Best of 3 says when attempts made the same change.** Three attempts at a small task often end up the same, and you had to compare them line by line to see it. The card and Compare now say so. ([#814](https://github.com/Hankaws/aperture/pull/814))
 - **An install that hangs no longer holds up a pull request's checks.** On macOS and Windows it is stopped after five minutes and tried once more. It held one run for half an hour before any test had started. ([#813](https://github.com/Hankaws/aperture/pull/813))
 
 ### Added

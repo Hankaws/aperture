@@ -2154,6 +2154,59 @@ try {
     check(errors.length === 0, `its console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await context.close();
   }
+
+  // 19. Best of 3: three attempts at one task, ranked by the checks, compared and opened.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    await page.locator("textarea").first().fill("Fix the off-by-one in listTasks");
+    await page.getByRole("button", { name: "Add context, files and more" }).click();
+    await page.getByRole("menuitem", { name: /Best of 3/ }).click();
+    const confirm = page.getByRole("group", { name: "Start Best of 3" });
+    await confirm.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Agent board" }).first().click();
+    const card = page.locator("[data-best-of]");
+    await card.getByRole("button", { name: "Compare" }).waitFor({ timeout: 90_000 });
+    // The recorded model answers each attempt alike.
+    check(
+      (await card.locator("[data-best-line]").innerText()) ===
+        "3 attempts are clear, and they made the same change. Open Attempt 1." &&
+        (await card.getByText(/the same change as Attempt 1$/).count()) === 2,
+      "Best of 3 ranks its attempts, and says which made the same change",
+    );
+    await card.getByRole("button", { name: "Compare" }).click();
+    const board = page.getByRole("dialog");
+    const sides = ["Left attempt", "Right attempt"].map((name) => page.getByLabel(name));
+    const shown = () =>
+      Promise.all(sides.map((side) => side.evaluate((el) => el.selectedOptions[0]?.textContent)));
+    const [left, right] = await shown();
+    await sides[0].selectOption({ label: right });
+    check(
+      left !== right &&
+        (await shown()).join() === [right, left].join() &&
+        (await board.getByText("Both attempts made the same change.").count()) === 1,
+      "two attempts are compared, never one with itself",
+    );
+    await board.getByRole("button", { name: "Open the best" }).click();
+    await page
+      .locator("[data-review-strip]")
+      .getByText(/^Safe to apply/)
+      .first()
+      .waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Agent board" }).first().click();
+    check(
+      (await card.locator("[data-attempt]").count()) === 2,
+      "the one you open waits for review, and the others stay on the board",
+    );
+    check(
+      errors.length === 0,
+      `Best of 3 console is clean${errors.length ? `: ${errors[0]}` : ""}`,
+    );
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

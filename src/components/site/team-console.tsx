@@ -18,9 +18,11 @@ import type { TeamOrgMember, TeamOrgView } from "@/lib/billing/team-org.server";
 import {
   eventText,
   GIVEN_ROLES,
+  TEAM_ACTIONS,
   mayDo,
   mayManage,
   type GivenRole,
+  type TeamAction,
   type TeamEvent,
 } from "@/lib/billing/team-roles";
 
@@ -112,6 +114,7 @@ export function TeamConsole() {
     <div className="mt-8 space-y-6">
       <Overview org={org} busy={busy} run={run} />
       <Members org={org} busy={busy} run={run} />
+      <PermissionMatrix yourRole={role} />
       {mayDo(role, "see_log") && <Log key={changes} />}
       {role !== "owner" && (
         <section className={card} aria-labelledby="team-leave">
@@ -188,6 +191,99 @@ function Confirm({
   );
 }
 
+/** How many of the team's seats are taken, as a bar and in words. */
+function SeatBar({ used, seats }: { used: number; seats: number }) {
+  const total = Math.max(1, seats);
+  const pct = Math.min(100, Math.round((used / total) * 100));
+  return (
+    <div className="mt-4">
+      <div
+        role="progressbar"
+        aria-label="Seats in use"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={Math.min(used, total)}
+        aria-valuetext={`${used} of ${seats} seats in use`}
+        className="h-2.5 w-full overflow-hidden rounded-full bg-elevated"
+      >
+        <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+const ROLE_COLUMNS = ["owner", "admin", "viewer", "member"] as const;
+
+/** What each role may do, as #792 set it. The server decides; this only explains. */
+const MATRIX: ReadonlyArray<{ label: string; allowed: readonly TeamOrgView["yourRole"][] }> = [
+  { label: "See who is in the team, by name", allowed: ROLE_COLUMNS },
+  { label: "See emails and the log", allowed: ["owner", "admin", "viewer"] },
+  { label: "Name the team", allowed: ["owner", "admin"] },
+  { label: "Add and remove members", allowed: ["owner", "admin"] },
+  {
+    label: "Add and remove admins and viewers, change roles, set seats",
+    allowed: ["owner"],
+  },
+];
+
+function PermissionMatrix({ yourRole }: { yourRole: TeamOrgView["yourRole"] }) {
+  return (
+    <section className={card} aria-labelledby="team-roles-heading">
+      <h2 id="team-roles-heading" className="text-base font-medium tracking-tight">
+        Roles and permissions
+      </h2>
+      <p className="mt-1 text-sm text-muted">What each role in this team can do.</p>
+      <div
+        role="region"
+        aria-label="Roles and permissions"
+        tabIndex={0}
+        className="mt-4 max-w-full overflow-x-auto rounded-xl border border-border"
+      >
+        <table className="w-full min-w-[30rem] border-collapse text-left text-sm">
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                className="border-b border-border bg-elevated px-3 py-2 text-xs font-medium text-muted"
+              >
+                Permission
+              </th>
+              {ROLE_COLUMNS.map((role) => (
+                <th
+                  key={role}
+                  scope="col"
+                  className="border-b border-border bg-elevated px-3 py-2 text-xs font-medium text-muted capitalize"
+                >
+                  {role}
+                  {role === yourRole && <span className="normal-case"> (you)</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {MATRIX.map((row) => (
+              <tr key={row.label}>
+                <th scope="row" className="border-b border-border px-3 py-2 text-left font-normal">
+                  {row.label}
+                </th>
+                {ROLE_COLUMNS.map((role) => {
+                  const yes = row.allowed.includes(role);
+                  return (
+                    <td key={role} className="border-b border-border px-3 py-2">
+                      <span aria-hidden="true">{yes ? "✓" : "—"}</span>
+                      <span className="sr-only">{yes ? "Yes" : "No"}</span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function Overview({ org, busy, run }: Part) {
   const [name, setName] = useState(org.name ?? "");
   const [seats, setSeats] = useState(String(org.seats));
@@ -210,6 +306,7 @@ function Overview({ org, busy, run }: Part) {
           </div>
         ))}
       </dl>
+      <SeatBar used={org.assignedSeats} seats={org.seats} />
       {!org.active ? (
         <p className="mt-4 text-sm text-muted">
           The team&apos;s plan has ended, so its seats give nothing until it is renewed.
@@ -433,27 +530,58 @@ function Members({ org, busy, run }: Part) {
   );
 }
 
+const ACTION_LABELS: Record<TeamAction, string> = {
+  created: "Team created",
+  renamed: "Renamed",
+  added: "Member added",
+  removed: "Member removed",
+  left: "Member left",
+  account_deleted: "Account deleted",
+  role: "Role changed",
+  seats: "Seats changed",
+  seats_paid: "Seats changed by subscription",
+};
+
 function Log() {
   const [events, setEvents] = useState<TeamEvent[]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [action, setAction] = useState<TeamAction | "">("");
+  const [q, setQ] = useState("");
+  // What is typed is asked for once typing pauses, not on every key.
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(q.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [q]);
 
-  const read = useCallback(async (before?: number) => {
-    setState("loading");
-    try {
-      const result = await getTeamOrgEvents({ data: { before } });
-      if (!result.ok) return setState("failed");
-      setEvents((seen) => (before ? [...seen, ...result.events] : result.events));
-      setNext(result.next);
-      setState("ready");
-    } catch {
-      setState("failed");
-    }
-  }, []);
+  const read = useCallback(
+    async (before?: number) => {
+      setState("loading");
+      try {
+        const result = await getTeamOrgEvents({
+          data: {
+            ...(before ? { before } : {}),
+            ...(action ? { action } : {}),
+            ...(search ? { q: search } : {}),
+          },
+        });
+        if (!result.ok) return setState("failed");
+        setEvents((seen) => (before ? [...seen, ...result.events] : result.events));
+        setNext(result.next);
+        setState("ready");
+      } catch {
+        setState("failed");
+      }
+    },
+    [action, search],
+  );
 
   useEffect(() => {
     void read();
   }, [read]);
+
+  const filtered = Boolean(action || search);
 
   return (
     <section className={card} aria-labelledby="team-log">
@@ -464,6 +592,39 @@ function Log() {
         Every change to this team&apos;s name, members, roles and seats, newest first. No line can
         be changed or removed here.
       </p>
+      <div className="mt-4 flex flex-wrap items-end gap-3">
+        <div className="min-w-0">
+          <label htmlFor="team-log-action" className="block text-sm text-fg">
+            Kind of change
+          </label>
+          <select
+            id="team-log-action"
+            className={`${select} mt-1 max-w-full`}
+            value={action}
+            onChange={(event) => setAction(event.target.value as TeamAction | "")}
+          >
+            <option value="">All changes</option>
+            {TEAM_ACTIONS.map((a) => (
+              <option key={a} value={a}>
+                {ACTION_LABELS[a]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="min-w-0 flex-1 basis-56">
+          <label htmlFor="team-log-q" className="block text-sm text-fg">
+            Email of who made it or whom it was about
+          </label>
+          <Input
+            id="team-log-q"
+            type="search"
+            maxLength={100}
+            className="mt-1"
+            value={q}
+            onChange={(event) => setQ(event.target.value)}
+          />
+        </div>
+      </div>
       {events.length > 0 && (
         <ol className="mt-4 divide-y divide-border">
           {events.map((event) => (
@@ -480,7 +641,9 @@ function Log() {
       )}
       {state === "ready" && events.length === 0 && (
         <p className="mt-4 text-sm text-muted">
-          Nothing yet. The log began with this version, so older changes are not in it.
+          {filtered
+            ? "No line of the log matches these filters."
+            : "Nothing yet. The log began with this version, so older changes are not in it."}
         </p>
       )}
       {state === "failed" ? (

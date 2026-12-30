@@ -115,5 +115,9 @@ export const getTeamOrgEvents = createServerFn({ method: "POST" })
     const busy = await overLimit("usage", context.userId);
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
-    return orgs.getTeamOrgEvents(context.userId, { before: data.before });
+    return orgs.getTeamOrgEvents(context.userId, {
+      before: data.before,
+      action: data.action,
+      q: data.q,
+    });
   });

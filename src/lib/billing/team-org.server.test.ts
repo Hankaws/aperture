@@ -673,6 +673,33 @@ describe("team org seats against PGLite", () => {
     assert.equal((await log("q_owner")).length, 2);
   });
 
+  it("the log is filtered by kind of change and by email, inside one's own team only", async () => {
+    await team("ff_owner", { ff_ann: "admin", ff_bob: "viewer" });
+    await team("gg_owner", { gg_ann: "member" });
+    const actions = async (userId: string, input: { action?: "added" | "role"; q?: string }) => {
+      const result = await getTeamOrgEvents(userId, input, deps);
+      assert.ok(result.ok, `${userId} may read the log`);
+      return result.events.map((event) => `${event.action}:${event.subject ?? ""}`);
+    };
+    // Created, then two added.
+    assert.deepEqual(await actions("ff_owner", { action: "added" }), [
+      "added:ff_bob@example.test",
+      "added:ff_ann@example.test",
+    ]);
+    assert.deepEqual(await actions("ff_owner", { action: "role" }), []);
+    // Search matches who made the change or whom it was about, ignoring case.
+    assert.deepEqual(await actions("ff_owner", { q: "FF_ANN" }), ["added:ff_ann@example.test"]);
+    assert.equal((await actions("ff_owner", { q: "ff_owner" })).length, 3);
+    // LIKE wildcards are literal, and another team's people are never found.
+    assert.deepEqual(await actions("ff_owner", { q: "%" }), []);
+    assert.deepEqual(await actions("ff_owner", { q: "gg_" }), []);
+    assert.deepEqual(await actions("gg_owner", { q: "ff_" }), []);
+    // Filters do not widen who may read: a member still may not.
+    await team("hh_owner", { hh_mem: "member" });
+    const refused = await getTeamOrgEvents("hh_mem", { action: "added" }, deps);
+    assert.equal(refused.ok ? "ok" : refused.code, "forbidden");
+  });
+
   it("nobody changes the log, and a deleted account is nameless in it", async () => {
     await team("gone_owner", { gone_ann: "admin", gone_bob: "member" });
     const id = await orgOf("gone_owner");

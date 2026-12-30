@@ -44,6 +44,7 @@ import {
   mayDo,
   mayManage,
   type GivenRole,
+  TEAM_ACTIONS,
   type TeamAction,
   type TeamEvent,
   type TeamOrgRole,
@@ -762,7 +763,7 @@ export async function renameTeamOrg(
 /** The log of the caller's own org, newest first. Owner, admin or viewer. */
 export async function getTeamOrgEvents(
   userId: string,
-  input: { before?: number } = {},
+  input: { before?: number; action?: TeamAction; q?: string } = {},
   deps: TeamOrgDeps = {},
 ): Promise<TeamOrgEventsResult> {
   const refused = gate(deps, userId);
@@ -774,6 +775,9 @@ export async function getTeamOrgEvents(
     const membership = await membershipOf(sql, userId);
     if (!membership || !isTeamRole(membership.role)) return fail("not_in_org");
     if (!mayDo(membership.role, "see_log")) return fail("forbidden");
+    const action = input.action && TEAM_ACTIONS.includes(input.action) ? input.action : null;
+    const q = (input.q ?? "").trim().slice(0, 100);
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const rows = await sql<{
       id: unknown;
       action: TeamAction;
@@ -786,6 +790,8 @@ export async function getTeamOrgEvents(
       select id, action, actor_email, subject_email, before_value, after_value, created_at
         from billing_org_events
        where org_id = ${membership.org_id} and id < ${input.before ?? Number.MAX_SAFE_INTEGER}::bigint
+         and (${action}::text is null or action = ${action}::text)
+         and (${q} = '' or actor_email ilike ${like} or subject_email ilike ${like})
        order by id desc
        limit ${EVENTS_PAGE + 1}
     `;

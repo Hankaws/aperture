@@ -475,6 +475,7 @@ function TeamTab({ staff }: { staff: Staff }) {
             <label className="text-sm sm:w-48">
               <span className="mb-1 block text-muted">Role</span>
               <select
+                aria-label="Role"
                 value={role}
                 disabled={busy}
                 onChange={(e) => setRole(e.target.value as StaffRole)}

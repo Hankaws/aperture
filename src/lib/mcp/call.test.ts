@@ -20,6 +20,8 @@ const WRITE = { server: "Tracker", tool: "create_issue", args: '{"title":"Page 2
 const CALL: McpCall = { id: "c1", ...WRITE, status: "pending" };
 const LOST =
   "Tracker did not answer properly, so this may have run. Check there before you ask for it again.";
+const NO_ANSWER =
+  "This went to Tracker and no answer has come back, so this may have run. Check there before you ask for it again.";
 
 test("what is offered is what is sent, or is not offered at all", () => {
   // The last of two values counts when it is read, so only that one may be shown.
@@ -128,7 +130,7 @@ test("the saved chat keeps a waiting call whole, and never offers one that went 
   ]) {
     assert.deepEqual(save({ ...CALL, args: long }), { ...CALL, args: long });
     const sent = save({ ...CALL, args: long, status: "sent" });
-    assert.deepEqual([sent.status, sent.result], ["failed", LOST]);
+    assert.deepEqual([sent.status, sent.result], ["failed", NO_ANSWER]);
     const done = save({ ...CALL, args: long, status: "done", result: "Created." });
     assert.deepEqual([done.status, done.result], ["done", "Created."]);
     assert.equal(done.args, `${long.slice(0, 1_999)}…`);

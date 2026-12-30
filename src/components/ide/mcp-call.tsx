@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button";
 import { confirmMcpCall } from "@/lib/mcp/api";
 import { describeArgs, settled } from "@/lib/mcp/call";
 import { submitAgent } from "@/lib/agent/run";
-import { useWorkspace } from "@/lib/workspace/store";
+import { inOneTab } from "@/lib/workspace/one-tab";
+import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
 import type { McpCall } from "@/lib/workspace/types";
 
 /** A staged MCP write. Nothing runs until Confirm. */
@@ -17,16 +18,32 @@ export function McpCallList({ messageId, calls }: { messageId: string; calls: Mc
     });
   }
 
+  /** Answers a request that still waits. With the project open in two tabs, the first answer counts. */
+  function decide(id: string, answer: (call: McpCall) => Promise<void> | void) {
+    return inOneTab(`aperture-tool-${messageId}-${id}`, async () => {
+      // Takes in what another tab saved, so that an answer given there is known here.
+      flushWorkspacePersist();
+      const message = useWorkspace.getState().messages.find((row) => row.id === messageId);
+      const call = message?.mcpCalls?.find((row) => row.id === id);
+      if (call?.status !== "pending") return;
+      await answer(call);
+      flushWorkspacePersist();
+    });
+  }
+
   async function confirm(call: McpCall) {
     const { id, server, tool, args } = call;
-    // Before it goes out: a reload must not offer it a second time.
+    // Before it goes out: neither a reload nor another tab may offer it a second time.
     patch(id, { status: "sent", result: undefined });
+    flushWorkspacePersist();
     const { projectId } = useWorkspace.getState();
     const reply = await confirmMcpCall({ data: { server, tool, args, projectId } }).catch(
       () => null,
     );
     patch(id, settled(call, reply));
   }
+
+  const cancel = (call: McpCall) => patch(call.id, { status: "rejected", result: undefined });
 
   return (
     <ul className="mt-2 space-y-2">
@@ -62,14 +79,14 @@ export function McpCallList({ messageId, calls }: { messageId: string; calls: Mc
             )}
             {waiting && (
               <div className="mt-2 flex gap-2">
-                <Button size="sm" disabled={sending} onClick={() => void confirm(call)}>
+                <Button size="sm" disabled={sending} onClick={() => void decide(call.id, confirm)}>
                   Confirm
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
                   disabled={sending}
-                  onClick={() => patch(call.id, { status: "rejected", result: undefined })}
+                  onClick={() => void decide(call.id, cancel)}
                 >
                   Cancel
                 </Button>

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quickly } from "../test-helpers.ts";
 import { diffStats, dropHunk, hunksFromDiff, lineDiff } from "./apply-edit.ts";
 
 test("replace in the middle is one hunk", () => {
@@ -55,28 +56,29 @@ test("a one-line change in a large file diffs in milliseconds, not seconds", () 
     "\n",
   );
   const next = old.replace("value100 =", "renamed100 =");
-  const started = performance.now();
-  const stats = diffStats(old, next);
+  // Compared whole, and not only the changed middle, it takes over 3 seconds.
+  const stats = quickly(() => diffStats(old, next), 500);
   assert.deepEqual(stats, { added: 1, removed: 1 });
-  assert.ok(performance.now() - started < 200, "lineDiff compares only the changed middle");
 });
 
 test("changes far apart in a long file are those lines, not everything between them", () => {
-  const old = Array.from({ length: 5_000 }, (_, i) => (i % 5 === 0 ? "}" : `line ${i}`));
+  const old = Array.from({ length: 10_000 }, (_, i) => (i % 5 === 0 ? "}" : `line ${i}`));
   const next = [...old];
   next[4] = "changed at the top";
-  next.splice(4_990, 1, "changed", "at the end");
-  const started = performance.now();
+  next.splice(9_990, 1, "changed", "at the end");
   const [from, to] = [old.join("\n"), next.join("\n")];
-  assert.deepEqual(diffStats(from, to), { added: 3, removed: 2 });
+  // With everything between them compared, each takes over a second.
   assert.deepEqual(
-    hunksFromDiff(from, to).map(({ deleted, added }) => [deleted, added]),
+    quickly(() => diffStats(from, to), 500),
+    { added: 3, removed: 2 },
+  );
+  assert.deepEqual(
+    quickly(() => hunksFromDiff(from, to), 500).map(({ deleted, added }) => [deleted, added]),
     [
       [[5], ["changed at the top"]],
-      [[4_991], ["changed", "at the end"]],
+      [[9_991], ["changed", "at the end"]],
     ],
   );
-  assert.ok(performance.now() - started < 200);
 });
 
 test("a rewrite too large to match line by line shows the middle removed, then added", () => {

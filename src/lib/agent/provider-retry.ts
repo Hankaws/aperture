@@ -144,10 +144,11 @@ export function retryingHost(
                 cfg,
                 [
                   ...messages,
-                  { role: "assistant", content: partial },
+                  { role: "assistant", content: partial, spec: true },
                   {
                     role: "user",
                     content: "Continue from there. Do not repeat what you already said.",
+                    spec: true,
                   },
                 ],
                 useTools,

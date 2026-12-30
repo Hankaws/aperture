@@ -4,6 +4,9 @@ import { PrivacyModePolicy } from "./privacy-mode.ts";
 import { EnterpriseBoundary, PrivacyScope } from "./privacy-mode.server.ts";
 import { autoContextPaths, formatAutoContext } from "../agent/auto-context.ts";
 import { expandMentions } from "../workspace/mentions.ts";
+import { PrivacyChoice } from "./privacy-choice.ts";
+import { chatMessages } from "../bot/chat.ts";
+import { privateMessages } from "../bot/private-chat.ts";
 import type { ChatMessage } from "../agent/complete.server.ts";
 
 const SECRET_LINE = "const payrollApiToken = loadCompanyLedger(customerAccountId);";
@@ -48,21 +51,34 @@ test("Standard sends only minimal snippets: clipped files, a few of them, never 
   assert.ok(!some.includes("project-nightingale") || paths.includes("src/unrelated.ts"));
 });
 
+const RULES = "You are Aperture. Propose edits; the person presses Apply.";
+const SPEC =
+  "Spec: add a function totalPay(rows) that sums row.amount and returns 0 for an empty list.";
 const conversation = (): ChatMessage[] => [
   {
     role: "system",
-    content: "You are Aperture. Propose edits; the person presses Apply.",
+    content: `${RULES}\n\nSkills in this project:\n- payroll-run: how the company pays`,
     cache: true,
+    spec: RULES,
   },
   {
     role: "user",
-    content: `Workspace files:\nsrc/payroll.ts\nsrc/db.ts\n\nRepo map:\nsrc/payroll.ts: payAll\n\nAuto-context (open tabs and recently viewed):\n### src/payroll.ts\n${FILES["src/payroll.ts"]}`,
+    content: `Workspace files:\nsrc/payroll.ts\n\n### src/payroll.ts\n${FILES["src/payroll.ts"]}`,
     cache: true,
   },
-  { role: "user", content: "Earlier: please keep the payroll code private." },
+  { role: "user", content: "Earlier: please keep the payroll code private.", spec: true },
+  { role: "assistant", content: "An answer from before, when Ann,52000 was in the prompt." },
+  {
+    role: "user",
+    content: `The page's element:\n<b>Ann,52000</b>\n\n${SPEC}`,
+    images: [{ name: "screen.png", mediaType: "image/png", data: "iVBORw0KGgo=" }],
+    spec: SPEC,
+  },
   {
     role: "assistant",
     content: "Reading the file.",
+    spec: true,
+    blocks: [{ type: "thinking", thinking: "I need it.", signature: "signed" }],
     tool_calls: [
       {
         id: "c1",
@@ -72,70 +88,116 @@ const conversation = (): ChatMessage[] => [
     ],
   },
   { role: "tool", tool_call_id: "c1", content: FILES["src/payroll.ts"] },
-  {
-    role: "user",
-    content:
-      "Spec: add a function totalPay(rows) that sums row.amount and returns 0 for an empty list.",
-    images: [{ name: "screen.png", mediaType: "image/png", data: "iVBORw0KGgo=" }],
-  },
-  {
-    role: "user",
-    content: `File: src/payroll.ts L2-L2\n\nInstruction: rename it\n\nSelected code:\n${SECRET_LINE}`,
-  },
+  { role: "user", content: "A check is red: src/payroll.ts(3,5): no 'salary' on 'PayrollRow'." },
 ];
 
 const company = PrivacyModePolicy.companyFromAgent({
   files: Object.entries(FILES).map(([path, content]) => ({ path, content })),
   selection: { text: SECRET_LINE },
 });
+const enterprise = { mode: "enterprise_spec_only" as const, company };
 
-test("Enterprise withholds every raw company file, snippet, diff, tool result and picture", () => {
-  const out = EnterpriseBoundary.outbound(conversation(), {
-    mode: "enterprise_spec_only",
-    company,
-  });
-  const wire = JSON.stringify(out);
-  for (const leak of [
-    SECRET_LINE,
-    "loadCompanyLedger",
-    "select salary from payroll",
-    "connectToInternalCompanyDatabase",
-    "project-nightingale-launch-plan",
-    "Workspace files:",
-    "Repo map:",
-    "iVBORw0KGgo=",
-  ]) {
-    assert.ok(!wire.includes(leak), `leaked: ${leak}`);
+test("Enterprise sends the person's words, Aperture's rules and this turn's replies, nothing else", () => {
+  const sent = conversation();
+  const said = sent[5]!;
+  const N = PrivacyModePolicy.NOTICE;
+  assert.deepEqual(EnterpriseBoundary.outbound(sent, enterprise), [
+    { role: "system", cache: true, content: RULES },
+    { role: "user", cache: true, content: N },
+    { role: "user", content: "Earlier: please keep the payroll code private." },
+    { role: "assistant", content: N },
+    { role: "user", content: `${SPEC}\n\n${N}` },
+    {
+      role: "assistant",
+      content: said.content,
+      blocks: said.blocks,
+      tool_calls: said.tool_calls,
+    },
+    { role: "tool", tool_call_id: "c1", content: N },
+    { role: "user", content: N },
+  ]);
+});
+
+test("Enterprise withholds a message that does not say what of it may go, short lines too", () => {
+  for (const role of ["system", "user", "assistant", "tool"] as const) {
+    const calls = [
+      { id: "c", type: "function" as const, function: { name: "x", arguments: '{"a":"Ann,1"}' } },
+    ];
+    const out = EnterpriseBoundary.outbound(
+      [{ role, content: "Ann,52000", ...(role === "assistant" ? { tool_calls: calls } : {}) }],
+      { mode: "enterprise_spec_only", company: [] },
+    );
+    assert.doesNotMatch(JSON.stringify(out), /Ann/, role);
   }
-  assert.equal(out[4]!.content, PrivacyModePolicy.NOTICE);
-  assert.ok(out[5]!.content?.includes(PrivacyModePolicy.NOTICE));
-  assert.equal(out[5]!.images, undefined);
 });
 
-test("Enterprise still sends the specification the person wrote and Aperture's system prompt", () => {
-  const out = EnterpriseBoundary.outbound(conversation(), {
-    mode: "enterprise_spec_only",
-    company,
+test("Enterprise withholds a company line pasted into the person's own message, and part of one", () => {
+  const typed = (content: string) =>
+    EnterpriseBoundary.outbound([{ role: "user", content, spec: true }], enterprise)[0]!.content!;
+  assert.equal(
+    typed(`Use this: ${SECRET_LINE} Thanks`),
+    `Use this: ${PrivacyModePolicy.NOTICE} Thanks`,
+  );
+  assert.doesNotMatch(typed(`I saw ${SECRET_LINE.slice(5, 55)} earlier`), /loadCompanyLedger/);
+  assert.equal(typed(SPEC), SPEC);
+});
+
+test("text that holds the notice itself does not grow", () => {
+  const own = `const notice = "${PrivacyModePolicy.NOTICE}";`;
+  const { text } = PrivacyModePolicy.redactText(`Look: ${own}`, PrivacyModePolicy.indexOf([own]));
+  assert.equal(text, `Look: ${PrivacyModePolicy.NOTICE}`);
+});
+
+test("a browser that keeps nothing still sends as the picker shows", () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const blocked = () => {
+    throw new Error("blocked");
+  };
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: blocked, setItem: blocked },
   });
-  assert.equal(out[0]!.content, "You are Aperture. Propose edits; the person presses Apply.");
-  assert.ok(
-    out[5]!.content?.startsWith(
-      "Spec: add a function totalPay(rows) that sums row.amount and returns 0 for an empty list.",
-    ),
-  );
-  assert.equal(out[2]!.content, "Earlier: please keep the payroll code private.");
+  try {
+    assert.deepEqual(PrivacyChoice.requestField(), {});
+    PrivacyChoice.write("enterprise_spec_only");
+    assert.equal(PrivacyChoice.read(), "enterprise_spec_only");
+    assert.deepEqual(PrivacyChoice.requestField(), { privacyMode: "enterprise_spec_only" });
+    PrivacyChoice.write("standard");
+    assert.deepEqual(PrivacyChoice.requestField(), {});
+  } finally {
+    if (before) Object.defineProperty(globalThis, "localStorage", before);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
 });
 
-test("Enterprise withholds a company line pasted into a later message, and part of a long line", () => {
-  const part = SECRET_LINE.slice(5, 50);
-  const out = EnterpriseBoundary.outbound(
-    [
-      { role: "user", content: `Use this: ${SECRET_LINE}` },
-      { role: "assistant", content: `I saw ${part} earlier` },
-    ],
-    { mode: "enterprise_spec_only", company },
-  );
-  assert.ok(!JSON.stringify(out).includes("loadCompanyLedger"));
+test("the bot chats mark the person's words, not lessons, memory, files or earlier answers", () => {
+  const files = [{ name: "pay.csv", text: "Ann,52000" }] as never;
+  const turns = [
+    { role: "user" as const, text: "First question" },
+    { role: "assistant" as const, text: "It says Bob,61000" },
+    { role: "user" as const, text: "Second question" },
+  ];
+  const memories = [{ id: "m", text: "Acme owes 9" }] as never;
+  for (const messages of [
+    chatMessages(
+      "acme/app",
+      "2026-12-29",
+      turns,
+      null,
+      memories,
+      { images: [], files },
+      [],
+      "Cy,48500",
+    ),
+    privateMessages(turns, "2026-12-29", memories, null, { images: [], files }),
+  ]) {
+    const wire = JSON.stringify(
+      EnterpriseBoundary.outbound(messages, { mode: "enterprise_spec_only", company: [] }),
+    );
+    assert.doesNotMatch(wire, /Ann|Bob|Cy,|Acme owes/);
+    assert.match(wire, /First question/);
+    assert.match(wire, /Second question/);
+  }
 });
 
 test("Standard leaves the conversation unchanged", () => {

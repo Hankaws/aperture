@@ -479,7 +479,7 @@ export function AgentPanel({
       mode === "inline" ? "composer" : mode,
       source,
       target.kind === "acp" ? target.id : null,
-      { phase: "skip" },
+      { phase: "skip", typed: text },
     );
     try {
       const agentId = target.kind === "acp" ? target.id : null;
@@ -636,6 +636,7 @@ export function AgentPanel({
             ? debugInstruction(trimmed)
             : undefined),
       ...(skillUse ? { withSkills: [skillUse.skill.path] } : {}),
+      typed: true,
       ...(images.length ? { images } : {}),
     });
     useIdeUi.getState().clearCaptures();
@@ -662,6 +663,7 @@ export function AgentPanel({
       agentLabel: message.agentLabel || (target.kind === "acp" ? target.name : "Aperture"),
       phase: "build",
       approvedPlan: message.plan,
+      typed: true,
       workers,
     });
     void refresh();

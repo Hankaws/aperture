@@ -15,11 +15,13 @@ export type Compactable = {
   content: string;
   /** A user's attached images: later turns are told of them, not sent them again. */
   images?: Array<{ name: string }>;
+  /** The person typed it: see `AgentInput.typed`. */
+  typed?: true;
   edits?: Array<{ path: string; status: string; description?: string }>;
   plan?: Array<{ content: string; status: string }>;
 };
 
-export type HistoryTurn = { role: "user" | "assistant"; content: string };
+export type HistoryTurn = { role: "user" | "assistant"; content: string; typed?: true };
 
 export type LoopMsg = {
   role: string;
@@ -44,6 +46,10 @@ function turnText(message: Compactable): string {
   const note = imagesNote(message.images ?? []);
   return note ? `${message.content}\n${note}` : message.content;
 }
+
+/** The name of a picture is not the person's words, so a turn with one does not count as typed. */
+const typedOf = (m: Compactable): { typed?: true } =>
+  m.role === "user" && m.typed && !m.images?.length ? { typed: true } : {};
 
 export function summarizeTurn(message: Compactable): string {
   if (message.role === "user") return `- User: ${oneLine(turnText(message))}`;
@@ -77,6 +83,7 @@ export function compactHistory(
   const clipped: HistoryTurn[] = messages.map((m) => ({
     role: m.role,
     content: clipText(turnText(m), TURN_CLIP),
+    ...typedOf(m),
   }));
   const chars = clipped.reduce((n, m) => n + m.content.length, 0);
   if (messages.length <= keep + 2 && chars <= HISTORY_BUDGET) {
@@ -99,7 +106,11 @@ export function compactHistory(
         role: "assistant",
         content: "Noted. I'll use the thread memory and continue from the latest turns.",
       },
-      ...tail.map((m) => ({ role: m.role, content: clipText(m.content, TURN_CLIP) })),
+      ...tail.map((m) => ({
+        role: m.role,
+        content: clipText(m.content, TURN_CLIP),
+        ...typedOf(m),
+      })),
     ],
     compacted: head.length,
   };

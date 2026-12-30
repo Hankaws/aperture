@@ -276,6 +276,8 @@ export function agentPayload(
     skillsInRun?: string[];
     /** Skills the person named for this turn (`/release`), by path: added to those carried. */
     withSkills?: string[];
+    /** The words the person typed (`AgentInput.typed`). Left out: the editor wrote this one. */
+    typed?: string;
   },
 ) {
   const state = useWorkspace.getState();
@@ -361,6 +363,7 @@ export function agentPayload(
     browserRuns: extra?.browserRuns,
     ...(extra?.images?.length ? { images: extra.images } : {}),
     ...(extra?.unattended ? { unattended: true } : {}),
+    ...(extra?.typed ? { typed: extra.typed } : {}),
     standing: readStanding().map((rule) => rule.line),
     refusals: latest.refusals,
     kept: latest.kept,
@@ -410,6 +413,8 @@ export async function submitAgent(
     images?: AgentImage[];
     /** Skills the person named for this turn (`/release`), by path: loaded, and held to their checks. */
     withSkills?: string[];
+    /** `instruction` is the person's own words, from Composer's box, or a fixed phrase of a button. */
+    typed?: true;
   },
 ) {
   const trimmed = instruction.trim();
@@ -446,6 +451,7 @@ export async function submitAgent(
         ...(opts?.apiInstruction ? { apiInstruction: opts.apiInstruction } : {}),
         ...(opts?.agentId ? { agentId: opts.agentId, agentLabel: opts.agentLabel ?? null } : {}),
         ...(opts?.images?.length ? { images: opts.images } : {}),
+        ...(opts?.typed ? { typed: true as const } : {}),
       };
 
   const followUp = Boolean(
@@ -487,6 +493,7 @@ export async function submitAgent(
     runId,
     ...(copyId ? { copyId } : {}),
     ...(opts?.automatic ? { automatic: true } : {}),
+    ...(opts?.typed ? { typed: true as const } : {}),
     ...(opts?.images?.length ? { images: opts.images } : {}),
   });
   state.addMessage({
@@ -541,6 +548,7 @@ export async function submitAgent(
     scriptApproval: opts?.scriptApproval,
     images: opts?.images,
     ...(opts?.withSkills?.length ? { withSkills: opts.withSkills } : {}),
+    ...(opts?.typed ? { typed: trimmed } : {}),
   });
   // The server hides secret-looking lines from the agent, so its edits come back on that
   // copy: carry them onto the real text that was sent, or accepting one writes [redacted].

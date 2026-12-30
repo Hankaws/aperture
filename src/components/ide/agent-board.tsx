@@ -466,10 +466,15 @@ function AttemptCompare({
 /**
  * Every Composer run in this workspace, and background jobs, by where each
  * stands: working, waiting on you, staged for review, or done. Two staged
- * runs can be compared side by side.
+ * runs can be compared side by side. It starts anew each time it is opened: a
+ * comparison is left behind with the board it was made on.
  */
 export function AgentBoard() {
   const open = useIdeUi((s) => s.boardOpen);
+  return open ? <Board /> : null;
+}
+
+function Board() {
   const focusId = useIdeUi((s) => s.boardFocusId);
   const setOpen = useIdeUi((s) => s.setBoardOpen);
   const boardJobs = useIdeUi((s) => s.boardJobs);
@@ -486,7 +491,6 @@ export function AgentBoard() {
   const background = useVisibleBackgroundRuns();
 
   useEffect(() => {
-    if (!open) return;
     let current = true;
     void listJobEvents({ data: { projectId } })
       .then((rows) => {
@@ -498,7 +502,7 @@ export function AgentBoard() {
     return () => {
       current = false;
     };
-  }, [open, projectId]);
+  }, [projectId]);
 
   const runs = useMemo(() => {
     const liveId = running
@@ -513,13 +517,12 @@ export function AgentBoard() {
 
   const modal = useModal<HTMLDivElement>(() => setOpen(false));
   useEffect(() => {
-    if (!open || !focusId) return;
+    if (!focusId) return;
     document
       .querySelector(`[data-run-id="${CSS.escape(focusId)}"]`)
       ?.scrollIntoView({ block: "nearest" });
     useIdeUi.getState().setBoardFocusId(null);
-  }, [open, focusId, runs]);
-  if (!open) return null;
+  }, [focusId, runs]);
 
   const staged = comparable(runs);
   // The checks run for the change on screen: the one review run, or the copy the review strip shows.

@@ -91,11 +91,8 @@ export const PLANS: Plan[] = [
       from: "Hobby",
       features: [
         "Composer, Chat, and Inline, not gated",
-        "Plan before the first diff",
-        "One send = one call on your key",
         "Up to five bring-your-own keys",
         "Tests run free in your browser",
-        "Agent Check in your own GitHub Actions",
         "MCP check_change for your own agent",
       ],
     },
@@ -128,9 +125,6 @@ export const PLANS: Plan[] = [
       features: [
         "Hosted Agent Check / Aperture Bot on your pull requests",
         "A red check blocks the merge; a skipped check never shows as a pass",
-        "Composer, Chat, and Inline, not gated",
-        "Up to five bring-your-own keys",
-        "Tests run free in your browser",
       ],
     },
   },
@@ -278,7 +272,7 @@ export function pricingVisible(authEnabled: boolean): boolean {
  * deployments never sell plans, and founding discounts stay off until their Polar discount IDs
  * are set.
  */
-export const paidPlansForSale = false;
+export const paidPlansForSale = true;
 
 export function pricingIntro(forSale: boolean): string {
   const paid = forSale

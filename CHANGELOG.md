@@ -29,7 +29,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Enterprise looks like the other plans.** On `/pricing` it was a wide card below the rest. It now stands beside Hobby, Pro and Team, built the same way. Pro and Team no longer have an empty space where their price will be, and list some of what they include from the plan before. ([#818](https://github.com/Hankaws/aperture/pull/818))
+- **Pro and Team are on sale again.** `/pricing` shows $12 a month and $29 per seat a month, with Get Pro and Get Team, where checkout is set up. ([#818](https://github.com/Hankaws/aperture/pull/818))
+- **Enterprise looks like the other plans.** On `/pricing` it was a wide card below the rest. It now stands beside Hobby, Pro and Team, built the same way. Pro and Team also list some of what they include from the plan before. ([#818](https://github.com/Hankaws/aperture/pull/818))
 - **Cancel pending photos in Bot chats.** Your draft and text files stay put, even when you pick photos and notes together. On phones, text files also have a larger remove button. ([#811](https://github.com/Hankaws/aperture/pull/811))
 
 ## 0.58.0 - 2026-12-30

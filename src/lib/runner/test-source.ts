@@ -110,3 +110,28 @@ function scan(text: string): TestText {
   }
   return { code, mask };
 }
+
+/** Where a value that starts at `from` ends: at the comma or the bracket that closes what it stands in. */
+export function valueEnd(mask: string, from: number): number {
+  let depth = 0;
+  let end = from;
+  for (; end < mask.length; end++) {
+    const c = mask[end]!;
+    if (/[([{]/.test(c)) depth++;
+    else if (/[)\]}]/.test(c) && --depth < 0) break;
+    else if (depth === 0 && (c === "," || c === ";")) break;
+  }
+  return end;
+}
+
+/** The strings, patterns and spread lists a piece of settings names, without their quotes. */
+export function quoted(value: string): string[] {
+  const parts = value.match(
+    /"[^"\n]*"|'[^'\n]*'|`[^`]*`|\/(?:\\.|[^/\\\n])+\/[a-z]*|\.\.\.[\w.$]+/g,
+  );
+  return (parts ?? []).map((part) => part.replace(/^["'`]|["'`]$/g, ""));
+}
+
+/** Left out by every project's settings: nothing of its own is in there. */
+export const USUAL =
+  /node_modules|(?:^|[/*])(?:dist|build|coverage|\.git|\.next|\.cache|\.output)(?:[/*]|$)|Defaults?\.exclude/;

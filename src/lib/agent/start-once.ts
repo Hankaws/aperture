@@ -1,5 +1,5 @@
 import { inOneTab } from "../workspace/one-tab.ts";
-import { flushWorkspacePersist, useWorkspace } from "../workspace/store.ts";
+import { flushWorkspacePersist, knowOtherTab, useWorkspace } from "../workspace/store.ts";
 
 const newest = () => useWorkspace.getState().messages.at(-1)?.id;
 
@@ -12,7 +12,7 @@ export function startOnce(run: () => Promise<void> | void): Promise<boolean> {
   const seen = newest();
   return inOneTab(`aperture-run-after-${seen}`, async () => {
     // Takes in what another tab saved, so that a run started there is known here.
-    flushWorkspacePersist();
+    knowOtherTab();
     if (newest() !== seen) return;
     const running = run();
     // The others know of it from its first moment.

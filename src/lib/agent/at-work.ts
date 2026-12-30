@@ -1,4 +1,4 @@
-import { flushWorkspacePersist, useWorkspace } from "../workspace/store.ts";
+import { flushWorkspacePersist, knowOtherTab, useWorkspace } from "../workspace/store.ts";
 import { workOnCopy } from "../workspace/copies.ts";
 import type { ChatMessage, ProposedEdit, RetrySend } from "../workspace/types.ts";
 import { closedLine } from "./send-error.ts";
@@ -89,7 +89,7 @@ export function followAnswers(messages: ChatMessage[]) {
     const cutOff = async () => {
       await wait(ARRIVES_MS);
       // Takes in what that tab saved last.
-      flushWorkspacePersist();
+      knowOtherTab();
       const now = answer(id);
       if (!now || own.has(id) || !(now.atWork || leftBlank(now))) return;
       keepReply(id, closedLine(Boolean(now.retry)), now.retry);

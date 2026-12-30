@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdsMore, sameProject, takeIn, type SharedProject } from "./other-tabs.ts";
+import { holdsMore, KnownSaves, sameProject, takeIn, type SharedProject } from "./other-tabs.ts";
 import type { ChatMessage, Checkpoint } from "./types.ts";
 
 const project = (over: Partial<SharedProject> = {}): SharedProject => ({
@@ -46,6 +46,12 @@ test("what another tab did is taken in, and there is nothing to save", () => {
   const { project: left, ahead, clashes } = takeIn(project(), project(), theirs);
   assert.deepEqual(left, theirs);
   assert.deepEqual([ahead, clashes], [false, []]);
+});
+
+test("the order in which a project's parts are written says nothing", () => {
+  const theirs = project({ files: { "b.ts": "b\n", "a.ts": "new\n" }, messages: [said("m1")] });
+  const turned = Object.fromEntries(Object.entries(theirs).reverse()) as SharedProject;
+  assert.equal(takeIn(project(), project(), turned).ahead, false);
 });
 
 test("what this tab did is not lost to one that only looked", () => {
@@ -145,4 +151,66 @@ test("only work of its own is a reason to write over another project", () => {
   assert.equal(holdsMore(base, { ...base, files: { ...base.files, "a.ts": "typed" } }), true);
   assert.equal(holdsMore(base, { ...base, messages: [said("m1"), said("m2")] }), true);
   assert.equal(holdsMore(base, { ...base, workspaceInstanceId: "two" }), true);
+});
+
+/** A tab of the browser: it takes in a save by what both sides had last, as the editor does. */
+function tab() {
+  const saves = new KnownSaves();
+  const read = (text: string) => {
+    const { saves: _, ...shape } = JSON.parse(text);
+    return shape as SharedProject;
+  };
+  return {
+    now: project(),
+    save(id: string) {
+      const text = saves.write(this.now, id);
+      saves.add(text);
+      return text;
+    },
+    open(text: string) {
+      this.now = read(text);
+      saves.add(text);
+    },
+    hears(text: string) {
+      const base = read(saves.sharedWith(text) ?? "null");
+      const { project: left, ahead } = takeIn(base, this.now, read(text));
+      this.now = left;
+      saves.add(text);
+      return ahead;
+    },
+  };
+}
+
+test("a save made before the last one was heard of takes nothing back", () => {
+  const [one, two] = [tab(), tab()];
+  two.open(one.save("a0"));
+  // The first tab starts a run and saves twice. The second one, which has heard of neither, saves too.
+  one.now = { ...one.now, messages: [said("m1")] };
+  one.save("a1");
+  one.now = { ...one.now, messages: [said("m1"), said("m2")] };
+  const newest = one.save("a2");
+  two.now = { ...two.now, files: { ...two.now.files, "b.ts": "typed\n" } };
+  const late = two.save("b1");
+  assert.equal(one.hears(late), true, "it has something the other does not");
+  assert.deepEqual([ids(one.now.messages), one.now.files["b.ts"]], ["m1,m2", "typed\n"]);
+  // Whichever of the two the browser kept, both tabs end up with all of it.
+  const third = tab();
+  third.open(newest);
+  two.hears(one.save("a3"));
+  assert.deepEqual(two.now.messages, one.now.messages);
+  assert.equal(two.now.files["b.ts"], "typed\n");
+  // What is removed by a tab that did know is removed.
+  two.now = { ...two.now, messages: [] };
+  const cleared = two.save("b2");
+  assert.equal(one.hears(cleared), false);
+  assert.equal(third.hears(cleared), false);
+  assert.deepEqual([one.now.messages, third.now.messages], [[], []]);
+});
+
+test("a save of an older version, which names none, is told from the last one", () => {
+  const one = tab();
+  one.now = { ...one.now, messages: [said("m1")] };
+  one.save("a0");
+  assert.equal(one.hears(JSON.stringify(project())), false);
+  assert.deepEqual(one.now.messages, []);
 });

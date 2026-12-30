@@ -142,10 +142,15 @@ export function takeIn(
     kept: pick(base.kept, mine.kept, theirs.kept),
     github: pick(base.github, mine.github, theirs.github),
   };
-  const ahead = !same(
-    { ...project, files: entries(project), workspaceInstanceId: "" },
-    { ...theirs, files: entries(theirs), workspaceInstanceId: "" },
-  );
+  // Field by field, whatever their order: a tab that is wrongly ahead saves, and is answered for ever.
+  const ahead =
+    !same(entries(project), entries(theirs)) ||
+    (Object.keys(project) as (keyof SharedProject)[]).some(
+      (field) =>
+        field !== "workspaceInstanceId" &&
+        field !== "files" &&
+        !same(project[field], theirs[field]),
+    );
   return { project, clashes: written.clashes, ahead };
 }
 
@@ -165,3 +170,48 @@ export function holdsMore(base: SharedProject, mine: SharedProject): boolean {
 
 const entries = (of: SharedProject) =>
   Object.entries(of.files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+/** How many saves a save names, and how many of them a tab still has the text of. */
+const NAMED = 12;
+const REMEMBERED = 5;
+
+/**
+ * The saves in a project's line, newest first: its own and those it builds on. Older versions of the
+ * editor did not say. Read from the front of the text, which can be megabytes long.
+ */
+function savesIn(text: string | null): string[] {
+  const found = /^\{"saves":\[([^\]]*)\]/.exec(text ?? "");
+  return found?.[1]?.match(/[0-9a-f]+/g) ?? [];
+}
+
+/**
+ * What this tab knows of the project's saves. Another tab learns of a save a moment after it was
+ * made. If it saves in that moment, it writes what it had before, and that must not look as if
+ * somebody had taken this tab's work away. So each save names those it builds on, and what changed
+ * there is told from the newest save that both know.
+ */
+export class KnownSaves {
+  /** What the browser held when this tab last wrote the project there, or read it. */
+  last: string | null = null;
+  private texts: string[] = [];
+  private line: string[] = [];
+
+  /** This tab has read the text, or written it: all that is in it is in this tab as well. */
+  add(text: string): void {
+    this.last = text;
+    this.texts = [...this.texts, text].slice(-REMEMBERED);
+    this.line = [...new Set([...savesIn(text), ...this.line])].slice(0, NAMED);
+  }
+
+  /** The text of a new save. */
+  write(shape: object, id = crypto.randomUUID().slice(0, 8)): string {
+    return JSON.stringify({ saves: [id, ...this.line].slice(0, NAMED), ...shape });
+  }
+
+  /** The newest text both this tab and whoever saved `theirs` had. The last one, when that is not known. */
+  sharedWith(theirs: string): string | null {
+    const line = savesIn(theirs);
+    const both = (text: string) => line.includes(savesIn(text)[0] ?? "");
+    return this.texts.filter(both).at(-1) ?? this.last;
+  }
+}

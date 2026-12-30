@@ -70,7 +70,7 @@ import {
   type SentSave,
   type SyncState,
 } from "./sync";
-import { holdsMore, sameProject, takeIn, type SharedProject } from "./other-tabs";
+import { holdsMore, KnownSaves, sameProject, takeIn, type SharedProject } from "./other-tabs";
 import { keepForTab, keepNewest, keptForThisTab, keptOf, tabShows, tabWrote } from "./tab-projects";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
@@ -240,8 +240,7 @@ function validRefusals(raw: unknown): string[] {
   );
 }
 
-/** What the browser held when this tab last wrote the project there, or read it. */
-let lastSaved: string | null = null;
+const saves = new KnownSaves();
 
 function persist() {
   if (typeof window === "undefined") return;
@@ -256,13 +255,13 @@ function persist() {
   if (over) keepForTab(stores, over.project, over.text);
   const { full, base } = toSave(state);
   const write = (shape: object) => {
-    const text = JSON.stringify(shape);
+    const text = saves.write(shape);
     try {
       localStorage.setItem(STORAGE_KEY, text);
     } catch {
       return false;
     }
-    lastSaved = text;
+    saves.add(text);
     tabWrote(stores, state);
     return true;
   };
@@ -385,11 +384,11 @@ function takeInOtherTab(): TakenIn {
   } catch {
     return { write: true };
   }
-  if (text === null || text === lastSaved) return { write: true };
+  if (text === null || text === saves.last) return { write: true };
   const state = useWorkspace.getState();
   // As it would be read back, so that only what was done here counts as different.
   const mine = sharedIn(JSON.stringify(toSave(state).full));
-  const before = sharedIn(lastSaved);
+  const before = sharedIn(saves.last);
   let theirs = sharedIn(text, before);
   if (!theirs || !mine) return { write: true };
   let over: TakenIn["over"];
@@ -397,13 +396,15 @@ function takeInOtherTab(): TakenIn {
     over = { project: theirs, text };
     // A third tab can have saved this project before that one was written over it.
     const own = keptOf(stores, mine);
-    const kept = own === lastSaved ? null : sharedIn(own, before);
+    const kept = own === saves.last ? null : sharedIn(own, before);
     if (own === null || !kept) return { write: !before || holdsMore(before, mine), over };
     [text, theirs] = [own, kept];
   }
-  const base = before && sameProject(before, mine) ? before : mine;
+  const newest = saves.sharedWith(text);
+  const both = newest === saves.last ? before : sharedIn(newest, before);
+  const base = both && sameProject(both, mine) ? both : mine;
   const { project, clashes, ahead } = takeIn(base, mine, theirs);
-  lastSaved = text;
+  saves.add(text);
   const files = sameText(state.files, project.files) ? state.files : project.files;
   const { openTabs, activePath } = syncTabs(files, state.openTabs, state.activePath);
   const has = (path: string) => files[path] !== undefined;
@@ -459,7 +460,7 @@ function withOwn<T extends { id: string }>(memory: T[], saved: T[], merged: T[])
 }
 
 /** Before a step that counts once: what another tab did a moment ago is known here first. */
-function knowOtherTab() {
+export function knowOtherTab() {
   if (typeof window !== "undefined") takeInOtherTab();
 }
 
@@ -941,7 +942,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
             const nextRecent = (
               Array.isArray(parsed.recentPaths) ? parsed.recentPaths : tabs
             ).filter((p) => typeof p === "string" && nextFiles[p] !== undefined);
-            lastSaved = raw;
+            saves.add(raw);
             tabShows(stores, shared);
             set({
               ...shared,
@@ -966,7 +967,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const files = get().files;
       set({ symbols: symbolIndex(files), indexing: false });
       // Nothing is saved yet, but this is what the tab began with: no work of its own.
-      lastSaved = JSON.stringify(toSave(get()).full);
+      saves.last = JSON.stringify(toSave(get()).full);
     },
 
     loadDemo: () => {

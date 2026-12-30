@@ -1456,6 +1456,39 @@ try {
       "F2 on a file in the tree opens Rename",
     );
     await page.keyboard.press("Escape");
+
+    // The tabs: which file is open is said, Delete closes one and goes on to the next, and the palette pins.
+    const tabs = page.getByRole("group", { name: "Open files" });
+    const current = (within) =>
+      within.locator('[aria-current="true"]').evaluateAll((all) => all.map((el) => el.textContent));
+    for (const name of ["types.ts", "router.ts"])
+      await page.locator(".file-tree").getByRole("button", { name, exact: true }).dblclick();
+    const both = [await current(tabs), await current(page.locator(".file-tree"))];
+    check(
+      both.every((names) => names.length === 1 && names[0].startsWith("router.ts")),
+      `the open file is marked in its tab and in the tree (${JSON.stringify(both)})`,
+    );
+    const tab = (name) => tabs.getByRole("button", { name, exact: true });
+    await tab("types.ts").focus();
+    await page.keyboard.press("Delete");
+    check(
+      (await eventually(page, async () => (await tab("types.ts").count()) === 0)) &&
+        (await eventually(page, () =>
+          page.evaluate(() => document.activeElement?.textContent === "router.ts"),
+        )),
+      "Delete on a tab closes it, and the tab beside it has the focus",
+    );
+    await page.keyboard.press("Control+p");
+    await page.keyboard.type("pin the open");
+    await page.getByRole("option", { name: "Pin the open tab" }).waitFor({ timeout: 5_000 });
+    await page.keyboard.press("Enter");
+    check(
+      await eventually(
+        page,
+        async () => (await tabs.locator('[aria-label="Unpin router.ts"]').count()) === 1,
+      ),
+      "the open file's tab can be pinned without a mouse",
+    );
     await context.close();
   }
 

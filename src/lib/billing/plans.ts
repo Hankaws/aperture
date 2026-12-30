@@ -254,7 +254,7 @@ export function pricingVisible(authEnabled: boolean): boolean {
  * deployments never sell plans, and founding discounts stay off until their Polar discount IDs
  * are set.
  */
-export const paidPlansForSale = true;
+export const paidPlansForSale = false;
 
 export function pricingIntro(forSale: boolean): string {
   const paid = forSale

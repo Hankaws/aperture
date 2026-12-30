@@ -1,21 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
 import { openPolarPortal, startPolarCheckout } from "@/lib/billing/polar.api";
-import {
-  addTeamOrgMember,
-  createTeamOrg,
-  getBillingUsage,
-  getTeamOrg,
-  leaveTeamOrg,
-  removeTeamOrgMember,
-  setTeamOrgSeats,
-} from "@/lib/billing/team.api";
+import { createTeamOrg, getBillingUsage, getTeamOrg } from "@/lib/billing/team.api";
 import type { BillingUsageView } from "@/lib/billing/usage.server";
-import type { TeamOrgMember, TeamOrgView } from "@/lib/billing/team-org.server";
-
-const memberName = (member: TeamOrgMember) => member.name || member.email || "Unnamed";
+import type { TeamOrgView } from "@/lib/billing/team-org.server";
 
 function Meter({ id, label, used, cap }: { id: string; label: string; used: number; cap: number }) {
   const value = Math.min(used, Math.max(cap, 0));
@@ -138,7 +130,7 @@ export function BillingUsagePanel({ refreshAccount }: { refreshAccount: () => Pr
                 ? "the owner"
                 : usage.team.role === "admin"
                   ? "an admin"
-                  : "a member"}
+                  : `a ${usage.team.role}`}
               .
             </p>
           )}
@@ -172,7 +164,6 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<unknown> }) {
   const [hidden, setHidden] = useState(true);
   const [name, setName] = useState("");
   const [seats, setSeats] = useState("2");
-  const [member, setMember] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -184,7 +175,6 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<unknown> }) {
       setOrg(result.org);
       setCanCreate(result.canCreate);
       setPaidSeats(result.paidSeats);
-      if (result.org) setSeats(String(result.org.seats));
     } catch {
       // As above.
     }
@@ -214,8 +204,6 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<unknown> }) {
   }
 
   if (hidden || (!org && !canCreate)) return null;
-
-  const canManage = org?.yourRole === "owner" || org?.yourRole === "admin";
 
   return (
     <div className="mt-6 border-t border-border pt-5">
@@ -289,104 +277,9 @@ function TeamOrgPanel({ onChange }: { onChange: () => Promise<unknown> }) {
               </p>
             )
           )}
-          <ul className="space-y-2" aria-label="Team members">
-            {org.members.map((m) => (
-              <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm text-fg">
-                  {memberName(m)}{" "}
-                  <span className="text-muted">
-                    ({m.role}
-                    {!m.seated && ", no seat"})
-                  </span>
-                </span>
-                {canManage &&
-                  m.role !== "owner" &&
-                  (org.yourRole === "owner" || m.role === "member") && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(() => removeTeamOrgMember({ data: { member: m.userId } }))
-                      }
-                    >
-                      Remove {memberName(m)}
-                    </Button>
-                  )}
-              </li>
-            ))}
-          </ul>
-          {canManage && (
-            <form
-              className="space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!member.trim()) return;
-                void run(() => addTeamOrgMember({ data: { member: member.trim() } })).then(() =>
-                  setMember(""),
-                );
-              }}
-            >
-              <label htmlFor="team-org-member" className="text-sm text-fg">
-                Add a member by account email
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Input
-                  id="team-org-member"
-                  type="email"
-                  value={member}
-                  onChange={(event) => setMember(event.target.value)}
-                />
-                <Button size="sm" type="submit" disabled={busy || org.availableSeats === 0}>
-                  Add member
-                </Button>
-              </div>
-              {org.availableSeats === 0 && (
-                <p className="text-sm text-muted">Every seat is taken.</p>
-              )}
-            </form>
-          )}
-          {org.yourRole === "owner" && org.seatsBySubscription && (
-            <p className="text-sm text-muted">
-              Seats come with your subscription. Add or remove them in Manage billing.
-            </p>
-          )}
-          {org.yourRole === "owner" && !org.seatsBySubscription && (
-            <form
-              className="space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(() => setTeamOrgSeats({ data: { seats: Number(seats) } }));
-              }}
-            >
-              <label htmlFor="team-org-seat-count" className="text-sm text-fg">
-                Seat count
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Input
-                  id="team-org-seat-count"
-                  type="number"
-                  min={org.minSeats}
-                  max={500}
-                  value={seats}
-                  onChange={(event) => setSeats(event.target.value)}
-                />
-                <Button size="sm" type="submit" variant="outline" disabled={busy}>
-                  Save seats
-                </Button>
-              </div>
-            </form>
-          )}
-          {org.yourRole !== "owner" && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void run(() => leaveTeamOrg())}
-            >
-              Leave team
-            </Button>
-          )}
+          <Link to="/team" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Open the team console
+          </Link>
         </div>
       )}
     </div>

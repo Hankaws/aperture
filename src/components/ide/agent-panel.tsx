@@ -62,6 +62,7 @@ import { ModeMenu, PlusMenu } from "./composer-menu";
 import { McpCallList } from "@/components/ide/mcp-call";
 import { PermissionCard } from "@/components/ide/permission-card";
 import { isWaiting } from "@/lib/acp/permission";
+import { workingHere } from "@/lib/agent/at-work";
 import { abortAgent, agentPayload, retrySend, submitAgent, wirePayload } from "@/lib/agent/run";
 import { RESEND_FILES } from "@/lib/agent/wire";
 import { sendBack } from "./send-back";
@@ -2590,6 +2591,11 @@ const MessageBlock = memo(function MessageBlock({
       )}
       {running && empty && plan.length > 0 && message.status && (
         <p className="shimmer-text mt-2 text-sm text-muted">{message.status}</p>
+      )}
+      {message.atWork && !workingHere(message.id) && (
+        <p className="shimmer-text mt-2 text-sm text-muted">
+          Working in another tab{message.status ? `: ${message.status}` : "…"}
+        </p>
       )}
       {message.question && onAnswer && (
         <QuestionCard question={message.question} answerable={answerable} onAnswer={onAnswer} />

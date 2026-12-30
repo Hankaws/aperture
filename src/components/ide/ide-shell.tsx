@@ -38,6 +38,7 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 import { RESIZE_TARGET, usePanelLayout } from "@/lib/use-panel-layout";
 import { usePillRoom } from "./use-pill-room";
 import { cn, isModEvent, modSymbol } from "@/lib/utils";
+import { followAnswers } from "@/lib/agent/at-work";
 import { useWorkspace } from "@/lib/workspace/store";
 import { saveWorkspaceNow } from "@/lib/workspace/sync-controller";
 
@@ -211,6 +212,15 @@ export function IdeShell({
         useIdeUi.getState().setMobilePane("agent");
     }
     setLayoutReady(true);
+  }, []);
+
+  // An answer that a reload or a closed tab cut off says so, instead of staying empty.
+  useEffect(() => {
+    const follow = () => followAnswers(useWorkspace.getState().messages);
+    follow();
+    return useWorkspace.subscribe((now, was) => {
+      if (now.messages !== was.messages) follow();
+    });
   }, []);
 
   useEffect(() => {

@@ -9,7 +9,7 @@ import {
 } from "@/lib/projects/api";
 import { PROJECTS_EVENT, type KeptBy } from "./project";
 import { saveSignedOutWork, type SignedOutWork } from "./signed-out-work";
-import { DEMO_SYNC_HASH, flushWorkspacePersist, useWorkspace } from "./store";
+import { DEMO_SYNC_HASH, doneInOtherTab, flushWorkspacePersist, useWorkspace } from "./store";
 import { createWorkspaceSync } from "./sync-engine";
 import { keepSecrets } from "./sync";
 import { hydrateProjectOnce } from "./use-project-face";
@@ -58,6 +58,7 @@ const engine = createWorkspaceSync({
   save,
   notify: (message, description) => toast.error(message, { description, duration: 12_000 }),
   demoHash: DEMO_SYNC_HASH,
+  elsewhere: doneInOtherTab,
 });
 
 export const savedBaseline = engine.savedBaseline;

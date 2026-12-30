@@ -2379,6 +2379,106 @@ try {
     );
     await context.close();
   }
+
+  // 22. The same project in two tabs: each shows what the other does, and neither takes it back.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const open = async (waitUntil = "load") => {
+      const page = await context.newPage();
+      errors.push(watch(page));
+      await page.goto(`${base}/app`, { waitUntil });
+      return page;
+    };
+    const code = (page) => page.locator(".cm-content").first();
+    const shows = (page, text) =>
+      eventually(page, async () => (await code(page).innerText()).includes(text), 5_000);
+    const typeAt = async (page, key, text) => {
+      await page.bringToFront();
+      await code(page).click();
+      await page.keyboard.press(key);
+      await page.keyboard.type(text);
+    };
+    const first = await open("networkidle");
+    await openDemo(first);
+    const second = await open();
+    await code(second).waitFor();
+    await typeAt(first, "Control+Home", "// from the first tab\n");
+    check(
+      await shows(second, "// from the first tab"),
+      "what is typed in one tab shows in the other",
+    );
+    const message = first.locator("textarea").first();
+    await message.fill("Fix the off-by-one in listTasks");
+    await message.press("Enter");
+    await first
+      .getByRole("button", { name: /^Build it/ })
+      .first()
+      .click({ timeout: 30_000 });
+    const strip = (page) => page.locator("[data-review-strip]").getByText("1 file staged").first();
+    await strip(first).waitFor({ timeout: 30_000 });
+    check(
+      await strip(second)
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "a change made in one tab waits for review in both",
+    );
+    // The first tab is closed for good, and a click in the second takes nothing back.
+    await first.close();
+    await second.bringToFront();
+    await second.getByText("index.ts").first().click();
+    await second.waitForTimeout(400);
+    await second.reload();
+    await strip(second)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {});
+    const kept = await second.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+      return [
+        saved.files["src/store.ts"].startsWith("// from the first tab"),
+        saved.messages.some((m) => m.content === "Fix the off-by-one in listTasks"),
+      ];
+    });
+    check(
+      kept.every(Boolean) && (await strip(second).count()) === 1,
+      "after the first tab is closed, a click in the second keeps its files, chat and waiting change",
+    );
+    // A tab with another project, and nothing done in it, does not put it in this one's place.
+    const saved = () =>
+      second.evaluate(() => JSON.parse(localStorage.getItem("aperture-workspace-v2")).name);
+    const third = await open();
+    await code(third).waitFor();
+    const folder = mkdtempSync(join(tmpdir(), "other-project-"));
+    writeFileSync(join(folder, "OTHER.md"), "# Another project\n");
+    await third.locator("input[webkitdirectory]").setInputFiles(folder);
+    await third
+      .getByRole("dialog")
+      .getByRole("button", { name: "Replace it", exact: true })
+      .click();
+    const opened = await eventually(third, async () => (await saved()) !== "harbor-api", 5_000);
+    rmSync(folder, { recursive: true, force: true });
+    await second.bringToFront();
+    await second.getByText("store.ts").first().click();
+    await second.waitForTimeout(400);
+    await second.close({ runBeforeUnload: true });
+    await third.waitForTimeout(300);
+    const left = await third.evaluate(() =>
+      Object.keys(JSON.parse(localStorage.getItem("aperture-workspace-v2")).files),
+    );
+    check(
+      opened && left.join() === "OTHER.md",
+      "a project opened in one tab stays the open one after a click in a tab with the last one",
+    );
+    const said = errors.flat();
+    check(
+      said.length === 0,
+      `one project in two tabs has a clean console${said.length ? `: ${said[0]}` : ""}`,
+    );
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

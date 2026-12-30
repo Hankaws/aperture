@@ -4,6 +4,7 @@ import { Check, LoaderCircle, Minus, RotateCw, TriangleAlert, X } from "lucide-r
 import { cn } from "@/lib/utils";
 import { useIdeUi } from "@/lib/ui-store";
 import { submitAgent } from "@/lib/agent/run";
+import { startOnce } from "@/lib/agent/start-once";
 import { useWorkspace } from "@/lib/workspace/store";
 import { runTestsInBrowser } from "@/lib/runner/browser";
 import { planBrowserRun } from "@/lib/runner/plan";
@@ -681,38 +682,49 @@ export function CheckResults({
     if (!row || state.agentRunning) return;
     if (repeat) saveLog(quietMistake(log, repeat.key, Date.now()));
     const message = pendingSource(state.messages);
-    void submitAgent(
-      `Make a project check so this does not happen again (${row.label}).`,
-      "composer",
-      message?.modelSource,
-      {
-        apiInstruction: checkFromMistakePrompt(row, files[CHECKS_PATH]),
-        pendingEdits: edits,
-      },
+    void startOnce(() =>
+      submitAgent(
+        `Make a project check so this does not happen again (${row.label}).`,
+        "composer",
+        message?.modelSource,
+        {
+          apiInstruction: checkFromMistakePrompt(row, files[CHECKS_PATH]),
+          pendingEdits: edits,
+        },
+      ),
     );
   };
   useEffect(() => {
     if (!ready) return;
-    const state = useWorkspace.getState();
-    if (state.agentRunning) return;
-    const message = pendingSource(state.messages);
     const replay = useIdeUi.getState().aiReplay;
-    if (!shouldLookAgain(message, rows, Date.now(), { ready, replay, typed })) return;
-    const snap = takeAttempt();
-    if (snap && !useIdeUi.getState().failedAttempt) useIdeUi.getState().setFailedAttempt(snap);
-    state.patchMessage(message!.id, { autoFixed: true });
-    void submitAgent(
-      "The checks are red. Fixing them before you keep this.",
-      "composer",
-      message!.modelSource,
-      {
-        phase: "skip",
-        automatic: true,
-        apiInstruction: lookPrompt(rows),
-        pendingEdits: edits,
-        messageExtra: { autoFixed: true },
-      },
-    );
+    const due = () => {
+      const { agentRunning, messages } = useWorkspace.getState();
+      const message = pendingSource(messages);
+      return !agentRunning && shouldLookAgain(message, rows, Date.now(), { ready, replay, typed })
+        ? message
+        : null;
+    };
+    if (!due()) return;
+    // Another tab checks the same change, and is done about now too.
+    void startOnce(() => {
+      const message = due();
+      if (!message) return;
+      const snap = takeAttempt();
+      if (snap && !useIdeUi.getState().failedAttempt) useIdeUi.getState().setFailedAttempt(snap);
+      useWorkspace.getState().patchMessage(message.id, { autoFixed: true });
+      return submitAgent(
+        "The checks are red. Fixing them before you keep this.",
+        "composer",
+        message.modelSource,
+        {
+          phase: "skip",
+          automatic: true,
+          apiInstruction: lookPrompt(rows),
+          pendingEdits: edits,
+          messageExtra: { autoFixed: true },
+        },
+      );
+    });
   }, [ready, typed, rows, edits]);
   return (
     <div className="border-t border-border px-2.5 py-1.5">

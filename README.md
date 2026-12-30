@@ -5,11 +5,18 @@ public pull request, add one GitHub Action step, or use the editor. It
 says what the agent got wrong, including a change that weakens the tests,
 and what it could not check.
 
+## Choose your starting point
+
+- **[Check a public pull request](https://aperturesais.grok.me/check)** — paste a GitHub PR link to see deterministic findings and checks that could not run. No account or installation needed.
+- **[Open the editor](https://aperturesais.grok.me/app)** — plan, stage and review AI-assisted changes before applying them. For a recorded, no-key demo on your computer, [follow the steps below](#try-it-in-a-minute-no-api-key-needed).
+- **[Install Aperture Agent Check](https://github.com/Hankaws/aperture-agent-check)** — run the checks in GitHub Actions on your own runner, including project types and tests where supported. No Aperture account or model key needed.
+- **[Set up Aperture Bot](https://github.com/Hankaws/aperture-bot)** — give the bot a task in GitHub and let it propose a checked change using your runner and model key.
+
 ![Aperture demo, 25 seconds. It opens on "Every change, checked before you apply it." and then walks through four steps in the editor. 01 Plan: Composer reads your code and posts a plan, and nothing is written yet. 02 Check: five checks run on the staged edit (parses, imports, types, preview, tests). 03 Tests: a test that was already failing before the edit is marked as such, not blamed on it. 04 Apply: nothing touches your files until you apply it.](docs/demo.gif)
 
 **[▶ Watch the 30-second demo on YouTube](https://www.youtube.com/watch?v=4nLOAsB6W8A)**
 
-**Demo:** [aperturesais.grok.me](https://aperturesais.grok.me). It plays recorded runs, which call no model and cost nothing. Sign in and add your own key in Settings to use a real model there: the key is yours alone, and your provider bills you.
+**Hosted site:** [aperturesais.grok.me](https://aperturesais.grok.me). For a reproducible recorded demo that calls no model, use the local instructions below. To use a real model in the hosted editor, sign in and add your own key in Settings; your provider bills you.
 
 ## Try it in a minute, no API key needed
 
@@ -79,8 +86,7 @@ open it.
   change) and says why the best one won. Compare any two side by side, or
   open the best for review and Apply. Each one you open is a copy, and
   keeping one drops the others.
-- **Check results on every change.** Six checks, each computed from the
-  staged change itself:
+- **Check results on every change.** Checks computed from the staged change itself:
   - **Parses**: the changed code, markup and JSON files parse.
   - **Imports resolve**: every import in the changed scripts resolves.
   - **Types**: the real TypeScript compiler, run in a worker in your tab on

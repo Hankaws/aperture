@@ -1018,6 +1018,34 @@ try {
       hrefs.length > 0 && hrefs.every((href) => href === "/app"),
       `"Open the editor" goes straight to /app (${hrefs.join(", ")})`,
     );
+    const primary = page.locator("main .mo-hero-cta");
+    check(
+      (await primary.getAttribute("href")) === "/check" &&
+        (await primary.innerText()) === "Check a pull request",
+      "the home page promotes the public checker as its primary action",
+    );
+    check(
+      (await page
+        .getByRole("navigation", { name: "Sections" })
+        .getByRole("link", { name: "Check", exact: true })
+        .getAttribute("href")) === "/check",
+      "desktop navigation links directly to the public checker",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    check(
+      (await page
+        .getByRole("navigation", { name: "Pages" })
+        .getByRole("link", { name: "Check", exact: true })
+        .getAttribute("href")) === "/check",
+      "mobile navigation links directly to the public checker",
+    );
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("link", { name: "Check", exact: true })
+      .click();
+    await page.waitForURL(`${base}/check`);
+    await page.setViewportSize({ width: 1440, height: 900 });
     for (const [path, title] of [
       ["/app", "Editor · Aperture"],
       ["/benchmark", "Benchmark · Aperture"],

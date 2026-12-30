@@ -37,21 +37,32 @@ export function filesFromEdits(edits: ProposedEdit[]): ReportFile[] {
   return [...byPath.values()];
 }
 
+/**
+ * What a run changed: each file as it was and as the run left it. A change that was refused is not in it.
+ * The chat's own texts are only for a checkpoint saved before it kept what it left: after a reload the
+ * chat has the counts of a finished change, not its texts.
+ */
 export function filesFromCheckpoint(
   checkpoint: Checkpoint,
   messages: ChatMessage[],
   current: Record<string, string>,
 ): ReportFile[] {
-  const message = checkpoint.messageId
-    ? messages.find((m) => m.id === checkpoint.messageId)
-    : undefined;
-  if (message?.edits?.length) return filesFromEdits(message.edits);
-  const { before, left = {} } = checkpoint;
-  return Object.entries(before).map(([path, oldText]) => ({
-    path,
-    oldText: oldText ?? "",
-    newText: (left[path] === undefined ? current[path] : left[path]) ?? "",
-  }));
+  const { before, left = {}, messageId } = checkpoint;
+  const edits = messageId ? messages.find((m) => m.id === messageId)?.edits : undefined;
+  const told = filesFromEdits(
+    (edits ?? []).filter((edit) => edit.status === "applied" && !edit.trimmed),
+  );
+  return Object.entries(before).map(([path, oldText]) => {
+    if (left[path] === undefined) {
+      const edit = told.find((file) => file.path === path);
+      if (edit) return edit;
+    }
+    return {
+      path,
+      oldText: oldText ?? "",
+      newText: (left[path] === undefined ? current[path] : left[path]) ?? "",
+    };
+  });
 }
 
 export function htmlDiffReport(opts: {

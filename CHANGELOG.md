@@ -28,6 +28,10 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **File history keeps its word after a reload.** The Report of an earlier run came out empty once the page was loaded again, and only 6 of the 8 runs it promises could still be undone. The Report also left nothing out: a change you refused was in it as if it had been made. All three are right now. ([#805](https://github.com/Hankaws/aperture/pull/805))
+- **A patch or background job opens the file it changes.** It was added to Composer, but the editor stayed on whatever was open. A long job name that is cut off can be read in full by pointing at it. ([#805](https://github.com/Hankaws/aperture/pull/805))
+- **Your bot sees what you do in Composer.** After you applied its change there, its card said only “Composer answered”, as if nothing had been changed. After an Undo it still said “Applied”. It now says applied or discarded wherever you did it, and offers the change again once it is undone. ([#805](https://github.com/Hankaws/aperture/pull/805))
+- **The editor's tabs work without a mouse.** A screen reader now says which file is open, in the tabs and in Files. Delete on a tab closes it and goes to the one beside it, and the command palette can pin the open tab. ([#805](https://github.com/Hankaws/aperture/pull/805))
 - **Agent Check counts only real tests as tests.** A change that deleted a test went unnoticed when it also added a line such as `/ok/.test(text)` or `test.setTimeout(…)`, and taking such a line away was reported as a removed test. A function of your own named `fit`, or a call such as `terminal.fit(…)`, was reported as `.only`. Playwright's `test.fixme` now counts as a skip. ([#789](https://github.com/Hankaws/aperture/pull/789))
 - **On a phone, Composer no longer hides the end of a change.** While a change waits, Composer lies over the bottom of the code. The last lines of the file could not be scrolled out from under it, and it covered “Explain” and “Fix this” for selected text. Both are clear of it now, a small phone shows more of the change, and a previewed page ends above it ([#785](https://github.com/Hankaws/aperture/pull/785)).
 

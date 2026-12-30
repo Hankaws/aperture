@@ -189,6 +189,7 @@ export function HelpDialog() {
       "F2 · Delete in Files",
       "Rename or move the file you are on in the tree, or delete it (Undo brings it back)",
     ],
+    ["Delete on a tab", "Close the file"],
     ["Shift+F12", "Find every reference to a TypeScript name"],
     [`${mod}.`, "Problems in this file, with TypeScript's quick fixes"],
     [`${mod}⇧M`, "Problems: every type error in the project"],

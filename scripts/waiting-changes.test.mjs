@@ -1788,6 +1788,24 @@ test("the bot follows the change it handed over, and no other that waits", async
   assert.deepEqual(seen(), [["notes.txt", "other.txt"], false]);
 });
 
+test("the bot knows a change it handed over was applied, undone or discarded in Composer", async () => {
+  const card = () => app.composerOf(ws(), app.useIdeUi.getState(), "Raise other");
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  applyAll();
+  await say("Raise other", []);
+  assert.equal(card().ended, null, "it made no change");
+  await say("Raise other", [[edit("other.txt", "other", "OTHER")]]);
+  assert.equal(card().ended, null, "it waits");
+  applyAll();
+  assert.equal(card().ended, "applied");
+  await say("What is next?", [], {}, "chat");
+  assert.equal(card().ended, "applied", "whatever was said since");
+  undoLast();
+  assert.deepEqual([card().ended, card().staged], [null, ["other.txt"]]);
+  ws().rejectAllPending();
+  assert.equal(card().ended, "discarded");
+});
+
 test("the bot says what applying its change drops, and only of its change", async () => {
   await say("Raise one", [[edit("notes.txt", "one", "ONE")]]);
   await say("Raise it so", [[edit("notes.txt", "one", "Eins")]], build);

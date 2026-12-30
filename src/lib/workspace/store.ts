@@ -265,7 +265,7 @@ function persist(state: WorkspaceState) {
       STORAGE_KEY,
       JSON.stringify({
         ...base,
-        checkpoints: state.checkpoints.slice(-6).map((step) => savedStep(step, state.files)),
+        checkpoints: state.checkpoints.map((step) => savedStep(step, state.files)),
         commits: state.commits.slice(-20).map((step) => savedStep(step, state.files)),
         copies: copiesToKeep(state.copies, state.messages),
         activeCopyId: state.activeCopyId,

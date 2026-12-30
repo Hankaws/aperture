@@ -260,6 +260,23 @@ export function comparable(runs: BoardRun[]): BoardRun[] {
   return runs.filter((run) => run.stage === "review");
 }
 
+/**
+ * The two to compare: those of `pair` that are still there, and for one that is gone the first that is
+ * not the other one. Never the same on both sides. `all` has two or more.
+ */
+export function twoOf<T extends { id: string }>(all: T[], pair: [string, string]): [T, T] {
+  const known = all.find((one) => one.id === pair[0]);
+  const right = all.find((one) => one.id === pair[1] && one !== known);
+  const left = known ?? all.find((one) => one !== right)!;
+  return [left, right ?? all.find((one) => one !== left)!];
+}
+
+/** The pair once `id` is picked for one side: the two change places when it is the other side's. */
+export function pick(pair: [string, string], side: 0 | 1, id: string): [string, string] {
+  if (id === pair[1 - side]) return [pair[1], pair[0]];
+  return side === 0 ? [id, pair[1]] : [pair[0], id];
+}
+
 export type CompareRow = { path: string; left: RunFile | null; right: RunFile | null };
 
 /** Every file either run changed, with each side's version, sorted by path. */

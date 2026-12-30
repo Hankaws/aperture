@@ -25,6 +25,7 @@ release notes are every line from there down to the previous version.
 - **A busy test machine no longer fails the checks on long files.** Four tests measured by the clock, so waiting for a free processor counted as slow code. They now count the processor's time, and still fail for code that is slow. ([#821](https://github.com/Hankaws/aperture/pull/821))
 - **An answer that a reload cut off says so.** Reload or close the page while Composer works, and the answer stayed empty for good. It now says that the page was reloaded or closed, keeps what had arrived, and offers Retry. ([#822](https://github.com/Hankaws/aperture/pull/822))
 - **A second tab shows that Composer is working in the first.** It showed an empty answer, as if nothing was going on, and Clear chat there wiped the answer still being written. ([#822](https://github.com/Hankaws/aperture/pull/822))
+- **A button pressed in two tabs counts once.** With a project open in two tabs, pressing Build it in both within a moment started two runs and left two copies of the change, Apply put the change in History twice, and Revert left one of those lines behind. The first press now counts, and the other tab shows what it did. ([#825](https://github.com/Hankaws/aperture/pull/825))
 - **An install that hangs no longer holds up a pull request's checks.** On macOS and Windows it is stopped after five minutes and tried once more. It held one run for half an hour before any test had started. ([#813](https://github.com/Hankaws/aperture/pull/813))
 
 ### Added

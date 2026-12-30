@@ -126,7 +126,8 @@ import { clearChat } from "@/lib/workspace/clear-chat";
 import { activeCopyOf, dropNote, openCopyIds, pendingForRun } from "@/lib/workspace/copies";
 import { approvalSnapshot, parseSandboxApproval, validApprovalId } from "@/lib/sandbox/approval";
 import type { ScriptApproval } from "@/lib/agent/approval-scope";
-import { useWorkspace } from "@/lib/workspace/store";
+import { inOneTab } from "@/lib/workspace/one-tab";
+import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
 import { newerStays, undoChange } from "@/lib/workspace/undo";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
@@ -664,14 +665,22 @@ export function AgentPanel({
   async function buildPlan(message: ChatMessage, workers?: WorkerSpec[]) {
     if (agentRunning || !canSend || !message.plan?.length) return;
     keepFocusInComposer();
-    useWorkspace.getState().patchMessage(message.id, { awaitingBuild: false });
-    await submitAgent("Build it.", "composer", workers?.[0]?.source ?? source, {
-      agentId: workers?.length ? null : target.kind === "acp" ? target.id : null,
-      agentLabel: message.agentLabel || (target.kind === "acp" ? target.name : "Aperture"),
-      phase: "build",
-      approvedPlan: message.plan,
-      typed: true,
-      workers,
+    // Pressed in two tabs at once, it is one run: a run can cost money.
+    await inOneTab(`aperture-build-${message.id}`, async () => {
+      // Takes in what another tab saved, so that a plan already being built there is known here.
+      flushWorkspacePersist();
+      const plan = useWorkspace.getState().messages.find((row) => row.id === message.id);
+      if (!plan?.awaitingBuild) return;
+      useWorkspace.getState().patchMessage(message.id, { awaitingBuild: false });
+      flushWorkspacePersist();
+      await submitAgent("Build it.", "composer", workers?.[0]?.source ?? source, {
+        agentId: workers?.length ? null : target.kind === "acp" ? target.id : null,
+        agentLabel: message.agentLabel || (target.kind === "acp" ? target.name : "Aperture"),
+        phase: "build",
+        approvedPlan: message.plan,
+        typed: true,
+        workers,
+      });
     });
     void refresh();
   }

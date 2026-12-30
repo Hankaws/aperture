@@ -2581,6 +2581,77 @@ try {
     );
     await context.close();
   }
+
+  // 24. The same project in two tabs: what is pressed in both, before either has told the other, is done once.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const open = async () => {
+      const page = await context.newPage();
+      errors.push(watch(page));
+      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      return page;
+    };
+    let builds = 0;
+    context.on("request", (request) => {
+      if (request.url().endsWith("/api/agent") && request.postData()?.includes("Build it."))
+        builds += 1;
+    });
+    const first = await open();
+    await openDemo(first);
+    const second = await open();
+    const both = async (button) => {
+      const places = [button(first), button(second)];
+      for (const place of places) await place.waitFor({ timeout: 30_000 });
+      const [one, two] = await Promise.all(places.map((place) => place.elementHandle()));
+      await one.evaluate((el) => el.click());
+      await second.waitForTimeout(60);
+      await two.evaluate((el) => el.click());
+    };
+    const saved = () =>
+      second.evaluate(() => {
+        const { commits, messages } = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+        const asked = messages.filter(
+          (m) => m.role === "user" && m.content.startsWith("Build it."),
+        );
+        const waiting = messages
+          .flatMap((m) => m.edits ?? [])
+          .filter((e) => e.status === "pending");
+        return { commits: commits.length, asked: asked.length, waiting: waiting.length };
+      });
+    const message = first.locator("textarea").first();
+    await message.fill("Fix the off-by-one in listTasks");
+    await message.press("Enter");
+    await both((page) => page.getByRole("button", { name: /^Build it/ }).first());
+    const apply = (page) =>
+      page.getByRole("button", { name: /^(Apply \d+ files?|Apply)$/ }).first();
+    for (const page of [first, second]) await waitForText(page, /Safe to apply/, 60_000);
+    const { asked } = await saved();
+    check(
+      builds === 1 && asked === 1,
+      `Build it pressed in both tabs starts one run (${builds} sent, ${asked} in the chat)`,
+    );
+    await both(apply);
+    await second.waitForTimeout(1_000);
+    const applied = await saved();
+    check(
+      applied.commits === 1 && applied.waiting === 0,
+      `Apply pressed in both tabs is one line in History (${applied.commits})`,
+    );
+    await both((page) => page.getByRole("button", { name: "Revert" }).first());
+    await second.waitForTimeout(1_000);
+    const reverted = await saved();
+    check(
+      reverted.commits === 0 && reverted.waiting === 1,
+      `Revert pressed in both tabs puts the change back once (${reverted.waiting} waiting)`,
+    );
+    const said = errors.flat();
+    check(
+      said.length === 0,
+      `pressing in both tabs leaves a clean console${said.length ? `: ${said[0]}` : ""}`,
+    );
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

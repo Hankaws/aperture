@@ -804,22 +804,44 @@ try {
     clean(errors, "signed-in editor");
 
     // Whether or not the paid plans are on sale (paidPlansForSale), nothing here may open a
-    // checkout: CI has no Polar account, so Get Pro must refuse and leave the account on Hobby.
+    // checkout: CI has no Polar account, so the page must say so and leave the account on Hobby.
     await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
     // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
     // the session and the account both have: clicking any sooner tests the race, not the button.
     await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const buy = page.getByRole("button", { name: /^Get (Pro|Team)$/ });
-    if ((await buy.count()) === 0) {
+    const closed = page.getByRole("button", { name: "Not sold on this site", disabled: true });
+    if ((await closed.count()) === 0) {
       const soon = page.getByRole("button", { name: "Coming soon", disabled: true });
       check((await soon.count()) === 2, "Pro and Team are coming soon on the pricing page");
       check(!/\$[1-9]/.test(await bodyText(page)), "The pricing page names no price to pay");
     } else {
-      await buy.first().click();
       check(
-        await waitForText(page, /Paid plans are not available on this deployment yet/, 10_000),
-        "Get Pro refuses when this deployment has no Polar account",
+        (await closed.count()) === 2 &&
+          (await page.getByRole("button", { name: /^Get (Pro|Team)$/ }).count()) === 0,
+        "without a Polar account the pricing page offers no way to buy Pro or Team",
       );
+      // While the account is not known, the button is there, and it is the server that refuses.
+      // A click before the session has loaded does nothing: press until there is an answer.
+      const reads = (url) => url.pathname.startsWith("/_serverFn/");
+      await page.route(reads, (route) =>
+        // Only the purchase names a plan; the account is asked for without one.
+        /"pro"/.test(route.request().postData() ?? "") ? route.continue() : route.abort(),
+      );
+      await page.goto(`${base}/pricing`);
+      const buy = page.getByRole("button", { name: "Get Pro", exact: true });
+      let refused = false;
+      for (let tries = 0; tries < 10 && !refused; tries += 1) {
+        await buy.click();
+        refused = await waitForText(
+          page,
+          /Paid plans are not available on this deployment yet/,
+          1_500,
+        );
+      }
+      check(refused, "Get Pro refuses when this deployment has no Polar account");
+      await page.unroute(reads);
+      // The reads held back here are errors of this test's own making.
+      errors.length = 0;
     }
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");

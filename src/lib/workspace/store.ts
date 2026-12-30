@@ -436,6 +436,11 @@ function withOwn<T extends { id: string }>(memory: T[], saved: T[], merged: T[])
   return next.length === memory.length && next.every((row, i) => row === memory[i]) ? memory : next;
 }
 
+/** Before a step that counts once: what another tab did a moment ago is known here first. */
+function knowOtherTab() {
+  if (typeof window !== "undefined") takeInOtherTab();
+}
+
 let listening = false;
 let lookTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -781,6 +786,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
   }
 
   function restoreCheckpoint(id: string, agreed?: string): Undone | null {
+    knowOtherTab();
     const ck = get().checkpoints.find((c) => c.id === id);
     if (!ck) return null;
     const { files, newer, inTheWay } = takeBack(get().files, ck);
@@ -809,7 +815,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       checkpoints: withoutWrites(get().checkpoints, ck).filter((c) => c.id !== id),
       commits,
     });
-    schedulePersist();
+    flushWorkspacePersist();
     return { ok: true, label: ck.label, newer };
   }
 
@@ -1222,6 +1228,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       set({ agentRunning: running, runningMode: running ? (mode ?? get().runningMode) : null }),
 
     applyEdit: ({ id }) => {
+      knowOtherTab();
       if (!canApply(useIdeUi.getState().checkHint?.state)) return;
       const judged = editsUnderCheck(get());
       if (!checksMatch(useIdeUi.getState().checkHint?.verificationId, get().files, judged)) return;
@@ -1268,7 +1275,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const dropped = kept ? dropCopies(kept) : "";
       if (edit.path !== LESSONS_PATH) rememberFailedCheck(message?.id ?? null, edit.copyId);
       if (kept) sayApplied(1, kept, dropped);
-      schedulePersist();
+      flushWorkspacePersist();
     },
 
     rejectEdit: (editId) => {
@@ -1287,6 +1294,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     applyAllPending: (opts) => {
+      knowOtherTab();
       if (!mayApply(useIdeUi.getState().checkHint?.state, opts?.anyway)) return false;
       const judged = editsUnderCheck(get());
       if (!checksMatch(useIdeUi.getState().checkHint?.verificationId, get().files, judged))
@@ -1345,7 +1353,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         rememberFailedCheck(owner?.id ?? null, pending.find((edit) => edit.copyId)?.copyId);
       }
       sayApplied(paths.length, kept, dropped);
-      schedulePersist();
+      flushWorkspacePersist();
       return true;
     },
 
@@ -1490,7 +1498,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     revertCommit: (id) => {
+      knowOtherTab();
       const list = get().commits;
+      if (!list.some((commit) => commit.id === id))
+        return { ok: false, error: "This was already taken back." };
       const last = list[list.length - 1];
       if (!last || last.id !== id)
         return { ok: false, error: "Only the latest commit can be reverted." };
@@ -1520,7 +1531,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         checkpoints: withoutWrites(get().checkpoints, last),
         messages: waitAgain(get(), { files, messages: undone }),
       });
-      schedulePersist();
+      flushWorkspacePersist();
       return { ok: true, commit: last, newer };
     },
 

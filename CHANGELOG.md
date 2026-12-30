@@ -35,7 +35,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Bot’s Add menu adjusts to the available screen space.** The menu resizes while open, and its button and choices are easier to tap on phones.
+- **Bot’s Add menu adjusts to the available screen space.** The menu resizes while open, and its button and choices are easier to tap on phones. ([#826](https://github.com/Hankaws/aperture/pull/826))
 - **More room to type in Bot chats.** On short screens you can scroll through draft attachments without pushing the message box and Send button out of reach. ([#823](https://github.com/Hankaws/aperture/pull/823))
 - **Tell similar filenames apart in Bot chats.** Long attachment names wrap before and after sending so you can see the version and extension on a phone. ([#817](https://github.com/Hankaws/aperture/pull/817))
 - **Pro and Team are on sale again.** `/pricing` shows $12 a month and $29 per seat a month, with Get Pro and Get Team, where checkout is set up. ([#818](https://github.com/Hankaws/aperture/pull/818))

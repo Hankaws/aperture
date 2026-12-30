@@ -2,13 +2,16 @@ import { prepareMemoryContext } from "./memory-receipt.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cutOff,
   boardStage,
   canContinueBackgroundTurn,
   editsToOpen,
   KEEP_FINISHED,
   MAX_BACKGROUND_RUNS,
   readyLine,
-  restoreRuns,
+  readRuns,
+  runsToSave,
+  runsToShow,
   runsToKeep,
   runMatchesWorkspace,
   startBlocked,
@@ -104,7 +107,7 @@ test("editsToOpen: a new file is still new; applied and rejected edits are left 
   assert.deepEqual(editsToOpen({ edits }, {}), { edits: [added], merged: [] });
 });
 
-test("restoreRuns: a run that was working when the tab closed says it stopped; other workspaces are filtered", () => {
+test("readRuns: runs as saved, of this workspace, and only what is a run", () => {
   const counts = { calls: 1, retries: 0, input: 90, cached: 0, output: 0, unreported: 1, usd: 0 };
   const figures = {
     models: [{ provider: "grok" as const, model: "grok-4.5", ...counts }],
@@ -116,24 +119,86 @@ test("restoreRuns: a run that was working when the tab closed says it stopped; o
     run({ id: "c", workspace: "other" }),
     { junk: true },
   ];
-  const restored = restoreRuns(saved, "harbor-api");
+  const read = readRuns(saved, "harbor-api");
   assert.deepEqual(
-    restored.map((r) => [r.id, r.state]),
+    read.map((r) => [r.id, r.state]),
     [
-      ["a", "stopped"],
+      ["a", "working"],
       ["b", "ready"],
     ],
   );
-  assert.match(restored[0]!.status, /tab closed/);
-  assert.deepEqual(restored[0]!.figures, figures);
-  assert.equal(restoreRuns(saved).length, 3);
-  assert.deepEqual(restoreRuns("nope"), []);
+  assert.deepEqual(read[0]!.figures, figures);
+  assert.equal(readRuns(saved).length, 3);
+  assert.deepEqual(readRuns("nope"), []);
 });
 
-test("restoreRuns: a run that 0.54.8 did not open, for lines changed since, is one to review", () => {
+test("cutOff: a run that was working when its tab closed says it stopped, and a finished one is left alone", () => {
+  const cut = cutOff(run({ state: "checking", finishedAt: undefined }));
+  assert.deepEqual([cut.state, cut.cut, typeof cut.finishedAt], ["stopped", true, "number"]);
+  assert.match(cut.status, /tab closed/);
+  const done = run({ id: "b" });
+  assert.equal(cutOff(done), done);
+});
+
+test("a tab saves its own runs, and leaves those of other tabs as they saved them", () => {
+  const at = (id: string, createdAt: number, over: Partial<BackgroundRun> = {}) =>
+    run({ id, createdAt, ...over });
+  const saved = [at("theirs", 3, { status: "done there" }), at("mine", 2, { state: "working" })];
+  const here = [
+    at("new", 4, { state: "working" }),
+    at("theirs", 3, { state: "working", elsewhere: true, status: "old" }),
+    at("mine", 2),
+    // Shown here once, and taken off the board in another tab since.
+    at("removed", 1),
+  ];
+  const kept = runsToSave(saved, here, new Set(["mine", "new"]), new Set());
+  assert.deepEqual(
+    kept.map((r) => [r.id, r.state, r.status, r.elsewhere]),
+    [
+      ["new", "working", here[0]!.status, undefined],
+      ["theirs", "ready", "done there", undefined],
+      ["mine", "ready", here[2]!.status, undefined],
+    ],
+  );
+  // What was discarded here goes, whoever started it.
+  assert.deepEqual(
+    runsToSave(saved, [here[2]!], new Set(["mine"]), new Set(["theirs"])).map((r) => r.id),
+    ["mine"],
+  );
+});
+
+test("a tab shows the runs of other tabs, and lets go of its own that was discarded in one", () => {
+  const live = { state: "working" as const };
+  const own = new Set(["mine", "done", "unsaved"]);
+  const here = [
+    run({ id: "mine", createdAt: 5, ...live }),
+    run({ id: "done", createdAt: 4 }),
+    run({ id: "unsaved", createdAt: 3 }),
+    run({ id: "stale", createdAt: 2 }),
+  ];
+  const before = [run({ id: "done" }), run({ id: "stale" })];
+  const shown = runsToShow(
+    [run({ id: "theirs", createdAt: 6, ...live }), run({ id: "opened", createdAt: 1 })],
+    here,
+    own,
+    new Set(["opened"]),
+    before,
+  );
+  assert.deepEqual(
+    shown.map((r) => [r.id, r.elsewhere]),
+    [
+      ["theirs", true],
+      ["mine", undefined],
+      ["unsaved", undefined],
+    ],
+  );
+  assert.equal(shown[0]!.status, "Working in another tab.");
+});
+
+test("readRuns: a run that 0.54.8 did not open, for lines changed since, is one to review", () => {
   const edits = [edit("a.ts", "1", "2")];
   const refused = { ...run({ edits, status: "Run it again." }), conflicts: ["a.ts"] };
-  const restored = restoreRuns([refused])[0]!;
+  const restored = readRuns([refused])[0]!;
   assert.equal(restored.status, "1 file changed. Checks clear.");
   assert.equal(boardStage(restored), "review");
   assert.equal("conflicts" in restored, false);
@@ -187,7 +252,7 @@ test("reload keeps receipts only for ready, matching project runs and discards m
   ).receipt;
   const receipts = [{ turn: "initial" as const, receipt }];
   const ready = run({ projectId: "prj_first", memoryReceipts: receipts });
-  const restored = restoreRuns([
+  const restored = readRuns([
     ready,
     { ...ready, id: "other", projectId: "prj_other" },
     { ...ready, id: "working", state: "checking" },
@@ -201,7 +266,7 @@ test("reload keeps receipts only for ready, matching project runs and discards m
   ]);
   assert.deepEqual(restored[0]?.memoryReceipts, receipts);
   assert.ok(restored.slice(1).every((r) => r.memoryReceipts === undefined));
-  assert.equal(restored[2]?.state, "stopped");
+  assert.equal(cutOff(restored[2]!).state, "stopped");
 });
 
 test("a local run stays visible through its first save but cannot automatically use the new project's memory", () => {
@@ -212,7 +277,7 @@ test("a local run stays visible through its first save but cannot automatically 
   assert.equal(runMatchesWorkspace(local, local.workspace, null, "local-b"), false);
   assert.equal(canContinueBackgroundTurn(local, local.workspace, null, "local-a"), true);
   assert.equal(canContinueBackgroundTurn(local, local.workspace, "prj_saved", "local-a"), false);
-  const restored = restoreRuns(JSON.parse(JSON.stringify([local])))[0]!;
+  const restored = readRuns(JSON.parse(JSON.stringify([local])))[0]!;
   assert.equal(runMatchesWorkspace(restored, local.workspace, "prj_saved", "local-a"), true);
   assert.equal(runMatchesWorkspace(restored, local.workspace, "prj_saved", "local-b"), false);
 });

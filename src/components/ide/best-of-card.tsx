@@ -109,7 +109,7 @@ export function BestOfCard({
                       : run.status}
                 </span>
               </span>
-              {isLive(run) && (
+              {isLive(run) && !run.elsewhere && (
                 <Button
                   size="sm"
                   variant="ghost"

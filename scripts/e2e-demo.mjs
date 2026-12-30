@@ -2207,6 +2207,80 @@ try {
     );
     await context.close();
   }
+
+  // 20. Two tabs of one browser: each shows the other's background work, and neither loses or stops it.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const open = async () => {
+      const page = await context.newPage();
+      errors.push(watch(page));
+      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      await openDemo(page);
+      return page;
+    };
+    const bestOf = async (page, task) => {
+      await page.locator("textarea").first().fill(task);
+      await page.getByRole("button", { name: "Add context, files and more" }).click();
+      await page.getByRole("menuitem", { name: /Best of 3/ }).click();
+      const confirm = page.getByRole("group", { name: "Start Best of 3" });
+      await confirm.getByRole("button", { name: "Start" }).click();
+    };
+    const row = (page, task) => page.locator("[data-best-of-tray]").filter({ hasText: task });
+    const [one, two] = [
+      "Fix the off-by-one in listTasks",
+      "Return 404 from getTask when the id is missing",
+    ];
+    const first = await open();
+    await bestOf(first, one);
+    await row(first, one).waitFor({ timeout: 10_000 });
+    const second = await open();
+    await second.getByRole("button", { name: "Agent board" }).first().click();
+    const card = second.locator("[data-best-of]");
+    check(
+      (await eventually(
+        second,
+        async () => (await card.getByText("Working in another tab.").count()) === 3,
+        5_000,
+      )) && (await card.getByRole("button", { name: "Stop" }).count()) === 0,
+      "work that runs in another tab is shown as working there",
+    );
+    await second.getByRole("button", { name: "Close the board" }).click();
+    const pick = (page) => row(page, one).getByRole("button", { name: "Pick" });
+    await pick(first).waitFor({ timeout: 90_000 });
+    check(
+      await eventually(second, async () => (await pick(second).count()) === 1, 5_000),
+      "and once it is done there, it can be picked from here",
+    );
+    await bestOf(second, two);
+    await row(first, two)
+      .waitFor({ timeout: 5_000 })
+      .catch(() => {});
+    await first.reload({ waitUntil: "networkidle" });
+    check(
+      await eventually(first, async () => (await pick(first).count()) === 1, 5_000),
+      "what one tab finished is still there after another one started something",
+    );
+    await second.close();
+    const cut = row(first, two);
+    check(
+      (await eventually(
+        first,
+        async () => (await cut.getByText(/^Stopped: the tab closed/).count()) === 1,
+        5_000,
+      )) && (await cut.getByRole("button").allInnerTexts()).join() === "Run again,Discard",
+      "work whose tab closed says so in Composer, and can be run again",
+    );
+    await cut.getByRole("button", { name: "Discard" }).click();
+    check(
+      (await eventually(first, async () => (await cut.count()) === 0, 5_000)) &&
+        (await pick(first).count()) === 1,
+      "discarding it leaves the other work alone",
+    );
+    const said = errors.flat();
+    check(said.length === 0, `two tabs console is clean${said.length ? `: ${said[0]}` : ""}`);
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

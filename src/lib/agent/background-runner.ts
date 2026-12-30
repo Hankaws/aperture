@@ -42,15 +42,17 @@ import { BEST_OF, bestOfBlocked } from "./best-of";
 import {
   MAX_BACKGROUND_RUNS,
   canContinueBackgroundTurn,
+  cutOff,
   editsToOpen,
   fixInstruction,
   isLive,
   liveCount,
   pendingEdits,
   readyLine,
-  restoreRuns,
+  readRuns,
   runMatchesWorkspace,
-  runsToKeep,
+  runsToSave,
+  runsToShow,
   startBlocked,
   type BackgroundRun,
 } from "./background";
@@ -63,35 +65,122 @@ export const useBackgroundRuns = create<Store>(() => ({ runs: [] }));
 
 const controllers = new Map<string, AbortController>();
 let hydrated = false;
+/** The runs this tab started, or found cut off: only it says how they stand. */
+const own = new Set<string>();
+/** The runs this tab took off the board. */
+const gone = new Set<string>();
+/** The other tabs this one waits for, to know when their runs are cut off. */
+const awaited = new Set<string>();
+/** The lock this tab holds for as long as it is open, once it has started a run. */
+let tab: string | undefined;
 
-function readSaved(): BackgroundRun[] {
+function parse(text: string | null): BackgroundRun[] {
   try {
-    return restoreRuns(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]"));
+    return readRuns(JSON.parse(text ?? "[]"));
   } catch {
     return [];
   }
+}
+
+function readSaved(): BackgroundRun[] {
+  try {
+    return parse(window.localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+/** A browser without locks (a page that is not served over HTTPS) cannot tell which tabs are open. */
+function locks(): LockManager | undefined {
+  return typeof window === "undefined" ? undefined : window.navigator?.locks;
+}
+
+/** The name of this tab's lock, taken the first time it is asked for. The browser lets go of it with the tab. */
+function thisTab(): string | undefined {
+  const held = locks();
+  if (!tab && held) {
+    tab = `aperture-background-${crypto.randomUUID()}`;
+    void held.request(tab, () => new Promise(() => {})).catch(() => undefined);
+  }
+  return tab;
+}
+
+/** Shows what other tabs saved, and finds out which of their runs will never finish. */
+function takeIn(saved: BackgroundRun[], before?: BackgroundRun[]) {
+  const held = locks();
+  const others = saved.filter((run) => isLive(run) && !own.has(run.id) && !gone.has(run.id));
+  const lost = others.filter((run) => !run.tab || !held);
+  cut(lost);
+  useBackgroundRuns.setState((state) => ({
+    runs: runsToShow(saved, state.runs, own, gone, before),
+  }));
+  if (lost.length > 0) save();
+  for (const { tab: other } of others) {
+    if (!held || !other || awaited.has(other)) continue;
+    awaited.add(other);
+    // Ours once that tab is gone. What it saved last may still be on its way here.
+    const ended = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const left = readSaved();
+      cut(left.filter((run) => run.tab === other && isLive(run)));
+      takeIn(left);
+      save();
+    };
+    void held.request(other, ended).catch(() => undefined);
+  }
+}
+
+/** Runs whose tab is gone belong to the tab that finds them. */
+function cut(runs: BackgroundRun[]) {
+  if (runs.length === 0) return;
+  const ids = new Set(runs.map((run) => run.id));
+  for (const id of ids) own.add(id);
+  useBackgroundRuns.setState((state) => ({
+    runs: [...runs.map(cutOff), ...state.runs.filter((run) => !ids.has(run.id))],
+  }));
 }
 
 function save() {
   try {
     window.localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify(runsToKeep(useBackgroundRuns.getState().runs)),
+      JSON.stringify(runsToSave(readSaved(), useBackgroundRuns.getState().runs, own, gone)),
     );
   } catch {
     // Storage full or blocked: the runs still work in this tab, they just do not survive a reload.
   }
 }
 
-/** Loads the runs saved in this browser, once per page. */
+/** Takes runs off the board, in every tab. */
+function drop(ids: string[]) {
+  for (const id of ids) gone.add(id);
+  useBackgroundRuns.setState((state) => ({ runs: state.runs.filter((run) => !gone.has(run.id)) }));
+  save();
+}
+
+/** Loads the runs saved in this browser, once per page, and keeps up with the other tabs from then on. */
 export function hydrateBackgroundRuns() {
   if (hydrated || typeof window === "undefined") return;
   hydrated = true;
-  const saved = readSaved();
-  if (saved.length === 0) return;
-  useBackgroundRuns.setState({ runs: [...saved, ...useBackgroundRuns.getState().runs] });
-  // A run restored as stopped keeps that state and its finish time, or every reload would make it new again.
-  save();
+  takeIn(readSaved());
+  window.addEventListener("storage", (event) => {
+    if (event.key !== STORAGE_KEY && event.key !== null) return;
+    const saved = parse(event.newValue);
+    takeIn(saved, parse(event.oldValue));
+    // Two tabs that save at the same moment: the other one wrote back an older state of a run of this one.
+    if (saved.some((run) => own.has(run.id) && (get(run.id)?.state ?? run.state) !== run.state))
+      save();
+  });
+}
+
+/** How many run in this tab. The limit is what one tab can carry. */
+function working(ws: { name: string; projectId: string | null; workspaceInstanceId: string }) {
+  return runsFor(
+    useBackgroundRuns.getState().runs,
+    ws.name,
+    ws.projectId,
+    ws.workspaceInstanceId,
+  ).filter((run) => !run.elsewhere);
 }
 
 /** Runs for the workspace on screen. */
@@ -407,9 +496,7 @@ export function startBackgroundRun(instruction: string, source: ModelSource): st
   if (!text) return "Say what the run should do.";
   hydrateBackgroundRuns();
   const ws = useWorkspace.getState();
-  const blocked = startBlocked(
-    runsFor(useBackgroundRuns.getState().runs, ws.name, ws.projectId, ws.workspaceInstanceId),
-  );
+  const blocked = startBlocked(working(ws));
   if (blocked) return blocked;
   launch([newRun(text, ws.name, ws.projectId, ws.workspaceInstanceId, source)], ws.files);
   return null;
@@ -425,12 +512,7 @@ export function startBestOf(instruction: string, source: ModelSource): string | 
   if (!text) return "Say what the runs should do.";
   hydrateBackgroundRuns();
   const ws = useWorkspace.getState();
-  const blocked = bestOfBlocked(
-    liveCount(
-      runsFor(useBackgroundRuns.getState().runs, ws.name, ws.projectId, ws.workspaceInstanceId),
-    ),
-    MAX_BACKGROUND_RUNS,
-  );
+  const blocked = bestOfBlocked(liveCount(working(ws)), MAX_BACKGROUND_RUNS);
   if (blocked) return blocked;
   const group = `best_${crypto.randomUUID()}`;
   launch(
@@ -450,8 +532,10 @@ function newRun(
   workspaceInstanceId: string,
   source: ModelSource,
 ): BackgroundRun {
+  const tab = thisTab();
   return {
     id: `bg_${crypto.randomUUID()}`,
+    ...(tab ? { tab } : {}),
     instruction,
     workspace,
     projectId,
@@ -472,6 +556,7 @@ function newRun(
 function launch(runs: BackgroundRun[], files: Record<string, string>) {
   // Persist local identity with the run, even before the first server save.
   if (runs.some((run) => run.projectId === null)) flushWorkspacePersist();
+  for (const run of runs) own.add(run.id);
   useBackgroundRuns.setState((state) => ({ runs: [...runs, ...state.runs] }));
   save();
   void import("@/lib/workspace/tsc").then((tsc) => tsc.warmTypecheck(files)).catch(() => undefined);
@@ -491,15 +576,13 @@ export function discardGroup(groupId: string) {
 export function rerunGroup(groupId: string): string | null {
   const first = useBackgroundRuns.getState().runs.find((run) => run.group?.id === groupId);
   if (!first) return null;
-  for (const run of useBackgroundRuns.getState().runs)
-    if (run.group?.id === groupId) stopBackgroundRun(run.id);
+  const ids = useBackgroundRuns
+    .getState()
+    .runs.filter((run) => run.group?.id === groupId)
+    .map((run) => run.id);
+  for (const id of ids) stopBackgroundRun(id);
   const blocked = startBestOf(first.instruction, first.source);
-  if (!blocked) {
-    useBackgroundRuns.setState((state) => ({
-      runs: state.runs.filter((run) => run.group?.id !== groupId),
-    }));
-    save();
-  }
+  if (!blocked) drop(ids);
   return blocked;
 }
 
@@ -507,14 +590,13 @@ export function stopBackgroundRun(id: string) {
   controllers.get(id)?.abort();
   controllers.delete(id);
   const run = get(id);
-  if (run && isLive(run))
+  if (run && isLive(run) && own.has(id))
     patch(id, { state: "stopped", status: "Stopped.", finishedAt: Date.now() });
 }
 
 export function discardBackgroundRun(id: string) {
   stopBackgroundRun(id);
-  useBackgroundRuns.setState((state) => ({ runs: state.runs.filter((run) => run.id !== id) }));
-  save();
+  drop([id]);
 }
 
 /** The same task again, on the files as they are now. */
@@ -585,7 +667,6 @@ export function openBackgroundRun(id: string): OpenOutcome {
   }
   const first = edits[0];
   if (first) ws.openFile(first.path);
-  useBackgroundRuns.setState((state) => ({ runs: state.runs.filter((item) => item.id !== id) }));
-  save();
+  drop([id]);
   return { ok: true, merged, ownCopy };
 }

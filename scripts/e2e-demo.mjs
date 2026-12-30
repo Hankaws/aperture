@@ -2726,6 +2726,11 @@ try {
     context.on("request", (request) => {
       if (request.url().endsWith("/api/agent")) sent.push(request.postDataJSON().instruction);
     });
+    let slow = false;
+    await context.route("**/api/agent", async (route) => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 60_000).unref());
+      await route.continue().catch(() => {});
+    });
     const open = async (path) => {
       const page = await context.newPage();
       await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
@@ -2755,9 +2760,18 @@ try {
     for (const place of places) await place.waitFor({ timeout: 30_000 });
     const buttons = await Promise.all(places.map((place) => place.elementHandle()));
     sent.length = 0;
+    slow = true;
     for (const button of buttons) await button.evaluate((el) => el.click());
     await second.waitForTimeout(1_500);
     check(fixes() === 1, `Send back pressed in both tabs starts one run (${fixes()} sent)`);
+    // The first tab is still at it. The second one offers the button, and says why it sends nothing.
+    await back(second).click();
+    const said = await waitForText(second, /already working on this in another tab/, 5_000);
+    await second.waitForTimeout(500);
+    check(
+      said && fixes() === 1,
+      `Send back in the second tab waits for the first one's run (${fixes()} sent)`,
+    );
     await context.close();
   }
 } finally {

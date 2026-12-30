@@ -28,7 +28,7 @@ export async function projectWindow(
 }
 
 /** A reply of Claude's goes back as its blocks, which hold its words and calls too. */
-const sent = (messages: ChatMessage[]) => messages.map((m) => m.blocks ?? m);
+const sent = (messages: ChatMessage[]) => messages.map(({ spec: _spec, ...m }) => m.blocks ?? m);
 
 // A single worker may take many steps. Reserve the turn price once and tokens per step.
 export function budgetHost(

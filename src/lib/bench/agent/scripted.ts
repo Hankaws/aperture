@@ -191,8 +191,12 @@ const SCRIPTS: Record<string, Script> = {
   },
 };
 
-/** Four characters a token, the estimate the project budgets use too. */
-const tokens = (value: unknown) => Math.ceil(JSON.stringify(value).length / 4);
+/**
+ * Four characters a token, the estimate the project budgets use too. What Enterprise may send of
+ * a message (`spec`) is Aperture's own note: no provider gets it, so it is not counted.
+ */
+const tokens = (value: unknown) =>
+  Math.ceil(JSON.stringify(value, (key, item) => (key === "spec" ? undefined : item)).length / 4);
 
 /** The scripted model for one attempt at one task. */
 export function scriptedModel(id: string): Model {

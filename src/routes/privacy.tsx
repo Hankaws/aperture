@@ -243,22 +243,26 @@ function PrivacyPage() {
               come back a piece at a time. The whole project is not dumped into the prompt.
             </li>
             <li>
-              <span className="text-fg">Mode 2, Enterprise (spec-only).</span> The model only ever
-              sees specs and instructions written by you, your earlier messages, and Aperture&apos;s
-              own system prompt. Before a request leaves for an external model provider, the server
-              removes project files, snippets, the file tree and symbol map, diffs, selections, the
-              code around the cursor, files the agent read, text files you attached, and pictures.
-              Each removed part is replaced with a note that says it was withheld. 0% of raw company
-              data reaches an external model provider. Tab is off, and external agents, which are
-              handed the project&apos;s files, are refused.
+              <span className="text-fg">Mode 2, Enterprise (spec-only).</span> The model gets what
+              you typed in this message and in the recent ones, Aperture&apos;s own rules, and what
+              it wrote itself in the same turn. In a chat with a team bot that is also the
+              repository&apos;s name and what you told your bots to do. Everything else is withheld
+              before a request leaves for an external model provider: project files, their names,
+              snippets, diffs, selections, the project&apos;s rules, skills and notes, errors and
+              script output, what a tool or a bot read, earlier answers, attached files, and
+              pictures. 0% of raw company data reaches an external model provider. So it can write
+              new files from your specification, and it cannot change code it has not seen. Tab,
+              inline edit and reviews are off, and external agents, which are handed the
+              project&apos;s files, are refused.
             </li>
           </ul>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             Enterprise limits what the model provider sees. Aperture&apos;s server still receives
             the snapshot of the project for that turn, as described above, to run the tools and the
             checks. A model on this computer is called by your browser tab directly, so nothing goes
-            to an outside provider either way. Replay calls no provider. Text you paste into your
-            own instruction is something you wrote, and it is sent.
+            to an outside provider either way. Replay calls no provider. What you paste into your
+            own message counts as typed and is sent, except lines that are in the files of that
+            turn.
           </p>
           <PrivacyModePicker />
 

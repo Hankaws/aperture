@@ -17,6 +17,7 @@ release notes are every line from there down to the previous version.
 
 - **Easier image removal on phones.** The close button on each Composer attachment has a larger touch area without taking up more space in the preview row. ([#791](https://github.com/Hankaws/aperture/pull/791))
 - **The landing page describes Aperture's checks differently.** Its introduction says the checks do not use an LLM to guess, and that they show exact failures and what still needs human review.
+- **Enterprise mode sends only what you typed.** Each part of a request says whether it may go, and a part that says nothing stays on the server. Tab, inline edit and reviews are off there, because they send code. `docs/privacy-modes.md` says what that means for your work. ([#790](https://github.com/Hankaws/aperture/pull/790))
 - **The privacy page says who can look up an account.** It names what staff see in the administration console, and what the log of roles keeps. Roles there are no longer part of the nightly copy: after a restore the owners named in the server's setting give them again. The log reads a visitor's address the same way as the limits do. ([#786](https://github.com/Hankaws/aperture/pull/786))
 
 ### Fixed

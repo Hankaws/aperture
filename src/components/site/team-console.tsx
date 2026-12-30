@@ -8,6 +8,7 @@ import {
   addTeamOrgMember,
   getTeamOrg,
   getTeamOrgEvents,
+  handOverTeamOrg,
   leaveTeamOrg,
   removeTeamOrgMember,
   renameTeamOrg,
@@ -113,6 +114,9 @@ export function TeamConsole() {
       <Overview org={org} busy={busy} run={run} />
       <Members org={org} busy={busy} run={run} />
       {mayDo(role, "see_log") && <Log key={changes} />}
+      {mayDo(role, "hand_over") && org.members.length > 1 && (
+        <HandOver org={org} busy={busy} run={run} />
+      )}
       {role !== "owner" && (
         <section className={card} aria-labelledby="team-leave">
           <h2 id="team-leave" className="text-base font-medium tracking-tight">
@@ -296,6 +300,54 @@ function Overview({ org, busy, run }: Part) {
             </div>
           </form>
         ))}
+    </section>
+  );
+}
+
+/** The owner makes somebody else the owner. */
+function HandOver({ org, busy, run }: Part) {
+  const [chosen, setChosen] = useState("");
+  const others = org.members.filter((m) => m.role !== "owner");
+  const next = others.find((m) => m.userId === chosen);
+  return (
+    <section className={card} aria-labelledby="team-hand-over">
+      <h2 id="team-hand-over" className="text-base font-medium tracking-tight">
+        Hand the team over
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        The new owner needs a Team plan of their own first, because the owner&apos;s plan pays for
+        the seats. You stay as an admin. Your own subscription goes on until you cancel it in
+        Settings, Plan.
+      </p>
+      <label htmlFor="team-new-owner" className="mt-4 block text-sm text-fg">
+        New owner
+      </label>
+      <select
+        id="team-new-owner"
+        className={`${select} mt-1 w-full max-w-sm normal-case`}
+        value={next ? chosen : ""}
+        disabled={busy}
+        onChange={(event) => setChosen(event.target.value)}
+      >
+        <option value="">Choose a member</option>
+        {others.map((m) => (
+          <option key={m.userId} value={m.userId}>
+            {m.name && m.email ? `${m.name} (${m.email})` : nameOf(m)}
+          </option>
+        ))}
+      </select>
+      <div>
+        <Confirm
+          // The question is about the person chosen when it was asked.
+          key={chosen}
+          label="Hand over"
+          confirm={next ? `Yes, make ${nameOf(next)} the owner` : ""}
+          busy={busy || !next}
+          onConfirm={() =>
+            run(() => handOverTeamOrg({ data: { member: chosen } }), "The team has a new owner")
+          }
+        />
+      </div>
     </section>
   );
 }

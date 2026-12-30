@@ -30,6 +30,7 @@ function PricingPage() {
             currentPlan={account?.plan}
             checkoutOpen={account?.checkoutOpen}
             billing={account?.billing}
+            planFromTeam={account?.planFromTeam}
           />
         </div>
         <div className="mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">

@@ -2,7 +2,7 @@
  * What each role in a company's team may see and change. The server asks before every read and
  * change; the page asks the same, so that it offers nothing the server would refuse.
  *
- * - owner: pays for the team. Everything, and alone roles and the seat count.
+ * - owner: pays for the team. Everything, and alone roles, the seat count and handing the team over.
  * - admin: adds and removes members, and names the team.
  * - viewer: sees who is in the team, with their email, and the log. Changes nothing.
  * - member: sees names.
@@ -13,10 +13,10 @@ export type TeamOrgRole = (typeof TEAM_ROLES)[number];
 export const GIVEN_ROLES = ["admin", "viewer", "member"] as const;
 export type GivenRole = (typeof GIVEN_ROLES)[number];
 
-export type TeamRight = "see_people" | "see_log" | "rename" | "roles" | "seats";
+export type TeamRight = "see_people" | "see_log" | "rename" | "roles" | "seats" | "hand_over";
 
 const RIGHTS: Record<TeamOrgRole, readonly TeamRight[]> = {
-  owner: ["see_people", "see_log", "rename", "roles", "seats"],
+  owner: ["see_people", "see_log", "rename", "roles", "seats", "hand_over"],
   admin: ["see_people", "see_log", "rename"],
   viewer: ["see_people", "see_log"],
   member: [],
@@ -87,6 +87,8 @@ export function eventText(event: TeamEvent): string {
     case "account_deleted":
       return `Somebody deleted their account and left the team. Their role was ${event.before}.`;
     case "role":
+      if (event.after === "owner")
+        return `${actor} handed the team over to ${subject}, who was ${event.before}, and is an admin now.`;
       return `${actor} changed ${subject} from ${event.before} to ${event.after}.`;
     case "seats":
       return `${actor} changed the team from ${seats(event.before)} to ${seats(event.after)}.`;

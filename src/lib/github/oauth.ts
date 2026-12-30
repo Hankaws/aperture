@@ -60,7 +60,7 @@ export function safeNext(next: string | null | undefined): string {
 }
 
 /** The pages sign-in can send someone back to; `/login` reads the same list. */
-export const SIGN_IN_PAGES = ["/app", "/bot", "/chat", "/check", "/settings"] as const;
+export const SIGN_IN_PAGES = ["/app", "/bot", "/chat", "/check", "/settings", "/team"] as const;
 
 /**
  * Where a signed-out visitor goes to sign in before connecting GitHub, so they land back where

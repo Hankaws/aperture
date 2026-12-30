@@ -165,6 +165,13 @@ export const COPIED: readonly CopiedTable[] = [
     table: "billing_org_members",
     columns: names("org_id user_id role created_at"),
   },
+  {
+    table: "billing_org_events",
+    columns: names(`
+      id org_id action actor_id actor_email subject_id subject_email
+      before_value after_value created_at
+    `),
+  },
   // Internal staff roles of the administration console: after "user", which each row points at.
   {
     table: "staff_roles",

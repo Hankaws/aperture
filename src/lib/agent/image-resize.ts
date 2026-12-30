@@ -9,6 +9,7 @@ import { MAX_IMAGE_CHARS, MAX_IMAGE_SIDE, type AgentImage } from "./images";
 export async function toAgentImage(
   file: Blob,
   name: string,
+  signal?: AbortSignal,
 ): Promise<AgentImage | { error: string }> {
   if (!file.type.startsWith("image/")) return { error: `${name} is not an image.` };
   let bitmap: ImageBitmap;
@@ -18,6 +19,7 @@ export async function toAgentImage(
     return { error: `${name} could not be read as an image.` };
   }
   try {
+    signal?.throwIfAborted();
     let scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height, 1));
     for (let attempt = 0; attempt < 4; attempt++) {
       const width = Math.max(1, Math.round(bitmap.width * scale));
@@ -33,6 +35,7 @@ export async function toAgentImage(
       ctx.drawImage(bitmap, 0, 0, width, height);
       for (const quality of [0.85, 0.72]) {
         const data = await jpegBase64(canvas, quality);
+        signal?.throwIfAborted();
         if (data && data.length <= MAX_IMAGE_CHARS) return { name, mediaType: "image/jpeg", data };
       }
       scale *= 0.7;

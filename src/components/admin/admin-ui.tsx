@@ -47,7 +47,7 @@ export function Panel({
 export function TableBox({ children, label }: { children: ReactNode; label: string }) {
   return (
     <div
-      className="max-w-full overflow-x-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="aperture-scroll w-full min-w-0 max-w-full overflow-x-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       role="region"
       aria-label={label}
       tabIndex={0}

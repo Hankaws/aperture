@@ -39,7 +39,8 @@ test("what a card says is included from another plan is in that plan's own list"
     const source = PLANS.find((p) => p.name === from);
     assert.ok(source, from);
     assert.ok(plan.blurb.startsWith(`Everything in ${from},`), plan.id);
-    for (const feature of features) assert.ok(source.features.includes(feature), feature);
+    const held = [...source.features, ...(source.alsoIncluded?.features ?? [])];
+    for (const feature of features) assert.ok(held.includes(feature), feature);
   }
 });
 

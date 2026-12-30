@@ -122,7 +122,7 @@ export function PricingTable({
                 <p className="text-sm font-medium">{plan.name}</p>
               </div>
               <p className="mt-1 text-sm text-muted">{card.blurb}</p>
-              {card.showPrice ? (
+              {card.showPrice && (
                 <>
                   <p className="mt-5 font-medium tracking-tight">
                     <span className="text-4xl">${plan.monthly}</span>
@@ -135,13 +135,6 @@ export function PricingTable({
                   ) : (
                     <p className="mt-1 text-xs text-subtle">Billed monthly</p>
                   )}
-                </>
-              ) : (
-                <>
-                  <p className="mt-5 font-medium tracking-tight">
-                    <span className="text-4xl">Soon</span>
-                  </p>
-                  <p className="mt-1 text-xs text-subtle">Price shown at launch</p>
                 </>
               )}
               <div className="mt-5 flex-1">

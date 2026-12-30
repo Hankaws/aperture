@@ -24,7 +24,10 @@ let client;
 let site;
 try {
   const url = await database("consoles");
-  site = await serve(8167, url, { APERTURE_DEPLOYMENT_MODE: "hosted" });
+  site = await serve(8167, url, {
+    APERTURE_DEPLOYMENT_MODE: "hosted",
+    APERTURE_ADMIN_OWNER_EMAILS: "somebody-else@example.com",
+  });
   client = new pg.Client({ connectionString: url.href });
   await client.connect();
   const [one, two] = await createStagingAccounts(client);
@@ -67,6 +70,17 @@ try {
   console.log(
     "A member of a team goes from Settings to its console, and not to the administration.",
   );
+
+  const hint = (page) => page.getByText(/Staff need a confirmed email address/);
+  assert.equal(await hint(second).count(), 0);
+  const confirm = (is) =>
+    client.query(`update "user" set "emailVerified" = $2 where id = $1`, [two.id, is]);
+  await confirm(false);
+  await second.goto(`${site.at}/admin`);
+  await second.getByRole("heading", { name: "Access denied" }).waitFor();
+  await hint(second).waitFor();
+  await confirm(true);
+  console.log("Somebody whose email was never confirmed is told what staff need.");
 
   await client.query(`delete from staff_roles where user_id = $1`, [one.id]);
   await settings(first, site.at);

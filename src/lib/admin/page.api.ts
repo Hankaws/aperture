@@ -4,7 +4,7 @@ import type { AdminPermission, StaffRole } from "./rbac";
 
 export type AdminPageState =
   | { state: "signed-out" }
-  | { state: "denied" }
+  | { state: "denied"; unconfirmed: boolean }
   | { state: "unavailable" }
   | {
       state: "staff";
@@ -17,7 +17,8 @@ export type AdminPageState =
 /**
  * Who is opening /admin, decided on the server. Signed-out visitors get
  * "signed-out", signed-in people without a staff role get "denied", and
- * neither answer carries any staff, user or audit data.
+ * neither answer carries any staff, user or audit data. "denied" also says
+ * whether the visitor's own email was never confirmed.
  */
 export const readAdminPage = createServerFn({ method: "GET" }) // Same-site only, and the caller is resolved again below; signed-out visitors are allowed through
   // so the page can send them to sign in.

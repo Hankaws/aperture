@@ -47,6 +47,12 @@ function AdminPage() {
                 ? "This page is only for Aperture staff."
                 : "Please try again in a moment."}
             </p>
+            {state.state === "denied" && state.unconfirmed && (
+              <p className="mt-3 text-sm text-muted">
+                Staff need a confirmed email address, and the one on this account isn’t. Signing in
+                with Google usually confirms it. X and older password accounts don’t.
+              </p>
+            )}
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               {state.state === "unavailable" && (
                 <Button className="h-11" onClick={() => window.location.reload()}>

@@ -3,6 +3,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import {
   teamOrgCreateInput,
   teamOrgEventsInput,
+  teamOrgHandOverInput,
   teamOrgMemberInput,
   teamOrgNameInput,
   teamOrgRoleInput,
@@ -76,6 +77,16 @@ export const setTeamOrgMemberRole = createServerFn({ method: "POST" })
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.setTeamOrgMemberRole(context.userId, { member: data.member, role: data.role });
+  });
+
+export const handOverTeamOrg = createServerFn({ method: "POST" })
+  .validator(teamOrgHandOverInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<TeamOrgMutationResult> => {
+    const busy = await overLimit("team", context.userId);
+    if (busy) return { ...RATE_LIMITED };
+    const orgs = await import("./team-org.server");
+    return orgs.handOverTeamOrg(context.userId, { member: data.member });
   });
 
 export const setTeamOrgSeats = createServerFn({ method: "POST" })

@@ -1908,6 +1908,13 @@ try {
       `the board tells two of the same name apart, and never compares a run with itself (${changed.join(" | ")})`,
     );
     await page.getByRole("button", { name: "Close the board" }).click();
+    await page.getByRole("button", { name: "Agent board" }).first().click();
+    const board = page.getByRole("dialog", { name: /^Agent board/ });
+    check(
+      (await board.count()) === 1 && (await board.getByText(/^Pasted patch/).count()) === 3,
+      "opened again, the board is the board and not the last comparison, and says who made each change",
+    );
+    await page.getByRole("button", { name: "Close the board" }).click();
     await strip.getByText(/^Safe to apply/).waitFor({ timeout: 30_000 });
     check(
       (await page.locator("[data-staged-verdict]").count()) === 1 &&
@@ -2184,6 +2191,133 @@ try {
       "after a reload the report of an earlier run still shows what it changed",
     );
     check(errors.length === 0, `its console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    await context.close();
+  }
+
+  // 19. Best of 3: three attempts at one task, ranked by the checks, compared and opened.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    await page.locator("textarea").first().fill("Fix the off-by-one in listTasks");
+    await page.getByRole("button", { name: "Add context, files and more" }).click();
+    await page.getByRole("menuitem", { name: /Best of 3/ }).click();
+    const confirm = page.getByRole("group", { name: "Start Best of 3" });
+    await confirm.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Agent board" }).first().click();
+    const card = page.locator("[data-best-of]");
+    await card.getByRole("button", { name: "Compare" }).waitFor({ timeout: 90_000 });
+    // The recorded model answers each attempt alike.
+    check(
+      (await card.locator("[data-best-line]").innerText()) ===
+        "3 attempts are clear, and they made the same change. Open Attempt 1." &&
+        (await card.getByText(/the same change as Attempt 1$/).count()) === 2,
+      "Best of 3 ranks its attempts, and says which made the same change",
+    );
+    await card.getByRole("button", { name: "Compare" }).click();
+    const board = page.getByRole("dialog");
+    const sides = ["Left attempt", "Right attempt"].map((name) => page.getByLabel(name));
+    const shown = () =>
+      Promise.all(sides.map((side) => side.evaluate((el) => el.selectedOptions[0]?.textContent)));
+    const [left, right] = await shown();
+    await sides[0].selectOption({ label: right });
+    check(
+      left !== right &&
+        (await shown()).join() === [right, left].join() &&
+        (await board.getByText("Both attempts made the same change.").count()) === 1,
+      "two attempts are compared, never one with itself",
+    );
+    await board.getByRole("button", { name: "Open the best" }).click();
+    await page
+      .locator("[data-review-strip]")
+      .getByText(/^Safe to apply/)
+      .first()
+      .waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Agent board" }).first().click();
+    check(
+      (await card.locator("[data-attempt]").count()) === 2,
+      "the one you open waits for review, and the others stay on the board",
+    );
+    check(
+      errors.length === 0,
+      `Best of 3 console is clean${errors.length ? `: ${errors[0]}` : ""}`,
+    );
+    await context.close();
+  }
+
+  // 20. Two tabs of one browser: each shows the other's background work, and neither loses or stops it.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const open = async () => {
+      const page = await context.newPage();
+      errors.push(watch(page));
+      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      await openDemo(page);
+      return page;
+    };
+    const bestOf = async (page, task) => {
+      await page.locator("textarea").first().fill(task);
+      await page.getByRole("button", { name: "Add context, files and more" }).click();
+      await page.getByRole("menuitem", { name: /Best of 3/ }).click();
+      const confirm = page.getByRole("group", { name: "Start Best of 3" });
+      await confirm.getByRole("button", { name: "Start" }).click();
+    };
+    const row = (page, task) => page.locator("[data-best-of-tray]").filter({ hasText: task });
+    const [one, two] = [
+      "Fix the off-by-one in listTasks",
+      "Return 404 from getTask when the id is missing",
+    ];
+    const first = await open();
+    await bestOf(first, one);
+    await row(first, one).waitFor({ timeout: 10_000 });
+    const second = await open();
+    await second.getByRole("button", { name: "Agent board" }).first().click();
+    const card = second.locator("[data-best-of]");
+    check(
+      (await eventually(
+        second,
+        async () => (await card.getByText("Working in another tab.").count()) === 3,
+        5_000,
+      )) && (await card.getByRole("button", { name: "Stop" }).count()) === 0,
+      "work that runs in another tab is shown as working there",
+    );
+    await second.getByRole("button", { name: "Close the board" }).click();
+    const pick = (page) => row(page, one).getByRole("button", { name: "Pick" });
+    await pick(first).waitFor({ timeout: 90_000 });
+    check(
+      await eventually(second, async () => (await pick(second).count()) === 1, 5_000),
+      "and once it is done there, it can be picked from here",
+    );
+    await bestOf(second, two);
+    await row(first, two)
+      .waitFor({ timeout: 5_000 })
+      .catch(() => {});
+    await first.reload({ waitUntil: "networkidle" });
+    check(
+      await eventually(first, async () => (await pick(first).count()) === 1, 5_000),
+      "what one tab finished is still there after another one started something",
+    );
+    await second.close();
+    const cut = row(first, two);
+    check(
+      (await eventually(
+        first,
+        async () => (await cut.getByText(/^Stopped: the tab closed/).count()) === 1,
+        5_000,
+      )) && (await cut.getByRole("button").allInnerTexts()).join() === "Run again,Discard",
+      "work whose tab closed says so in Composer, and can be run again",
+    );
+    await cut.getByRole("button", { name: "Discard" }).click();
+    check(
+      (await eventually(first, async () => (await cut.count()) === 0, 5_000)) &&
+        (await pick(first).count()) === 1,
+      "discarding it leaves the other work alone",
+    );
+    const said = errors.flat();
+    check(said.length === 0, `two tabs console is clean${said.length ? `: ${said[0]}` : ""}`);
     await context.close();
   }
 } finally {

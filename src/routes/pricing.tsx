@@ -5,17 +5,22 @@ import { SiteShell } from "@/components/site/site-shell";
 import { PricingTable } from "@/components/site/pricing-table";
 import { useAccount } from "@/lib/billing/use-account";
 import { showPricing } from "@/lib/billing/pricing-visible";
+import { readSalesOpen } from "@/lib/billing/sales-open.api";
 import { paidPlansForSale, PRICING_INTRO } from "@/lib/billing/plans";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/pricing")({
   head: () => pageHead("pricing"),
+  loader: () => readSalesOpen(),
+  staleTime: Infinity,
   component: PricingPage,
 });
 
 function PricingPage() {
   const { account } = useAccount();
+  const read = Route.useLoaderData();
+  const checkoutOpen = account?.checkoutOpen ?? read;
 
   if (!showPricing) return <Navigate to="/" />;
 
@@ -28,12 +33,13 @@ function PricingPage() {
         <div className="mt-10">
           <PricingTable
             currentPlan={account?.plan}
-            checkoutOpen={account?.checkoutOpen}
+            checkoutOpen={checkoutOpen}
             billing={account?.billing}
+            planFromTeam={account?.planFromTeam}
           />
         </div>
         <div className="mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">
-          {paidPlansForSale ? (
+          {paidPlansForSale && checkoutOpen !== false ? (
             <>
               <h2 className="text-lg font-medium tracking-tight">Before you pay</h2>
               <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">

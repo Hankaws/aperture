@@ -9,7 +9,9 @@ import { useIdeUi } from "@/lib/ui-store";
 import { boardStage, isLive, pendingEdits, type BackgroundRun } from "@/lib/agent/background";
 import {
   discardBackgroundRun,
+  discardGroup,
   rerunBackgroundRun,
+  rerunGroup,
   stopBackgroundRun,
 } from "@/lib/agent/background-runner";
 import { useVisibleBackgroundRuns } from "@/lib/agent/use-background-runs";
@@ -61,7 +63,7 @@ function Actions({ run, compact }: { run: BackgroundRun; compact?: boolean }) {
   const size = compact ? "h-6 px-2 text-xs" : undefined;
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {isLive(run) && (
+      {isLive(run) && !run.elsewhere && (
         <Button
           size="sm"
           variant="ghost"
@@ -93,6 +95,33 @@ function Actions({ run, compact }: { run: BackgroundRun; compact?: boolean }) {
           Discard
         </Button>
       )}
+    </div>
+  );
+}
+
+/** A Best of 3 that was cut off before one attempt was done: the same two ways on as a single run. */
+function GroupAgain({ id }: { id: string }) {
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-6 px-2 text-xs"
+        onClick={() => {
+          const why = rerunGroup(id);
+          if (why) toast.error(why);
+        }}
+      >
+        Run again
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-6 px-2 text-xs"
+        onClick={() => discardGroup(id)}
+      >
+        Discard
+      </Button>
     </div>
   );
 }
@@ -154,14 +183,16 @@ export function BackgroundCard({ run }: { run: BackgroundRun }) {
   );
 }
 
-/** The Composer panel's line for background runs: what is working, and what is ready. */
+/** The Composer panel's line for background runs: what is working, what is ready, and what was cut off. */
 export function BackgroundTray() {
   const runs = useVisibleBackgroundRuns();
   const shown = runs
-    .filter((run) => !run.group && (isLive(run) || boardStage(run) !== "done"))
+    .filter((run) => !run.group && (run.cut || boardStage(run) !== "done"))
     .slice(0, 4);
   // A Best of 3 is one line: its attempts are chosen between on the board, not opened from here.
-  const groups = groupsOf(runs).filter((group) => groupStage(group) !== "done");
+  const groups = groupsOf(runs).filter(
+    (group) => groupStage(group) !== "done" || group.some((run) => run.cut),
+  );
   if (shown.length === 0 && groups.length === 0) return null;
   const live = runs.filter(isLive).length;
   const ready = runs.filter((run) => boardStage(run) === "review").length;
@@ -183,6 +214,7 @@ export function BackgroundTray() {
       <ul className="space-y-1 px-3 pb-2">
         {groups.map((group) => {
           const live = group.some(isLive);
+          const cut = groupStage(group) === "done" && group.find((run) => run.cut);
           return (
             <li
               key={group[0]!.group!.id}
@@ -192,7 +224,7 @@ export function BackgroundTray() {
               <span
                 className={cn(
                   "size-1.5 shrink-0 rounded-full",
-                  live ? "animate-pulse bg-accent" : "bg-ok",
+                  live ? "animate-pulse bg-accent" : cut ? "bg-subtle" : "bg-ok",
                 )}
               />
               <span className="min-w-0 flex-1">
@@ -200,17 +232,21 @@ export function BackgroundTray() {
                   Best of {group[0]!.group!.of} · {group[0]!.instruction}
                 </span>
                 <span className="block truncate text-xs text-subtle">
-                  {bestLine(rankAttempts(group))}
+                  {cut ? cut.status : bestLine(rankAttempts(group))}
                 </span>
               </span>
-              <Button
-                size="sm"
-                variant={live ? "ghost" : "default"}
-                className="h-6 px-2 text-xs"
-                onClick={() => useIdeUi.getState().setBoardOpen(true)}
-              >
-                {live ? "Board" : "Pick"}
-              </Button>
+              {cut ? (
+                <GroupAgain id={group[0]!.group!.id} />
+              ) : (
+                <Button
+                  size="sm"
+                  variant={live ? "ghost" : "default"}
+                  className="h-6 px-2 text-xs"
+                  onClick={() => useIdeUi.getState().setBoardOpen(true)}
+                >
+                  {live ? "Board" : "Pick"}
+                </Button>
+              )}
             </li>
           );
         })}

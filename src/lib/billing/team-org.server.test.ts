@@ -8,6 +8,7 @@ import {
   createTeamOrg,
   getTeamOrg,
   getTeamOrgEvents,
+  handOverTeamOrg,
   leaveTeamOrg,
   removeTeamOrgMember,
   renameTeamOrg,
@@ -706,6 +707,66 @@ describe("team org seats against PGLite", () => {
       [id, left],
     ]);
     assert.equal(kept.rows.length, 0);
+  });
+
+  it("a team goes only to a member whose own plan pays for it, and with their seats", async () => {
+    await seed("heir_owner", "team");
+    await subscribe("heir_owner", 4);
+    for (const id of ["heir_next", "heir_admin", "heir_member"]) await seed(id, "hobby");
+    await seed("heir_outside", "team");
+    assert.equal(codeOf(await createTeamOrg("heir_owner", {}, deps)), "ok");
+    await addTeamOrgMember("heir_owner", { member: "heir_next" }, deps);
+    await addTeamOrgMember("heir_owner", { member: "heir_admin", role: "admin" }, deps);
+    await addTeamOrgMember("heir_owner", { member: "heir_member" }, deps);
+    const roles = async () =>
+      (
+        await db.query<{ user_id: string; role: string }>(
+          "select user_id, role from billing_org_members where org_id = $1 order by user_id",
+          [await orgOf("heir_owner")],
+        )
+      ).rows.map((row) => `${row.user_id} ${row.role}`);
+    const before = await roles();
+
+    const to = (from: string, member: string) => handOverTeamOrg(from, { member }, deps);
+    assert.equal(codeOf(await to("heir_owner", "heir_next")), "new_owner_needs_plan");
+    assert.equal(codeOf(await to("heir_owner", "heir_outside")), "member_not_found");
+    await subscribe("heir_admin", 9);
+    assert.equal(codeOf(await to("heir_admin", "heir_admin")), "forbidden");
+    assert.equal(codeOf(await to("heir_member", "heir_admin")), "forbidden");
+    assert.equal(codeOf(await to("heir_outside", "heir_admin")), "not_in_org");
+    assert.equal(codeOf(await to("heir_owner", "heir_owner")), "ok");
+    await subscribe("heir_next", 3, "canceled");
+    await db.query(
+      "update user_settings set billing_period_end = now() - interval '1 day' where user_id = 'heir_next'",
+    );
+    assert.equal(codeOf(await to("heir_owner", "heir_next")), "new_owner_needs_plan");
+    assert.deepEqual(await roles(), before);
+
+    await subscribe("heir_next", 3);
+    const done = await to("heir_owner", "Heir_Next@example.test");
+    assert.ok(done.ok && done.org);
+    assert.equal(done.org.yourRole, "admin");
+    assert.equal(done.org.seats, 3);
+    assert.deepEqual(await roles(), [
+      "heir_admin admin",
+      "heir_member member",
+      "heir_next owner",
+      "heir_owner admin",
+    ]);
+    const log = await getTeamOrgEvents("heir_owner", {}, deps);
+    assert.ok(log.ok);
+    assert.deepEqual(log.events.slice(0, 2).map(eventText), [
+      "The subscription changed the team from 4 seats to 3 seats.",
+      "heir_owner@example.test handed the team over to heir_next@example.test, who was member, and is an admin now.",
+    ]);
+    // The former owner may do what an admin may, and the seats hang on the new owner's plan.
+    assert.equal(codeOf(await to("heir_owner", "heir_admin")), "forbidden");
+    await db.query(
+      "update user_settings set plan = 'hobby', billing_subscription_id = null where user_id = 'heir_owner'",
+    );
+    assert.equal(await planNow("heir_admin"), "team");
+    assert.equal(await planNow("heir_owner"), "team");
+    assert.equal(codeOf(await leaveTeamOrg("heir_owner", deps)), "ok");
   });
 
   it("a role that was taken away while a request waited counts no more", async () => {

@@ -170,6 +170,9 @@ const GENERIC_SUGGESTIONS = [
   "Add a short README if one is missing",
 ];
 
+/** How to open the board from the keyboard, where there is one. */
+const BOARD_KEYS = <span className="pointer-coarse:hidden"> (Ctrl/Cmd+Shift+B)</span>;
+
 export function AgentPanel({
   composerRef,
 }: {
@@ -462,7 +465,7 @@ export function AgentPanel({
       if (why) toast.error(why);
       else
         toast.success("Running in the background", {
-          description: "It shows on the agent board (Ctrl/Cmd+Shift+B) when it is ready.",
+          description: <>It shows on the agent board{BOARD_KEYS} when it is ready.</>,
         });
       return;
     }
@@ -536,8 +539,11 @@ export function AgentPanel({
     setDraft("");
     setDismissMention(false);
     toast.success("Best of 3 started", {
-      description:
-        "Three attempts in the background. The agent board (Ctrl/Cmd+Shift+B) ranks them when all are in.",
+      description: (
+        <>
+          Three attempts in the background. The agent board{BOARD_KEYS} ranks them when all are in.
+        </>
+      ),
     });
   }
 

@@ -6,7 +6,7 @@
  * points at it. This module administers who holds those seats
  * (`billing_org_members`, migration 0057): creating an org, viewing it,
  * renaming it, adding and removing members, changing roles, changing the seat
- * count, leaving, and reading the log of all this.
+ * count, handing it over, leaving, and reading the log of all this.
  *
  * Rules:
  * - Team org billing is a hosted commercial capability. Unless the deployment
@@ -26,6 +26,8 @@
  *   number, at least `TEAM_ORG_MIN_SEATS` (2 at launch), at most `TEAM_ORG_MAX_SEATS`, never fewer
  *   than the seats already assigned. Never more members than seats when somebody is added.
  * - A seat gives its holder the Team plan while the owner's plan is live (`accountPlan`).
+ * - The owner's plan pays, so a team is only handed over to somebody whose own Team plan is live.
+ *   From then on their seats count. The former owner stays as an admin.
  * - Anonymous visitors, deleted accounts, and accounts being deleted are
  *   refused. Creating an org and adding members need the owner's Team plan to
  *   be live; viewing, removing, leaving, and lowering seats stay possible after a
@@ -77,6 +79,7 @@ export type TeamOrgErrorCode =
   | "invalid_name"
   | "invalid_role"
   | "owner_must_transfer"
+  | "new_owner_needs_plan"
   | "rate_limited"
   | "org_unavailable";
 
@@ -149,7 +152,10 @@ const MESSAGES: Record<TeamOrgErrorCode, string> = {
   invalid_seats: `Seats must be a whole number from ${TEAM_ORG_MIN_SEATS} to ${TEAM_ORG_MAX_SEATS}.`,
   invalid_name: `The team name must be 1 to ${MAX_ORG_NAME} characters.`,
   invalid_role: "A role is admin, viewer or member.",
-  owner_must_transfer: "The team owner can't be removed or leave while others are in the team.",
+  owner_must_transfer:
+    "The team owner can't be removed or leave while others are in the team. Hand the team over first.",
+  new_owner_needs_plan:
+    "The new owner needs a Team plan of their own first, because the owner's plan pays for the seats.",
   rate_limited: "Too many requests. Try again in a moment.",
   org_unavailable: "Could not load the team organization right now. Try again in a moment.",
 };
@@ -628,6 +634,72 @@ export async function setTeamOrgMemberRole(
         });
       }
       return { ok: true, org: await loadOrgView(tx, actor.orgId, actor.role, now) };
+    });
+  } catch {
+    return fail("org_unavailable");
+  }
+}
+
+/**
+ * Make another member the owner. Theirs is the plan that pays from then on, so it has to be live,
+ * and the team has the seats of their subscription. The former owner becomes an admin; what they
+ * pay for themselves goes on until they cancel it.
+ */
+export async function handOverTeamOrg(
+  userId: string,
+  input: { member: string },
+  deps: TeamOrgDeps = {},
+): Promise<TeamOrgMutationResult> {
+  const refused = gate(deps, userId);
+  if (refused) return refused;
+  try {
+    const run = await transactionFor(deps);
+    const now = (deps.now ?? (() => new Date()))();
+    return await run(async (tx) => {
+      const mine = await membershipOf(tx, userId);
+      if (!mine) return fail("not_in_org");
+      if (!isTeamRole(mine.role) || !mayDo(mine.role, "hand_over")) return fail("forbidden");
+      const wanted = await memberInOrg(tx, mine.org_id, input.member);
+      if (!wanted) return fail("member_not_found");
+      // Accounts before the team, as a notice from Polar locks them: neither changes underneath.
+      await tx`
+        select user_id from user_settings where user_id in (${userId}, ${wanted.user_id})
+         order by user_id for update
+      `;
+      const account = await accountState(tx, userId, now);
+      if (!account.ok) return account;
+      const actor = await lockedActor(tx, userId);
+      if (!isActor(actor)) return actor;
+      if (!mayDo(actor.role, "hand_over")) return fail("forbidden");
+      const target = await memberInOrg(tx, actor.orgId, wanted.user_id);
+      if (!target) return fail("member_not_found");
+      if (target.role !== "owner") {
+        const next = await accountState(tx, target.user_id, now);
+        if (!next.ok) return fail("member_unavailable");
+        if (next.plan !== "team") return fail("new_owner_needs_plan");
+        await tx`
+          update billing_org_members
+             set role = case when user_id = ${target.user_id} then 'owner' else 'admin' end
+           where org_id = ${actor.orgId} and user_id in (${userId}, ${target.user_id})
+        `;
+        await note(tx, actor.orgId, "role", userId, {
+          subjectId: target.user_id,
+          before: target.role,
+          after: "owner",
+        });
+        if (next.paidSeats !== null && next.paidSeats !== actor.seats) {
+          await tx`
+            update billing_orgs set seats = ${next.paidSeats}, updated_at = now()
+             where id = ${actor.orgId}
+          `;
+          await tx`
+            insert into billing_org_events (org_id, action, before_value, after_value)
+            values (${actor.orgId}, 'seats_paid', ${String(actor.seats)}, ${String(next.paidSeats)})
+          `;
+        }
+      }
+      const role = target.role === "owner" ? "owner" : "admin";
+      return { ok: true, org: await loadOrgView(tx, actor.orgId, role, now) };
     });
   } catch {
     return fail("org_unavailable");

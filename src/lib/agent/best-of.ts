@@ -40,6 +40,8 @@ export type RankedAttempt = {
   added: number;
   removed: number;
   files: number;
+  /** The better-ranked attempt that left every file with the same text, said by its name. */
+  sameAs?: string;
 };
 
 export type Attempts = {
@@ -75,6 +77,14 @@ function size(run: BackgroundRun) {
   return { added, removed, files: new Set(edits.map((edit) => edit.path)).size };
 }
 
+/** What an attempt leaves in each file it changes, to tell two that did the same. A change whose texts are gone is like no other. */
+function outcome(run: BackgroundRun): string {
+  const edits = pendingEdits(run);
+  if (edits.length === 0 || edits.some((edit) => edit.trimmed)) return run.id;
+  const left = new Map(edits.map((edit) => [edit.path, edit.deleted ? null : edit.newText]));
+  return JSON.stringify([...left].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 function reasonFor(a: Omit<RankedAttempt, "rank" | "reason">): string {
   if (a.files === 0) return "Changed nothing.";
   const change = `+${a.added} −${a.removed} in ${plural(a.files, "file")}`;
@@ -83,7 +93,7 @@ function reasonFor(a: Omit<RankedAttempt, "rank" | "reason">): string {
     red.length > 0
       ? `${red.join(", ")} red${a.run.fixed ? " after one fix" : ""}`
       : `${a.passed} ${a.passed === 1 ? "check" : "checks"} passed${a.run.fixed ? " after one fix" : ", first try"}${a.amber > 0 ? `, ${a.amber} amber` : ""}`;
-  return `${checks} · ${change}`;
+  return `${checks} · ${change}${a.sameAs ? ` · the same change as ${a.sameAs}` : ""}`;
 }
 
 /** The attempts of one group, ranked by what the checks earned. */
@@ -112,8 +122,16 @@ export function rankAttempts(group: BackgroundRun[]): Attempts {
       a.added + a.removed - (b.added + b.removed) ||
       (a.run.group?.index ?? 0) - (b.run.group?.index ?? 0),
   );
+  const first = new Map<string, string>();
+  const ranked = scored.map((a, i) => {
+    const key = outcome(a.run);
+    const sameAs = first.get(key);
+    if (!sameAs) first.set(key, attempt(a.run));
+    const one = { ...a, ...(sameAs ? { sameAs } : {}) };
+    return { ...one, rank: i + 1, reason: reasonFor(one) };
+  });
   return {
-    ranked: scored.map((a, i) => ({ ...a, rank: i + 1, reason: reasonFor(a) })),
+    ranked,
     unfinished,
     live,
   };
@@ -140,6 +158,8 @@ export function bestLine(attempts: Attempts): string {
   if (best.red > 0)
     return `None is clear. ${attempt(best.run)} has the fewest red checks (${best.red}): open it to fix the rest, or compare.`;
   if (clear.length === 1) return `${attempt(best.run)} is the only one with every check clear.`;
+  if (clear.length === ranked.length && clear.slice(1).every((a) => a.sameAs === attempt(best.run)))
+    return `${clear.length} attempts are clear, and they made the same change. Open ${attempt(best.run)}.`;
   const next = ranked[1]!;
   const why =
     Number(best.run.fixed) < Number(next.run.fixed)

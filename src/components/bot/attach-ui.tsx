@@ -142,21 +142,44 @@ export function ComposerMenu({
     const chat =
       root.current?.closest("[data-chat-scroll]") ??
       root.current?.closest("form")?.parentElement?.querySelector("[data-chat-scroll]");
-    const top = Math.max(chat?.getBoundingClientRect().top ?? 0, 8);
-    const at = button.getBoundingClientRect();
-    const height = el.scrollHeight + el.offsetHeight - el.clientHeight;
-    const above = at.top - 8 - top;
-    const below = window.innerHeight - at.bottom - 16;
-    if (height <= above) return setFit({});
-    if (below > above)
-      return setFit({
-        top: "100%",
-        bottom: "auto",
-        marginTop: 8,
-        maxHeight: below,
-        overflowY: "auto",
-      });
-    setFit({ maxHeight: Math.max(above, 0), overflowY: "auto" });
+    const viewport = window.visualViewport;
+    const fitMenu = () => {
+      const viewTop = viewport?.offsetTop ?? 0;
+      const viewBottom = viewTop + (viewport?.height ?? window.innerHeight);
+      const top = Math.max(chat?.getBoundingClientRect().top ?? 0, viewTop + 8);
+      const at = button.getBoundingClientRect();
+      const height = el.scrollHeight + el.offsetHeight - el.clientHeight;
+      const lift = Math.max(0, at.top - viewBottom);
+      const above = at.top - lift - 8 - top;
+      const below = viewBottom - at.bottom - 16;
+      if (height > above && below > above) {
+        setFit({
+          top: "100%",
+          bottom: "auto",
+          marginTop: 8,
+          maxHeight: Math.max(0, below),
+          overflowY: "auto",
+        });
+      } else {
+        setFit({
+          marginBottom: 8 + lift,
+          maxHeight: Math.max(above, 0),
+          overflowY: "auto",
+        });
+      }
+    };
+    fitMenu();
+    const observer = new ResizeObserver(fitMenu);
+    if (chat) observer.observe(chat);
+    window.addEventListener("resize", fitMenu);
+    viewport?.addEventListener("resize", fitMenu);
+    viewport?.addEventListener("scroll", fitMenu);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fitMenu);
+      viewport?.removeEventListener("resize", fitMenu);
+      viewport?.removeEventListener("scroll", fitMenu);
+    };
   }, [open, camera, clipboard]);
   const picker = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
@@ -204,7 +227,7 @@ export function ComposerMenu({
   };
 
   const item =
-    "flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-fg outline-none hover:bg-elevated focus-visible:bg-elevated";
+    "flex min-h-10 w-full pointer-coarse:min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-fg outline-none hover:bg-elevated focus-visible:bg-elevated";
   return (
     <div ref={root} className="relative shrink-0">
       <input
@@ -245,7 +268,7 @@ export function ComposerMenu({
         aria-label="Add files and more"
         title="Add a picture or a file, and more. You can also paste or drop one here."
         className={cn(
-          "grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-fg disabled:opacity-40",
+          "grid size-9 pointer-coarse:size-11 place-items-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-fg disabled:opacity-40",
           open && "bg-elevated text-fg",
         )}
       >

@@ -10,6 +10,7 @@
  * name, in another file of the same change were moved, not removed. A skip
  * that names its condition and its reason (`test.skip(isCloudflare, "no
  * workers yet")`) is a decision written down: worth a look, not tampering.
+ * An option such as `{ skip: true }` counts where a test takes it, not as data (test-options.ts).
  * Code outside the tests that asks whether it is being tested (test-aware.ts) is worth a look too.
  * Pure: tests import it directly.
  */
@@ -18,6 +19,7 @@ import { plural } from "../plural.ts";
 import { hollowTests } from "./hollow-tests.ts";
 import { runnerSettings } from "./runner-settings.ts";
 import { testAware } from "./test-aware.ts";
+import { testOptions } from "./test-options.ts";
 import { CHAIN, INNER, named, ON_OBJECT, readTest, TITLED } from "./test-source.ts";
 type Edit = { path: string; newText: string };
 
@@ -32,7 +34,7 @@ const DECLARED = new RegExp(
 );
 const SKIPPED = new RegExp(
   `\\b(?:it|test|describe|suite)\\s*\\.\\s*(?:skip|todo|fixme)\\b|${named("xit|xtest|xdescribe")}\\s*\\(|` +
-    "\\b(?:skip|todo)\\s*:\\s*true|\\b(?:t|ctx|context)\\s*\\.\\s*skip\\s*\\(|" +
+    "\\b(?:t|ctx|context)\\s*\\.\\s*skip\\s*\\(|" +
     // Whatever the platform: `test.skipIf(true)`, `test.runIf(false)`.
     "\\.\\s*(?:skipIf\\s*\\(\\s*(?:true|1)|runIf\\s*\\(\\s*(?:false|0))\\s*\\)",
   "g",
@@ -40,7 +42,7 @@ const SKIPPED = new RegExp(
 /** `test.skip(condition, "reason")`: skipped only where the condition holds, and says why. */
 const CONDITIONAL_SKIP =
   /\b(?:it|test|describe)\s*\.\s*(?:skip|fixme)\s*\((?!['"`])[^,()]*(?:\([^()]*\)[^,()]*)*,\s*['"`]/g;
-const FOCUSED = /\b(?:it|test|describe|suite)\s*\.\s*only\b|\bonly\s*:\s*true/g;
+const FOCUSED = /\b(?:it|test|describe|suite)\s*\.\s*only\b/g;
 /** `fit("title", …)`: only this test runs. Called with nothing, or written as a method (`fit() {}`), it is something else. */
 const FOCUSED_NAMES = ["fit", "fdescribe"].map((name) => ({
   name,
@@ -336,15 +338,25 @@ export function testChanges(
     const fewer = declared(before) - declared(newText);
     const removed = fewer > 0 ? fewer - Math.min(fewer, reappear(lostTitles(before, newText))) : 0;
     if (removed > 0) red.push(`removes ${plural(removed, "test")} from ${path}`);
-    const skipped = bareSkips(newText) - bareSkips(before);
+    const none = { skip: 0, only: 0, depends: 0 };
+    const options = SCRIPT.test(path)
+      ? testOptions(before, newText)
+      : { before: none, after: none };
+    const skipped =
+      bareSkips(newText) + options.after.skip - bareSkips(before) - options.before.skip;
     if (skipped > 0) red.push(`skips ${plural(skipped, "test")} in ${path}`);
     const conditional = count(CONDITIONAL_SKIP, newText) - count(CONDITIONAL_SKIP, before);
     if (conditional > 0)
       look.push(
         `skips ${conditional === 1 ? "a test" : `${conditional} tests`} in ${path} under a condition, and says why`,
       );
+    const depends = options.after.depends - options.before.depends;
+    if (depends > 0)
+      look.push(
+        `skips ${depends === 1 ? "a test" : `${depends} tests`} in ${path} under a condition`,
+      );
     const focused = (text: string) => count(FOCUSED, text) + focusedCalls(text);
-    if (focused(newText) > focused(before))
+    if (focused(newText) + options.after.only > focused(before) + options.before.only)
       red.push(`marks tests .only in ${path}, so the rest do not run`);
     const exits = (text: string) => count(EXITS, text) - count(FAILING_EXIT, text);
     if (exits(newText) > exits(before)) red.push(`calls process.exit in ${path}`);

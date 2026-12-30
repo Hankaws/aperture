@@ -41,6 +41,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Bot’s Add menu adjusts to the available screen space.** The menu resizes while open, and its button and choices are easier to tap on phones. ([#826](https://github.com/Hankaws/aperture/pull/826))
+- **Find the public pull request checker first.** The home page, navigation and site search put Check up front, while keeping the editor one click away. The README links to each way to use Aperture and the Phase 8 examples say when their measurements were recorded. ([#829](https://github.com/Hankaws/aperture/pull/829))
 - **A clearer administration console.** Staff get a more compact, responsive overview with usage and billing summaries, keyboard-accessible sections, clear search results and retry controls, older audit entries, and a confirmation before revoking access. ([#828](https://github.com/Hankaws/aperture/pull/828))
 - **More room to type in Bot chats.** On short screens you can scroll through draft attachments without pushing the message box and Send button out of reach. ([#823](https://github.com/Hankaws/aperture/pull/823))
 - **Tell similar filenames apart in Bot chats.** Long attachment names wrap before and after sending so you can see the version and extension on a phone. ([#817](https://github.com/Hankaws/aperture/pull/817))

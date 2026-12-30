@@ -685,6 +685,57 @@ try {
     await page.keyboard.press("Control+j");
     const bot = page.getByRole("dialog", { name: /over this page/ });
     const botDraft = bot.getByRole("textbox", { name: /^Message to / });
+    // An open menu needs to refit both when the available height shrinks and when it returns.
+    const addFiles = bot.getByRole("button", { name: "Add files and more", exact: true });
+    const addMenu = bot.getByRole("menu", { name: "Add files and more" });
+    await addFiles.tap();
+    await addMenu.getByRole("menuitem", { name: "Take a photo" }).waitFor();
+    const addBox = await addFiles.boundingBox();
+    check(
+      addBox &&
+        Math.min(addBox.width, addBox.height) >= 43.99 &&
+        (await addMenu
+          .locator('[role^="menuitem"]')
+          .evaluateAll((items) =>
+            items.every((item) => item.getBoundingClientRect().height >= 43.99),
+          )),
+      "the bot Add button and menu choices have 44px touch targets",
+    );
+    await page.setViewportSize({ width: 360, height: 340 });
+    check(
+      await eventually(page, () =>
+        addMenu.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            box.top >= 7 &&
+            box.bottom <= window.innerHeight &&
+            el.scrollHeight > el.clientHeight &&
+            el.clientHeight >= 44
+          );
+        }),
+      ),
+      "the open bot menu fits a short phone and scrolls",
+    );
+    await page.keyboard.press("End");
+    check(
+      await addMenu.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const item = document.activeElement.getBoundingClientRect();
+        return (
+          el.contains(document.activeElement) && item.top >= box.top && item.bottom <= box.bottom
+        );
+      }),
+      "the last bot menu choice is reachable on a short screen",
+    );
+    await page.setViewportSize({ width: 360, height: 640 });
+    check(
+      await eventually(page, () =>
+        addMenu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+      ),
+      "the bot menu uses the extra space when the screen grows",
+    );
+    await page.keyboard.press("Escape");
+    await addMenu.waitFor({ state: "hidden" });
     await botDraft.fill("Check this note");
     const picker = bot.locator('input[type="file"][multiple]');
     const note = (name) => ({ name, mimeType: "text/plain", buffer: Buffer.from("sample") });
@@ -1031,6 +1082,34 @@ try {
       hrefs.length > 0 && hrefs.every((href) => href === "/app"),
       `"Open the editor" goes straight to /app (${hrefs.join(", ")})`,
     );
+    const primary = page.locator("main .mo-hero-cta");
+    check(
+      (await primary.getAttribute("href")) === "/check" &&
+        (await primary.innerText()) === "Check a pull request",
+      "the home page promotes the public checker as its primary action",
+    );
+    check(
+      (await page
+        .getByRole("navigation", { name: "Sections" })
+        .getByRole("link", { name: "Check", exact: true })
+        .getAttribute("href")) === "/check",
+      "desktop navigation links directly to the public checker",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    check(
+      (await page
+        .getByRole("navigation", { name: "Pages" })
+        .getByRole("link", { name: "Check", exact: true })
+        .getAttribute("href")) === "/check",
+      "mobile navigation links directly to the public checker",
+    );
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("link", { name: "Check", exact: true })
+      .click();
+    await page.waitForURL(`${base}/check`);
+    await page.setViewportSize({ width: 1440, height: 900 });
     for (const [path, title] of [
       ["/app", "Editor · Aperture"],
       ["/benchmark", "Benchmark · Aperture"],

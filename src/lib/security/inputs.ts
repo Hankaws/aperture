@@ -91,7 +91,25 @@ export const teamOrgRoleInput = z.object({
 });
 export const teamOrgSeatsInput = z.object({ seats: z.number().int() });
 export const teamOrgNameInput = z.object({ name: text(200).min(1) });
-export const teamOrgEventsInput = z.object({ before: z.number().int().positive().optional() });
+export const teamOrgEventsInput = z.object({
+  before: z.number().int().positive().optional(),
+  /** One kind of change, or every kind. */
+  action: z
+    .enum([
+      "created",
+      "renamed",
+      "added",
+      "removed",
+      "left",
+      "account_deleted",
+      "role",
+      "seats",
+      "seats_paid",
+    ])
+    .optional(),
+  /** Part of the email of whoever made the change or whom it was about. */
+  q: z.string().max(100).optional(),
+});
 export const providerInput = z.enum(PROVIDERS);
 export const modelSourceInput = z.enum(["hosted", "custom", "local", ...PROVIDERS]);
 

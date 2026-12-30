@@ -1776,6 +1776,24 @@ try {
       await waiting(first, second, "Patch to .aperture.md"),
       "changes that do not fit together wait side by side, each with a name of its own",
     );
+    await page.getByRole("button", { name: "Agent board" }).first().click();
+    await page.getByRole("button", { name: "Compare" }).click();
+    const [left, right] = ["Left run", "Right run"].map((name) => page.getByLabel(name));
+    const compared = () =>
+      Promise.all(
+        [left, right].map((side) => side.evaluate((el) => el.selectedOptions[0]?.textContent)),
+      );
+    const options = await left.locator("option").allTextContents();
+    const [onLeft, onRight] = await compared();
+    await left.selectOption({ label: onRight });
+    const changed = await compared();
+    check(
+      [...options].sort().join() === ["Patch to .aperture.md", first, second].sort().join() &&
+        onLeft !== onRight &&
+        changed.join() === [onRight, onLeft].join(),
+      `the board tells two of the same name apart, and never compares a run with itself (${changed.join(" | ")})`,
+    );
+    await page.getByRole("button", { name: "Close the board" }).click();
     await strip.getByText(/^Safe to apply/).waitFor({ timeout: 30_000 });
     check(
       (await page.locator("[data-staged-verdict]").count()) === 1 &&

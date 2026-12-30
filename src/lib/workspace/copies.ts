@@ -6,7 +6,7 @@
  * gets its own copy. Applying one copy leaves the others waiting, and drops
  * only those it takes the place of (`keepSet`).
  */
-import { groupRuns, runTitle } from "./board.ts";
+import { groupRuns, runTitle, type BoardRun } from "./board.ts";
 import { fitEdits } from "./fit.ts";
 import { LESSONS_PATH } from "./lessons.ts";
 import type { ChatMessage, ProposedEdit } from "./types";
@@ -186,6 +186,27 @@ export function copyName(
   const label = copies.find((copy) => copy.id === id)?.label ?? labelOf(messages, id);
   const more = tasksOn(messages, id).length - 1;
   return more > 0 ? `${label} + ${more} more` : label;
+}
+
+/**
+ * What to call each run in a list of them, by its id: as the review strip calls its copy, when it has that
+ * to itself. A name that is taken gets a number, the oldest run goes first.
+ */
+export function runNames(
+  runs: Array<Pick<BoardRun, "id" | "title" | "startedAt" | "copyId">>,
+  copies: Array<Pick<RunCopy, "id" | "label">>,
+): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const run of [...runs].sort((a, b) => a.startedAt - b.startedAt)) {
+    const alone = !runs.some((other) => other !== run && other.copyId === run.copyId);
+    const label =
+      (alone && copies.find((copy) => copy.id === run.copyId)?.label) || copyLabel(run.title);
+    const taken = [...names.values()];
+    let free = label;
+    for (let n = 2; taken.includes(free); n += 1) free = `${label} (${n})`;
+    names.set(run.id, free);
+  }
+  return names;
 }
 
 /** “A”, “A” and “B”, or “A”, “B” and 2 more. */

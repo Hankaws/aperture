@@ -1846,6 +1846,18 @@ try {
     await ready.waitFor({ timeout: 15_000 });
     await card.getByRole("button", { name: "Keep this" }).click();
     await card.getByText(/^Applied to your files/).waitFor({ timeout: 5_000 });
+    // The same change, undone and applied again in Composer: the bot's card keeps up.
+    const says = (words) =>
+      eventually(page, async () => (await card.getByText(words).count()) === 1, 20_000);
+    // Both buttons are under the bot's panel at this width, so they are pressed without the mouse.
+    await page.getByRole("button", { name: "Undo last" }).press("Enter");
+    const undone = await says(/^Ready: 1 file changed/);
+    // Composer's own Apply comes before the card's on the page.
+    await page.getByRole("button", { name: "Apply", exact: true }).first().press("Enter");
+    check(
+      undone && (await says(/^Applied to your files/)),
+      "its card knows when that change is undone or applied in Composer",
+    );
     await page.keyboard.press("Escape");
     await page
       .locator(".file-tree")

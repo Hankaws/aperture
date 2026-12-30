@@ -36,7 +36,7 @@ test("a hand-off is followed from Composer starting to the person's Apply", () =
     "active",
   ]);
 
-  view = handoffView(at({ staged: ["a"], checks: "clear" }), 4, "applied");
+  view = handoffView(at({ replies: 5 }), 4, "applied");
   assert.equal(view.stage, "applied");
   assert.deepEqual(states(at({}), 4, "applied"), ["done", "done", "done", "done"]);
   assert.equal(handoffView(at({}), 4, "discarded").stage, "discarded");
@@ -73,7 +73,20 @@ test("while another change is on screen the bot says so, and calls it neither re
   assert.deepEqual(states(aside), ["done", "done", "todo", "todo"]);
   assert.equal(handoffView({ ...aside, checks: "failed" }, 4).stage, "aside");
   assert.equal(handoffView({ ...aside, running: true }, 4).stage, "working");
-  assert.equal(handoffView(aside, 4, "applied").stage, "applied");
+});
+
+test("a change settled in Composer itself is over for the bot too, and waits again after an Undo", () => {
+  const settled = at({ replies: 5, latest: "I raised it.", ended: "applied" });
+  assert.equal(handoffView(settled, 4).stage, "applied");
+  assert.deepEqual(states(settled), ["done", "done", "done", "done"]);
+  assert.equal(handoffView({ ...settled, ended: "discarded" }, 4).stage, "discarded");
+  // What the chat says goes before what was pressed here, and what was pressed is left once the chat is cleared.
+  assert.equal(handoffView(settled, 4, "discarded").stage, "applied");
+  assert.equal(handoffView({ ...settled, ended: null }, 4, "applied").stage, "applied");
+  // Applied here, then undone: it is there to apply again, on screen or not.
+  const again = at({ staged: ["a"], checks: "clear", replies: 5 });
+  assert.equal(handoffView(again, 4, "applied").stage, "ready");
+  assert.equal(handoffView(at({ aside: true }), 4, "applied").stage, "aside");
 });
 
 test("Composer answering without a change is told apart from not having started", () => {

@@ -55,7 +55,9 @@ export async function connectedToolJourney(browser, base, owner, { model, tools 
     model.will(callTool("mcp_call", call), answer("No plan."), answer("That is all."));
     await compose(page, task, keys);
   };
-  const card = page.getByRole("listitem").filter({ hasText: "Tracker / create_issue" }).last();
+  const cardIn = (tab) =>
+    tab.getByRole("listitem").filter({ hasText: "Tracker / create_issue" }).last();
+  const card = cardIn(page);
   const confirm = card.getByRole("button", { name: "Confirm" });
   const sent = () => tools.calls.map((call) => [call.name, call.arguments, call.key]);
   const created = ["create_issue", ISSUE, `Bearer ${TOKEN}`];
@@ -131,10 +133,39 @@ export async function connectedToolJourney(browser, base, owner, { model, tools 
   tools.holds = false;
   console.log("A write that went out was not offered again after a reload.");
 
+  // Both open tabs show the request. Allowed in both at once, it goes out once, and a no after
+  // that takes nothing back.
+  await send("Enter", "create_issue", ISSUE);
+  await confirm.waitFor();
+  const second = await page.context().newPage();
+  await second.goto(base + "/app", { waitUntil: "load" });
+  const pressed = [confirm, cardIn(second).getByRole("button", { name: "Confirm" })];
+  await pressed[1].waitFor();
+  tools.holds = true;
+  // Pressed on the page itself: a click waits for its tab to be in front.
+  await Promise.all(pressed.map((button) => button.evaluate((element) => element.click())));
+  await waitFor("The write did not go out", async () => assert.equal(tools.calls.length, 3));
+  for (const button of pressed) await button.waitFor({ state: "detached" });
+  // The tab that sent it waits for the answer. The other says how it stands, without a guess.
+  await waitFor("The other tab does not say that the write went out", async () => {
+    const says = [page, second].map((tab) =>
+      cardIn(tab).getByText("This went to Tracker and no answer has come back").count(),
+    );
+    assert.deepEqual((await Promise.all(says)).sort(), [0, 1]);
+  });
+  assert.equal(tools.calls.length, 3, "A write allowed in two tabs went out twice");
+  tools.release();
+  for (const tab of [page, second])
+    await cardIn(tab).getByText("create_issue is done (3).").waitFor();
+  assert.equal(tools.calls.length, 3);
+  tools.holds = false;
+  await second.close();
+  console.log("A write allowed in two tabs went out once, and both showed what came of it.");
+
   // A read needs nobody. In the background a write is not sent, and the reply says so.
   await mode(page).selectOption("autonomous");
   await send("Control+Shift+Enter", "search_issues", { query: "page 2" }, "Find the issue");
-  await waitFor("The read did not run", async () => assert.equal(tools.calls.length, 3));
+  await waitFor("The read did not run", async () => assert.equal(tools.calls.length, 4));
   assert.deepEqual(sent().at(-1), ["search_issues", { query: "page 2" }, `Bearer ${TOKEN}`]);
   // It has asked the model what to do next, or it would take what the next run is planned to get.
   await waitFor("The first run did not go on", async () =>
@@ -151,7 +182,7 @@ export async function connectedToolJourney(browser, base, owner, { model, tools 
   await page
     .getByText("Not sent: Tracker / create_issue (nobody was there to allow it).")
     .waitFor();
-  assert.equal(tools.calls.length, 3, "A background run wrote through a tool by itself");
+  assert.equal(tools.calls.length, 4, "A background run wrote through a tool by itself");
   console.log("A background run read through the tool, and said which write it did not send.");
 
   await page.context().close();

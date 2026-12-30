@@ -154,6 +154,8 @@ export type ChatMessage = {
   lesson?: "up" | "down";
   /** The turn stopped on an error before it finished: no rating, and Retry when `retry` is set. */
   failed?: true;
+  /** A tab of this browser is working on this answer (`agent/at-work.ts`). */
+  atWork?: true;
   /** What to send again, for a send the person made (not a follow-up the editor chained). */
   retry?: RetrySend;
   /** On a user message: images they attached, such as a screenshot (`agent/images.ts`). Older ones are not saved. */

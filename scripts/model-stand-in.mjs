@@ -118,11 +118,13 @@ export async function startModelStandIn(port = 0) {
 /**
  * An MCP server with one tool that reads and one that writes. `calls` lists each tool
  * call: its name, its arguments and the caller's key. While `holds` is set it takes calls
- * and never answers. `close` takes it down, and `open` brings it back at the same address.
+ * and answers none before `release`. `close` takes it down, and `open` brings it back at the same address.
  */
 export async function startToolStandIn() {
   const calls = [];
+  const held = [];
   const standIn = { calls, holds: false };
+  standIn.release = () => held.splice(0).forEach((answer) => answer());
   const tools = [
     { name: "search_issues", annotations: { readOnlyHint: true } },
     { name: "create_issue", description: "Creates an issue." },
@@ -133,7 +135,7 @@ export async function startToolStandIn() {
     const { id, method, params } = JSON.parse(raw);
     if (method === "tools/call") {
       calls.push({ ...params, key: request.headers.authorization });
-      if (standIn.holds) return;
+      if (standIn.holds) await new Promise((resolve) => held.push(resolve));
     }
     const text = `${params.name} is done (${calls.length}).`;
     const result = method === "tools/list" ? { tools } : { content: [{ type: "text", text }] };

@@ -1,0 +1,452 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { after, afterEach, before, beforeEach, test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import type { Sql } from "../db.ts";
+import { setSharedCount } from "../security/rate-limit.ts";
+import { hostedResult, HOSTED_CONTEXT, pullEvent, statusDescription } from "./hosted-check.ts";
+import {
+  checkNow,
+  handleHook,
+  leaveGithub,
+  listHosted,
+  turnOff,
+  turnOn,
+  type HostedDeps,
+} from "./hosted-check.server.ts";
+
+/**
+ * The hosted check from GitHub's message to the status and the comment, against a real database
+ * and a stand-in for GitHub. Nothing here reaches the network.
+ */
+
+const SITE = "https://aperture.test";
+const SHA = "a".repeat(40);
+const NEXT = "b".repeat(40);
+const realFetch = globalThis.fetch;
+let db: PGlite;
+let sql: Sql;
+
+const diffOf = (path: string, lines: string[]) =>
+  `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}\n`).join("")}`;
+const CLEAN = ["export function sum(a: number, b: number): number {", "  return a + b;", "}"];
+const BROKEN = ["export function sum(a: number, b: number: number {", "  return a + ;", "}"];
+
+type Call = { method: string; path: string; body: Record<string, any> | null };
+
+/** GitHub, as far as the check uses it. */
+class FakeGithub {
+  calls: Call[] = [];
+  heads = [SHA];
+  lines = CLEAN;
+  path = "src/sum.ts";
+  /** Status for reading a file of the project, when not found or not answered. */
+  files: Record<string, string | number> = {};
+  otherFiles = 404;
+  admin = true;
+  hooks: Array<{ id: number; config: { url: string; secret?: string } }> = [];
+  rulesets: Array<{ id: number; name: string }> = [];
+  ruleAnswer = 201;
+  hookAnswer = 201;
+  statusAnswer = 201;
+  comments = new Map<number, string>();
+  state = "open";
+  hang = false;
+  private next = 100;
+
+  install() {
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      assert.equal(url.origin, "https://api.github.com");
+      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer gh-token");
+      const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+      this.calls.push({ method, path: url.pathname, body });
+      return this.answer(method, url, body, new Headers(init?.headers).get("accept") ?? "");
+    }) as typeof fetch;
+  }
+
+  answer(method: string, url: URL, body: any, accept: string): Response | Promise<Response> {
+    const json = (status: number, value: unknown) => Response.json(value, { status });
+    const gone = () => new Response(null, { status: 204 });
+    const path = url.pathname.replace("/repos/acme/app", "");
+    if (path === "")
+      return json(200, {
+        id: 7,
+        full_name: "acme/app",
+        private: true,
+        permissions: { admin: this.admin },
+      });
+    if (path === "/hooks" && method === "GET") return json(200, this.hooks);
+    if (path === "/hooks") {
+      if (this.hookAnswer !== 201) return json(this.hookAnswer, { message: "no" });
+      const hook = { id: this.next++, config: body.config };
+      this.hooks.push(hook);
+      return json(201, hook);
+    }
+    if (path.startsWith("/hooks/")) {
+      const id = Number(path.split("/")[2]);
+      const hook = this.hooks.find((h) => h.id === id);
+      if (!hook) return json(404, {});
+      if (method === "GET") return json(200, hook);
+      this.hooks = this.hooks.filter((h) => h !== hook);
+      return gone();
+    }
+    if (path === "/rulesets" && method === "GET") return json(200, this.rulesets);
+    if (path === "/rulesets") {
+      if (this.ruleAnswer !== 201) return json(this.ruleAnswer, { message: "Upgrade" });
+      const rule = { id: this.next++, name: body.name };
+      this.rulesets.push(rule);
+      return json(201, rule);
+    }
+    if (path.startsWith("/rulesets/")) {
+      const id = Number(path.split("/")[2]);
+      if (method === "PUT") return json(200, { id });
+      this.rulesets = this.rulesets.filter((r) => r.id !== id);
+      return gone();
+    }
+    if (path.startsWith("/statuses/")) return json(this.statusAnswer, {});
+    if (/^\/pulls\/\d+$/.test(path)) {
+      if (this.hang) return new Promise(() => {});
+      if (accept.includes("diff")) return new Response(diffOf(this.path, this.lines));
+      const head = this.heads.length > 1 ? this.heads.shift() : this.heads[0];
+      return json(200, {
+        title: "Add sum",
+        body: "",
+        state: this.state,
+        user: { login: "ann" },
+        head: { sha: head },
+        base: { repo: { default_branch: "main" } },
+      });
+    }
+    if (path.startsWith("/contents/")) {
+      const file = decodeURIComponent(path.slice("/contents/".length));
+      const held = this.files[file] ?? (file === this.path ? this.lines.join("\n") : undefined);
+      if (typeof held === "string")
+        return new Response(held, {
+          headers: { "content-type": "application/vnd.github.raw+json; charset=utf-8" },
+        });
+      return json(held ?? this.otherFiles, { message: "x" });
+    }
+    if (/^\/issues\/\d+\/comments$/.test(path)) {
+      const id = this.next++;
+      this.comments.set(id, body.body);
+      return json(201, { id });
+    }
+    if (path.startsWith("/issues/comments/")) {
+      const id = Number(path.split("/")[3]);
+      if (!this.comments.has(id)) return json(404, {});
+      this.comments.set(id, body.body);
+      return json(200, { id });
+    }
+    throw new Error(`Not expected: ${method} ${url.href}`);
+  }
+
+  statuses() {
+    return this.calls
+      .filter((c) => c.path.includes("/statuses/"))
+      .map((c) => ({ sha: c.path.split("/").at(-1), ...c.body }) as Record<string, any>);
+  }
+}
+
+let github: FakeGithub;
+let deps: HostedDeps;
+let users = 0;
+
+async function person(plan: string): Promise<string> {
+  const id = `hosted_${plan}_${users++}`;
+  await db.query(
+    `insert into "user" ("id","name","email","emailVerified") values ($1,'Test',$1 || '@example.test',true)`,
+    [id],
+  );
+  await db.query("insert into user_settings(user_id, plan) values ($1, $2)", [id, plan]);
+  return id;
+}
+
+before(async () => {
+  setSharedCount(null);
+  process.env.BETTER_AUTH_SECRET ??= "a-secret-for-the-tests-that-is-long-enough";
+  db = new PGlite();
+  const dir = new URL("../../../migrations/", import.meta.url);
+  for (const file of (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort())
+    await db.exec(await readFile(new URL(file, dir), "utf8"));
+  const run = async (text: string, values: unknown[]) => (await db.query(text, values)).rows;
+  const tag = (strings: TemplateStringsArray, ...values: unknown[]) =>
+    run(
+      strings.reduce((text, part, i) => `${text}$${i}${part}`),
+      values,
+    );
+  sql = Object.assign(tag, {
+    query: (t: string, p: unknown[] = []) => run(t, p),
+  }) as unknown as Sql;
+});
+after(() => db.close());
+beforeEach(async () => {
+  await db.query("delete from hosted_check_repos");
+  github = new FakeGithub();
+  github.install();
+  deps = {
+    sql,
+    site: SITE,
+    token: async () => "gh-token",
+    env: { APERTURE_DEPLOYMENT_MODE: "hosted" },
+    wait: async () => {},
+  };
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+const message = (over: Record<string, unknown> = {}) => ({
+  action: "synchronize",
+  number: 3,
+  repository: { id: 7, full_name: "acme/app", private: true },
+  pull_request: { head: { sha: SHA } },
+  ...over,
+});
+
+/** Sends GitHub's message to the one webhook there is, and waits for the check. */
+async function push(
+  payload: unknown = message(),
+  change: { secret?: string; event?: string } = {},
+) {
+  const { url, secret } = github.hooks.at(-1)!.config;
+  const body = JSON.stringify(payload);
+  const signature = createHmac("sha256", change.secret ?? secret!)
+    .update(body)
+    .digest("hex");
+  const work: Promise<unknown>[] = [];
+  const res = await handleHook(
+    deps,
+    new Request(url, {
+      method: "POST",
+      body,
+      headers: {
+        "x-github-event": change.event ?? "pull_request",
+        "x-hub-signature-256": `sha256=${signature}`,
+      },
+    }),
+    (p) => work.push(p),
+  );
+  await Promise.all(work);
+  return { status: res.status, started: work.length };
+}
+
+async function on(plan = "pro", block = false) {
+  const user = await person(plan);
+  const done = await turnOn(deps, user, { repo: "acme/app", block });
+  assert.equal(done.ok, true, JSON.stringify(done));
+  return user;
+}
+const last = () => github.statuses().at(-1)!;
+
+test("turning it on needs a plan that has it, an admin and a site GitHub can reach", async () => {
+  const hobby = await turnOn(deps, await person("hobby"), { repo: "acme/app", block: false });
+  assert.equal(hobby.ok, false);
+  assert.equal(github.calls.length, 0);
+  const pro = await person("pro");
+  github.admin = false;
+  assert.match(
+    JSON.stringify(await turnOn(deps, pro, { repo: "acme/app", block: false })),
+    /admin/,
+  );
+  const local = { ...deps, site: "http://localhost:8080" };
+  assert.match(
+    JSON.stringify(await turnOn(local, pro, { repo: "acme/app", block: false })),
+    /reach/,
+  );
+  assert.equal((await listHosted(deps, pro)).length, 0);
+});
+
+test("the webhook's secret is sealed, and a second turn on adds no second webhook", async () => {
+  const user = await on("team", true);
+  const [hook] = github.hooks;
+  assert.match(hook!.config.url, /^https:\/\/aperture\.test\/api\/github\/hook\?id=[0-9a-f-]{36}$/);
+  const { rows } = await db.query<{ hook_secret: string }>("select * from hosted_check_repos");
+  assert.ok(!JSON.stringify(rows).includes(hook!.config.secret!));
+  const rule = github.calls.find((c) => c.method === "POST" && c.path.endsWith("/rulesets"))!;
+  assert.equal(rule.body!.rules[0].parameters.required_status_checks[0].context, HOSTED_CONTEXT);
+  await turnOn(deps, user, { repo: "acme/app", block: false });
+  assert.equal(github.hooks.length, 1);
+  assert.equal(github.rulesets.length, 0);
+  assert.equal((await listHosted(deps, user))[0]!.blocks, false);
+});
+
+test("a webhook GitHub refuses leaves nothing on; a refused rule leaves the check on", async () => {
+  const user = await person("pro");
+  github.hookAnswer = 403;
+  assert.equal((await turnOn(deps, user, { repo: "acme/app", block: true })).ok, false);
+  assert.equal((await listHosted(deps, user)).length, 0);
+  github.hookAnswer = 201;
+  github.ruleAnswer = 403;
+  const done = await turnOn(deps, user, { repo: "acme/app", block: true });
+  assert.match(done.ok ? (done.note ?? "") : "", /paid GitHub plan/);
+  assert.equal((await listHosted(deps, user))[0]!.blocks, false);
+});
+
+test("a webhook nobody knows any more goes, another account's stays", async () => {
+  github.hooks.push({ id: 1, config: { url: `${SITE}/api/github/hook?id=gone` } });
+  github.hooks.push({ id: 2, config: { url: "https://ci.example/hook" } });
+  await on();
+  assert.deepEqual(github.hooks.map((h) => h.id).slice(0, 1), [2]);
+  const second = await turnOn(deps, await person("pro"), { repo: "acme/app", block: false });
+  assert.match(JSON.stringify(second), /Somebody else/);
+  assert.equal(github.hooks.length, 2);
+});
+
+test("only a message signed with that repository's secret starts a check", async () => {
+  await on();
+  assert.deepEqual(await push(message(), { secret: "guess" }), { status: 401, started: 0 });
+  assert.deepEqual(await push({ zen: "x" }, { event: "ping" }), { status: 200, started: 0 });
+  assert.deepEqual(await push(message({ action: "labeled" })), { status: 200, started: 0 });
+  const other = message({ repository: { id: 8, full_name: "acme/other", private: true } });
+  assert.deepEqual(await push(other), { status: 200, started: 0 });
+  assert.equal(github.statuses().length, 0);
+  const unknown = await handleHook(
+    deps,
+    new Request(`${SITE}/api/github/hook?id=${crypto.randomUUID()}`, {
+      method: "POST",
+      body: "{}",
+    }),
+    () => assert.fail(),
+  );
+  assert.equal(unknown.status, 404);
+});
+
+test("code that parses is green, says what did not run, and gets no comment", async () => {
+  const user = await on();
+  assert.deepEqual(await push(), { status: 202, started: 1 });
+  assert.deepEqual(
+    github.statuses().map((s) => s.state),
+    ["pending", "success"],
+  );
+  assert.equal(last().context, HOSTED_CONTEXT);
+  assert.match(last().description, /Not run here: .*Types/);
+  assert.equal(last().target_url, undefined, "a private repository has no public page");
+  assert.equal(github.comments.size, 0);
+  const [repo] = await listHosted(deps, user);
+  assert.equal(repo!.pulls[0]!.state, "success");
+});
+
+test("broken code is red with one comment, which the next push writes over", async () => {
+  await on();
+  github.lines = BROKEN;
+  await push();
+  assert.equal(last().state, "failure");
+  assert.equal(github.comments.size, 1);
+  assert.match([...github.comments.values()][0]!, /✗/);
+  github.lines = CLEAN;
+  github.heads = [NEXT];
+  await push();
+  assert.equal(last().state, "success");
+  assert.equal(last().sha, NEXT);
+  assert.equal(github.comments.size, 1);
+  assert.doesNotMatch([...github.comments.values()][0]!, /✗/);
+});
+
+test("an import GitHub did not answer for is an error, one that is not there is red", async () => {
+  await on();
+  github.lines = ['import { x } from "./other";', "export const y = x;"];
+  github.otherFiles = 403;
+  await push();
+  assert.equal(last().state, "error");
+  github.otherFiles = 404;
+  await push();
+  assert.equal(last().state, "failure");
+});
+
+test("a push while the last one is read: the newest is checked, the old one is no pass", async () => {
+  await on();
+  github.heads = [SHA, NEXT];
+  await push();
+  assert.deepEqual(
+    github.statuses().map((s) => [s.sha, s.state]),
+    [
+      [SHA, "pending"],
+      [SHA, "error"],
+      [NEXT, "pending"],
+      [NEXT, "success"],
+    ],
+  );
+});
+
+test("a plan that ended and a check that takes too long are errors, never a pass", async () => {
+  const user = await on();
+  await db.query("update user_settings set plan = 'hobby' where user_id = $1", [user]);
+  await push();
+  assert.equal(last().state, "error");
+  await db.query("update user_settings set plan = 'pro' where user_id = $1", [user]);
+  github.hang = true;
+  deps.runMs = 30;
+  await push();
+  assert.equal(last().state, "error");
+  assert.match(last().description, /too long/);
+});
+
+test("a status GitHub does not take is said in Settings", async () => {
+  const user = await on();
+  github.statusAnswer = 403;
+  await push();
+  const [pull] = (await listHosted(deps, user))[0]!.pulls;
+  assert.equal(pull!.state, "error");
+  assert.match(pull!.summary, /did not take the result/);
+});
+
+test("a public repository's status links to the check", async () => {
+  await on();
+  await push(message({ repository: { id: 7, full_name: "acme/app", private: false } }));
+  assert.match(last().target_url, /^https:\/\/aperture\.test\/check\?pr=/);
+});
+
+test("check now works for an open pull request of one's own repository only", async () => {
+  const user = await on();
+  const { id } = (await listHosted(deps, user))[0]!;
+  const work: Promise<unknown>[] = [];
+  const later = (p: Promise<unknown>) => void work.push(p);
+  assert.equal((await checkNow(deps, await person("pro"), { id, number: 3 }, later)).ok, false);
+  github.state = "closed";
+  assert.equal((await checkNow(deps, user, { id, number: 3 }, later)).ok, false);
+  github.state = "open";
+  assert.equal((await checkNow(deps, user, { id, number: 3 }, later)).ok, true);
+  await Promise.all(work);
+  assert.equal(last().state, "success");
+});
+
+test("turning it off, or leaving GitHub, takes the rule and the webhook away", async () => {
+  const user = await on("pro", true);
+  const { id } = (await listHosted(deps, user))[0]!;
+  await turnOff(deps, await person("pro"), id);
+  assert.equal(github.hooks.length, 1, "another account cannot turn it off");
+  assert.deepEqual(await turnOff(deps, user, id), { ok: true });
+  assert.equal(github.hooks.length + github.rulesets.length, 0);
+
+  await turnOn(deps, user, { repo: "acme/app", block: true });
+  await (
+    await leaveGithub(deps, user)
+  )("gh-token");
+  assert.equal(github.hooks.length + github.rulesets.length, 0);
+  assert.equal((await listHosted(deps, user)).length, 0);
+
+  await turnOn(deps, user, { repo: "acme/app", block: true });
+  const [again] = await listHosted(deps, user);
+  const left = await turnOff({ ...deps, token: async () => null }, user, again!.id);
+  assert.match(left.ok ? (left.note ?? "") : "", /settings\/rules/);
+});
+
+test("which messages are new code, and how long a status may be", () => {
+  assert.equal(pullEvent("pull_request", message())!.headSha, SHA);
+  assert.equal(
+    pullEvent("pull_request", message({ action: "edited", changes: { title: {} } })),
+    null,
+  );
+  assert.ok(pullEvent("pull_request", message({ action: "edited", changes: { base: {} } })));
+  assert.equal(pullEvent("push", message()), null);
+  assert.equal(pullEvent("pull_request", message({ pull_request: { head: { sha: "x" } } })), null);
+  assert.equal(Array.from(statusDescription("é".repeat(200))).length, 140);
+});
+
+test("changed code that was not read is an error, a picture is not", () => {
+  assert.equal(hostedResult([], ["src/big.ts"]).state, "error");
+  assert.equal(hostedResult([], ["logo.png"]).state, "success");
+});

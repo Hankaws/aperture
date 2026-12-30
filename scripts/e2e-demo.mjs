@@ -672,6 +672,57 @@ try {
     await page.keyboard.press("Control+j");
     const bot = page.getByRole("dialog", { name: /over this page/ });
     const botDraft = bot.getByRole("textbox", { name: /^Message to / });
+    // An open menu needs to refit both when the available height shrinks and when it returns.
+    const addFiles = bot.getByRole("button", { name: "Add files and more", exact: true });
+    const addMenu = bot.getByRole("menu", { name: "Add files and more" });
+    await addFiles.tap();
+    await addMenu.getByRole("menuitem", { name: "Take a photo" }).waitFor();
+    const addBox = await addFiles.boundingBox();
+    check(
+      addBox &&
+        Math.min(addBox.width, addBox.height) >= 43.99 &&
+        (await addMenu
+          .locator('[role^="menuitem"]')
+          .evaluateAll((items) =>
+            items.every((item) => item.getBoundingClientRect().height >= 43.99),
+          )),
+      "the bot Add button and menu choices have 44px touch targets",
+    );
+    await page.setViewportSize({ width: 360, height: 340 });
+    check(
+      await eventually(page, () =>
+        addMenu.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            box.top >= 7 &&
+            box.bottom <= window.innerHeight &&
+            el.scrollHeight > el.clientHeight &&
+            el.clientHeight >= 44
+          );
+        }),
+      ),
+      "the open bot menu fits a short phone and scrolls",
+    );
+    await page.keyboard.press("End");
+    check(
+      await addMenu.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const item = document.activeElement.getBoundingClientRect();
+        return (
+          el.contains(document.activeElement) && item.top >= box.top && item.bottom <= box.bottom
+        );
+      }),
+      "the last bot menu choice is reachable on a short screen",
+    );
+    await page.setViewportSize({ width: 360, height: 640 });
+    check(
+      await eventually(page, () =>
+        addMenu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+      ),
+      "the bot menu uses the extra space when the screen grows",
+    );
+    await page.keyboard.press("Escape");
+    await addMenu.waitFor({ state: "hidden" });
     await botDraft.fill("Check this note");
     const picker = bot.locator('input[type="file"][multiple]');
     const note = (name) => ({ name, mimeType: "text/plain", buffer: Buffer.from("sample") });
@@ -706,6 +757,77 @@ try {
       "cancelling bot photos keeps the draft and chosen text file ready to send",
     );
     await removeKeep.tap();
+    // The only difference between these two attachments is at the end.
+    const prefix = "projectnotes".repeat(5);
+    const versions = [`${prefix}-draft.txt`, `${prefix}-final.txt`];
+    await picker.setInputFiles(versions.map(note));
+    const filesToSend = bot.getByRole("list", { name: "Files to send" });
+    const removeVersion = (name) =>
+      filesToSend.getByRole("button", { name: `Remove ${name}`, exact: true });
+    await removeVersion(versions[1]).waitFor();
+    for (const name of versions) {
+      const fits = await filesToSend.getByText(name, { exact: true }).evaluate((label) => {
+        const rect = label.getBoundingClientRect();
+        const button = label.closest("li").querySelector("button").getBoundingClientRect();
+        return (
+          label.scrollWidth <= label.clientWidth + 1 &&
+          label.scrollHeight <= label.clientHeight + 1 &&
+          rect.left >= 0 &&
+          rect.right <= button.left &&
+          button.right <= window.innerWidth
+        );
+      });
+      check(
+        fits,
+        `the phone shows the full ${name.slice(prefix.length)} filename and its remove button`,
+      );
+    }
+    // Keep the message and Send in reach when the keyboard leaves a short viewport.
+    const third = `${prefix}-archive.txt`;
+    await picker.setInputFiles([
+      note(third),
+      { name: "preview.png", mimeType: "image/png", buffer },
+    ]);
+    const preview = bot.getByRole("button", { name: "Remove preview.png" });
+    await preview.waitFor();
+    await removeVersion(third).waitFor();
+    await page.setViewportSize({ width: 360, height: 440 });
+    const pending = bot.getByRole("group", { name: "Pending attachments" });
+    check(
+      await eventually(page, () =>
+        pending.evaluate(
+          (el) => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth + 1,
+        ),
+      ),
+      "a photo and three long filenames scroll vertically within the attachment tray",
+    );
+    await removeVersion(third).scrollIntoViewIfNeeded();
+    const botSend = bot.getByRole("button", { name: "Send", exact: true });
+    for (const control of [botDraft, botSend]) {
+      check(
+        await control.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            box.top >= 0 &&
+            box.bottom <= window.innerHeight &&
+            el.contains(
+              document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2),
+            )
+          );
+        }),
+        `${await control.getAttribute("aria-label")} remains reachable with the tray scrolled`,
+      );
+    }
+    await removeVersion(third).tap();
+    await preview.tap();
+    await page.setViewportSize({ width: 360, height: 640 });
+    await removeVersion(versions[0]).tap();
+    check(
+      !(await removeVersion(versions[0]).isVisible()) &&
+        (await removeVersion(versions[1]).isVisible()),
+      "removing the draft keeps the final file with the same prefix",
+    );
+    await removeVersion(versions[1]).tap();
     await botDraft.fill("");
     await page.keyboard.press("Escape");
     await bot.waitFor({ state: "hidden" });
@@ -947,6 +1069,34 @@ try {
       hrefs.length > 0 && hrefs.every((href) => href === "/app"),
       `"Open the editor" goes straight to /app (${hrefs.join(", ")})`,
     );
+    const primary = page.locator("main .mo-hero-cta");
+    check(
+      (await primary.getAttribute("href")) === "/check" &&
+        (await primary.innerText()) === "Check a pull request",
+      "the home page promotes the public checker as its primary action",
+    );
+    check(
+      (await page
+        .getByRole("navigation", { name: "Sections" })
+        .getByRole("link", { name: "Check", exact: true })
+        .getAttribute("href")) === "/check",
+      "desktop navigation links directly to the public checker",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    check(
+      (await page
+        .getByRole("navigation", { name: "Pages" })
+        .getByRole("link", { name: "Check", exact: true })
+        .getAttribute("href")) === "/check",
+      "mobile navigation links directly to the public checker",
+    );
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("link", { name: "Check", exact: true })
+      .click();
+    await page.waitForURL(`${base}/check`);
+    await page.setViewportSize({ width: 1440, height: 900 });
     for (const [path, title] of [
       ["/app", "Editor · Aperture"],
       ["/benchmark", "Benchmark · Aperture"],
@@ -1573,6 +1723,8 @@ try {
     await tabs
       .locator('[aria-current="true"]', { hasText: "store.ts" })
       .waitFor({ timeout: 60_000 });
+    // Its change first: right after the press there is no Stop yet, which is not the same as done.
+    await page.locator("[data-review-strip]").waitFor({ timeout: 60_000 });
     await page
       .getByRole("button", { name: "Stop", exact: true })
       .waitFor({ state: "detached", timeout: 60_000 });
@@ -2378,6 +2530,335 @@ try {
       errors.length === 0,
       `background work on a phone has a clean console${errors.length ? `: ${errors[0]}` : ""}`,
     );
+    await context.close();
+  }
+
+  // 22. The same project in two tabs: each shows what the other does, and neither takes it back.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const open = async (waitUntil = "load") => {
+      const page = await context.newPage();
+      errors.push(watch(page));
+      await page.goto(`${base}/app`, { waitUntil });
+      return page;
+    };
+    const code = (page) => page.locator(".cm-content").first();
+    const shows = (page, text) =>
+      eventually(page, async () => (await code(page).innerText()).includes(text), 5_000);
+    const typeAt = async (page, key, text) => {
+      await page.bringToFront();
+      await code(page).click();
+      await page.keyboard.press(key);
+      await page.keyboard.type(text);
+    };
+    const first = await open("networkidle");
+    await openDemo(first);
+    const second = await open();
+    await code(second).waitFor();
+    await typeAt(first, "Control+Home", "// from the first tab\n");
+    check(
+      await shows(second, "// from the first tab"),
+      "what is typed in one tab shows in the other",
+    );
+    const message = first.locator("textarea").first();
+    await message.fill("Fix the off-by-one in listTasks");
+    await message.press("Enter");
+    await first
+      .getByRole("button", { name: /^Build it/ })
+      .first()
+      .click({ timeout: 30_000 });
+    const strip = (page) => page.locator("[data-review-strip]").getByText("1 file staged").first();
+    await strip(first).waitFor({ timeout: 30_000 });
+    check(
+      await strip(second)
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "a change made in one tab waits for review in both",
+    );
+    // The first tab is closed for good, and a click in the second takes nothing back.
+    await first.close();
+    await second.bringToFront();
+    await second.getByText("index.ts").first().click();
+    await second.waitForTimeout(400);
+    await second.reload();
+    await strip(second)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {});
+    const kept = await second.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+      return [
+        saved.files["src/store.ts"].startsWith("// from the first tab"),
+        saved.messages.some((m) => m.content === "Fix the off-by-one in listTasks"),
+      ];
+    });
+    check(
+      kept.every(Boolean) && (await strip(second).count()) === 1,
+      "after the first tab is closed, a click in the second keeps its files, chat and waiting change",
+    );
+    // A tab with another project, and nothing done in it, does not put it in this one's place.
+    const saved = () =>
+      second.evaluate(() => JSON.parse(localStorage.getItem("aperture-workspace-v2")).name);
+    const third = await open();
+    await code(third).waitFor();
+    const folder = mkdtempSync(join(tmpdir(), "other-project-"));
+    writeFileSync(join(folder, "OTHER.md"), "# Another project\n");
+    await third.locator("input[webkitdirectory]").setInputFiles(folder);
+    await third
+      .getByRole("dialog")
+      .getByRole("button", { name: "Replace it", exact: true })
+      .click();
+    const opened = await eventually(third, async () => (await saved()) !== "harbor-api", 5_000);
+    rmSync(folder, { recursive: true, force: true });
+    await second.bringToFront();
+    await second.getByText("store.ts").first().click();
+    await second.waitForTimeout(400);
+    await second.close({ runBeforeUnload: true });
+    await third.waitForTimeout(300);
+    const left = await third.evaluate(() =>
+      Object.keys(JSON.parse(localStorage.getItem("aperture-workspace-v2")).files),
+    );
+    check(
+      opened && left.join() === "OTHER.md",
+      "a project opened in one tab stays the open one after a click in a tab with the last one",
+    );
+    const said = errors.flat();
+    check(
+      said.length === 0,
+      `one project in two tabs has a clean console${said.length ? `: ${said[0]}` : ""}`,
+    );
+    await context.close();
+  }
+
+  // 23. An answer that a reload or a closed tab cuts off says so, and can be asked for again.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    let slow = true;
+    // The agent takes its time. Whoever asked is gone before it answers.
+    await context.route("**/api/agent", async (route) => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 60_000).unref());
+      await route.continue().catch(() => {});
+    });
+    const open = async () => {
+      const page = await context.newPage();
+      await page.goto(`${base}/app`);
+      return page;
+    };
+    const first = await open();
+    const errors = watch(first);
+    await openDemo(first);
+    const ask = async (page) => {
+      const message = page.locator("textarea").first();
+      await message.fill("Fix the off-by-one in listTasks");
+      await message.press("Enter");
+      await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+    };
+    const seen = (what) =>
+      what.waitFor({ timeout: 10_000 }).then(
+        () => true,
+        () => false,
+      );
+    const elsewhere = (page) => page.getByText(/^Working in another tab/);
+    const cutOff = (page) =>
+      page.getByText("The page was reloaded or closed before this answer was finished.");
+    await ask(first);
+    const second = await open();
+    check(
+      (await seen(elsewhere(second))) && (await elsewhere(first).count()) === 0,
+      "a second tab says that the first one is working",
+    );
+    await second.getByRole("button", { name: "Clear chat" }).click();
+    check(
+      (await seen(second.getByText("Not cleared yet: Composer is still working on this."))) &&
+        (await elsewhere(second).count()) === 1 &&
+        (await first.getByText("Fix the off-by-one in listTasks", { exact: true }).count()) > 0,
+      "Clear chat in the second tab leaves the answer the first one is writing",
+    );
+    await first.reload();
+    check(
+      (await seen(cutOff(first))) && (await seen(cutOff(second))),
+      "after a reload in the middle of a run, both tabs say that the answer was cut off",
+    );
+    slow = false;
+    await first.getByRole("button", { name: "Retry", exact: true }).click();
+    check(
+      (await seen(first.getByRole("button", { name: /^Build it/ }).first())) &&
+        (await seen(second.getByRole("button", { name: /^Build it/ }).first())) &&
+        (await elsewhere(second).count()) === 0,
+      "Retry asks again, and the finished answer is in both tabs",
+    );
+    slow = true;
+    await ask(first);
+    await seen(elsewhere(second));
+    await first.close();
+    check(await seen(cutOff(second).last()), "a tab closed in the middle of a run is told of too");
+    check(
+      errors.length === 0,
+      `a cut-off run has a clean console${errors.length ? `: ${errors[0]}` : ""}`,
+    );
+    await context.close();
+  }
+
+  // 24. The same project in two tabs: what is pressed in both, before either has told the other, is done once.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const open = async () => {
+      const page = await context.newPage();
+      errors.push(watch(page));
+      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      return page;
+    };
+    const sent = [];
+    let down = true;
+    await context.route("**/api/agent", async (route) => {
+      sent.push(route.request().postDataJSON().instruction);
+      await (down ? route.abort() : route.continue()).catch(() => {});
+    });
+    const first = await open();
+    await openDemo(first);
+    const second = await open();
+    const both = async (button) => {
+      const places = [button(first), button(second)];
+      for (const place of places) await place.waitFor({ timeout: 30_000 });
+      const [one, two] = await Promise.all(places.map((place) => place.elementHandle()));
+      await one.evaluate((el) => el.click());
+      await second.waitForTimeout(60);
+      await two.evaluate((el) => el.click());
+    };
+    const saved = () =>
+      second.evaluate(() => {
+        const { commits, messages } = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+        const asked = messages.filter(
+          (m) => m.role === "user" && m.content.startsWith("Build it."),
+        );
+        const waiting = messages
+          .flatMap((m) => m.edits ?? [])
+          .filter((e) => e.status === "pending");
+        return { commits: commits.length, asked: asked.length, waiting: waiting.length };
+      });
+    const message = first.locator("textarea").first();
+    await message.fill("Fix the off-by-one in listTasks");
+    await message.press("Enter");
+    const retry = (page) => page.getByRole("button", { name: "Retry", exact: true }).first();
+    await retry(second).waitFor({ timeout: 30_000 });
+    down = false;
+    sent.length = 0;
+    await both(retry);
+    const build = (page) => page.getByRole("button", { name: /^Build it/ }).first();
+    await build(second).waitFor({ timeout: 30_000 });
+    await second.waitForTimeout(500);
+    check(sent.length === 1, `Retry pressed in both tabs asks once (${sent.length} sent)`);
+    await both(build);
+    const apply = (page) =>
+      page.getByRole("button", { name: /^(Apply \d+ files?|Apply)$/ }).first();
+    for (const page of [first, second]) await waitForText(page, /Safe to apply/, 60_000);
+    const { asked } = await saved();
+    const builds = sent.filter((text) => text.startsWith("Build it.")).length;
+    check(
+      builds === 1 && asked === 1,
+      `Build it pressed in both tabs starts one run (${builds} sent, ${asked} in the chat)`,
+    );
+    await both(apply);
+    await second.waitForTimeout(1_000);
+    const applied = await saved();
+    check(
+      applied.commits === 1 && applied.waiting === 0,
+      `Apply pressed in both tabs is one line in History (${applied.commits})`,
+    );
+    await both((page) => page.getByRole("button", { name: "Revert" }).first());
+    await second.waitForTimeout(1_000);
+    const reverted = await saved();
+    check(
+      reverted.commits === 0 && reverted.waiting === 1,
+      `Revert pressed in both tabs puts the change back once (${reverted.waiting} waiting)`,
+    );
+    const said = errors.flat();
+    check(
+      said.length === 0,
+      `pressing in both tabs leaves a clean console${said.length ? `: ${said[0]}` : ""}`,
+    );
+    await context.close();
+  }
+
+  // 25. A red change in two tabs: each checks it, and one of them sends it back. Last, for the key it saves.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    // The page takes the server for one with a real model, whose red change is fixed without being asked.
+    // The answers are recorded ones all the same: the key goes nowhere.
+    await context.route("**/_serverFn/**", async (route) => {
+      const reply = await route.fetch().catch(() => null);
+      const body = (await reply?.text().catch(() => null))?.replaceAll(
+        '"s":"replay"',
+        '"s":"model"',
+      );
+      if (body !== undefined) await route.fulfill({ response: reply, body }).catch(() => {});
+    });
+    // What the type check of both tabs needs last comes to both at once, so that they end together.
+    const held = [];
+    await context.route(/\/lib\.es5\.d-/, (route) => {
+      held.push(route);
+      if (held.length === 2) for (const one of held) void one.continue();
+    });
+    const sent = [];
+    context.on("request", (request) => {
+      if (request.url().endsWith("/api/agent")) sent.push(request.postDataJSON().instruction);
+    });
+    let slow = false;
+    await context.route("**/api/agent", async (route) => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 60_000).unref());
+      await route.continue().catch(() => {});
+    });
+    const open = async (path) => {
+      const page = await context.newPage();
+      await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+      return page;
+    };
+    const first = await open("/settings");
+    await first.getByPlaceholder("xai-…").fill(`xai-${"0".repeat(40)}`);
+    await first.getByRole("button", { name: "Save key" }).click();
+    await first.getByText("Not linked").first().waitFor({ state: "hidden" });
+    await first.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(first);
+    const second = await open("/app");
+    await first.getByText("Make listTasks return a number", { exact: true }).first().click();
+    await first
+      .getByRole("button", { name: /^Build it/ })
+      .first()
+      .click({ timeout: 30_000 });
+    const fixes = () => sent.filter((text) => /TS2322/.test(text)).length;
+    await eventually(second, async () => fixes() > 0, 60_000);
+    await second.waitForTimeout(1_500);
+    check(
+      held.length === 2 && fixes() === 1,
+      `a red change checked in both tabs is sent back once by itself (${fixes()} sent)`,
+    );
+    const back = (page) => page.getByRole("button", { name: /^Send back/ }).first();
+    const places = [back(first), back(second)];
+    for (const place of places) await place.waitFor({ timeout: 30_000 });
+    const buttons = await Promise.all(places.map((place) => place.elementHandle()));
+    sent.length = 0;
+    slow = true;
+    for (const button of buttons) await button.evaluate((el) => el.click());
+    await second.waitForTimeout(1_500);
+    check(fixes() === 1, `Send back pressed in both tabs starts one run (${fixes()} sent)`);
+    // The first tab is still at it. The second one offers the button, and says why it sends nothing.
+    await back(second).click();
+    const said = await waitForText(second, /already working on this in another tab/, 5_000);
+    await second.waitForTimeout(500);
+    check(
+      said && fixes() === 1,
+      `Send back in the second tab waits for the first one's run (${fixes()} sent)`,
+    );
+    await second
+      .getByRole("button", { name: "Make it a check" })
+      .first()
+      .evaluate((el) => el.click());
+    await second.waitForTimeout(1_000);
+    check(sent.length === 1, `and so does Make it a check (${sent.length} sent)`);
     await context.close();
   }
 } finally {

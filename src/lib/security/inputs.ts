@@ -342,6 +342,12 @@ export const botSetupInput = z.object({
   repo: repoName,
   provider: z.enum(["grok", "openai", "anthropic", "gemini", "deepseek"]),
 });
+export const hostedCheckOnInput = z.object({ repo: text(201), block: z.boolean() });
+export const hostedCheckId = z.object({ id: text(36) });
+export const hostedCheckNowInput = z.object({
+  id: text(36),
+  number: z.number().int().min(1).max(2_000_000_000),
+});
 export const githubMergeInput = z.object({
   token: githubToken,
   owner: repoName,

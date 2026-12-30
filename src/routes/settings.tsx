@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { createFileRoute, Link, Navigate, redirect } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { AppShell } from "@/components/app/app-shell";
 import { LearnMore } from "@/components/ui/learn-more";
 import { ModelKeys } from "@/components/site/model-keys";
 import { GithubAccountCard } from "@/components/site/github-account";
+import { HostedChecksCard } from "@/components/site/hosted-checks";
+import type { GithubAccount } from "@/lib/github/api";
 import { SessionLimits } from "@/components/site/session-limits";
 import { AgentTokens } from "@/components/site/agent-tokens";
 import { ExternalAgents } from "@/components/site/external-agents";
@@ -14,6 +17,7 @@ import { useAccount } from "@/lib/billing/use-account";
 import { planById, planLine } from "@/lib/billing/plans";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
+import { YourConsoles } from "@/components/site/your-consoles";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { SavedProjects } from "@/components/site/saved-projects";
 import { BillingCard } from "@/components/site/billing-card";
@@ -72,6 +76,7 @@ export const Route = createFileRoute("/settings")({
 function SettingsPage() {
   const { tab, checkout, switched } = Route.useSearch();
   const { account, setAccount, user, isPending, refresh, failed, loading } = useAccount();
+  const [github, setGithub] = useState<GithubAccount | null>(null);
 
   if (isPending) {
     return (
@@ -91,7 +96,10 @@ function SettingsPage() {
     <AppShell landmark={false}>
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">Account</p>
-        <h1 className="mt-2 text-3xl font-medium tracking-tight">Settings</h1>
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <h1 className="text-3xl font-medium tracking-tight">Settings</h1>
+          <YourConsoles key={user.id} />
+        </div>
         <p className="mt-2 text-sm text-muted">
           Your plan, your model keys, your limits, your agents, and how pages look.
         </p>
@@ -175,7 +183,8 @@ function SettingsPage() {
               refresh={refresh}
             />
             <BillingUsagePanel key={account.plan} refreshAccount={refresh} />
-            <GithubAccountCard />
+            <GithubAccountCard onAccount={setGithub} />
+            <HostedChecksCard connected={github?.connected ?? null} />
           </section>
         )}
 

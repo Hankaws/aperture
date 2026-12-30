@@ -33,6 +33,8 @@ test("account purge is atomic, covers the complete schema, and preserves another
           values ('agent-${owner}','${owner}','Agent','acp','https://example.test','fixture');
         insert into agent_tokens(id,user_id,name,token_hash,hint)
           values ('mcp-${owner}','${owner}','Agent','hash-${owner}','hint');
+        insert into hosted_check_repos(id,user_id,repo_id,repo) values ('hosted-${owner}','${owner}',1,'org/repo');
+        insert into hosted_check_pulls(repo_row,number,run_id,state) values ('hosted-${owner}',1,'run','success');
         insert into user_bots(id,user_id,name,repo) values ('bot-${owner}','${owner}','Bot','org/repo');
         insert into user_bot_chats(bot_id,user_id,entries) values ('bot-${owner}','${owner}','[]');
         insert into user_bot_memory(id,user_id,bot_id,text) values ('note-${owner}','${owner}','bot-${owner}','Fixture');

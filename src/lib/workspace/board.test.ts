@@ -207,6 +207,11 @@ test("a cleared chat keeps whole runs in their order, also when they are mixed o
   const asked = [user("And now?", { runId: "r4" }), reply({ runId: "r4", status: "Working…" })];
   assert.deepEqual(clearedChat([...done, ...asked], true), asked);
   assert.deepEqual(clearedChat([...done, ...asked], false), []);
+  // Another tab works on it: this one runs nothing itself.
+  const elsewhere = asked.map((m) =>
+    m.role === "assistant" ? { ...m, atWork: true as const } : m,
+  );
+  assert.deepEqual(clearedChat([...done, ...elsewhere], false), elsewhere);
 
   const talk = Array.from({ length: 40 }, (_, i) => user(`Question ${i}`, { runId: `q${i}` }));
   assert.deepEqual(savedChat([...old, ...done, ...talk]), [...old, ...talk]);

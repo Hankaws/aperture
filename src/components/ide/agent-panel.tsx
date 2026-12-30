@@ -62,7 +62,9 @@ import { ModeMenu, PlusMenu } from "./composer-menu";
 import { McpCallList } from "@/components/ide/mcp-call";
 import { PermissionCard } from "@/components/ide/permission-card";
 import { isWaiting } from "@/lib/acp/permission";
+import { workingHere } from "@/lib/agent/at-work";
 import { abortAgent, agentPayload, retrySend, submitAgent, wirePayload } from "@/lib/agent/run";
+import { startOnce } from "@/lib/agent/start-once";
 import { RESEND_FILES } from "@/lib/agent/wire";
 import { sendBack } from "./send-back";
 import { startBackgroundRun, startBestOf } from "@/lib/agent/background-runner";
@@ -663,14 +665,18 @@ export function AgentPanel({
   async function buildPlan(message: ChatMessage, workers?: WorkerSpec[]) {
     if (agentRunning || !canSend || !message.plan?.length) return;
     keepFocusInComposer();
-    useWorkspace.getState().patchMessage(message.id, { awaitingBuild: false });
-    await submitAgent("Build it.", "composer", workers?.[0]?.source ?? source, {
-      agentId: workers?.length ? null : target.kind === "acp" ? target.id : null,
-      agentLabel: message.agentLabel || (target.kind === "acp" ? target.name : "Aperture"),
-      phase: "build",
-      approvedPlan: message.plan,
-      typed: true,
-      workers,
+    await startOnce(async () => {
+      const plan = useWorkspace.getState().messages.find((row) => row.id === message.id);
+      if (!plan?.awaitingBuild) return;
+      useWorkspace.getState().patchMessage(message.id, { awaitingBuild: false });
+      await submitAgent("Build it.", "composer", workers?.[0]?.source ?? source, {
+        agentId: workers?.length ? null : target.kind === "acp" ? target.id : null,
+        agentLabel: message.agentLabel || (target.kind === "acp" ? target.name : "Aperture"),
+        phase: "build",
+        approvedPlan: message.plan,
+        typed: true,
+        workers,
+      });
     });
     void refresh();
   }
@@ -2592,6 +2598,11 @@ const MessageBlock = memo(function MessageBlock({
       {running && empty && plan.length > 0 && message.status && (
         <p className="shimmer-text mt-2 text-sm text-muted">{message.status}</p>
       )}
+      {message.atWork && !workingHere(message.id) && (
+        <p className="shimmer-text mt-2 text-sm text-muted">
+          Working in another tab{message.status ? `: ${message.status}` : "…"}
+        </p>
+      )}
       {message.question && onAnswer && (
         <QuestionCard question={message.question} answerable={answerable} onAnswer={onAnswer} />
       )}
@@ -2681,7 +2692,7 @@ const MessageBlock = memo(function MessageBlock({
           variant="outline"
           className="mt-2"
           disabled={running}
-          onClick={() => void retrySend(message.id)}
+          onClick={() => void startOnce(() => retrySend(message.id))}
         >
           <RotateCcw className="size-3.5" />
           Retry

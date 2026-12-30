@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isNetworkError } from "../ask-server.ts";
-import { cutOffLine, describeSendError } from "./send-error.ts";
+import { closedLine, cutOffLine, describeSendError } from "./send-error.ts";
 
 test("a dropped connection, in each browser's words, reads as one plain line", () => {
   for (const message of [
@@ -39,4 +39,7 @@ test("a reply cut off mid-stream says so, and offers Retry only with the button"
     cutOffLine(),
     "The connection to the model dropped before the reply finished. Try again.",
   );
+  const closed = "The page was reloaded or closed before this answer was finished.";
+  assert.equal(closedLine(true), `${closed} Press Retry to ask again.`);
+  assert.equal(closedLine(), `${closed} Ask again to go on.`);
 });

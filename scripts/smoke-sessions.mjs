@@ -45,6 +45,33 @@ async function savedWhenSaid(page) {
   await saved.waitFor();
 }
 
+/** Two tabs with one project: each saves what was typed in both, and neither calls it another device. */
+async function savedFromBoth(first, base) {
+  const second = await first.context().newPage();
+  await openEditor(second, base);
+  const typed = async (page, key, words) => {
+    await file(page, KEPT).click();
+    await editor(page).click();
+    await page.keyboard.press(key);
+    await page.keyboard.type(words);
+  };
+  const saved = (page) =>
+    page.getByTitle("This project is saved to your account.", { exact: true }).waitFor();
+  await typed(first, "Control+Home", "in the first tab ");
+  await editor(second).getByText("in the first tab").waitFor();
+  await typed(second, "Control+End", "in the second tab ");
+  await editor(first).getByText("in the second tab").waitFor();
+  for (const page of [first, second]) await saved(page);
+  await typed(first, "Control+End", "and closed ");
+  await editor(second).getByText("and closed").waitFor();
+  await first.close();
+  // Nobody else is left to save it.
+  await saved(second);
+  const elsewhere = await second.getByText("Saved elsewhere").count();
+  assert.equal(elsewhere, 0);
+  return second;
+}
+
 /**
  * A folder takes the project's place. What was typed a moment before is saved first, and the person
  * reads beforehand what goes for good: nothing here, and the last words while no save gets through.
@@ -104,11 +131,13 @@ async function failsInWords(page) {
 }
 
 async function journey(browser, base, [account]) {
-  const page = await profile(browser, base);
+  let page = await profile(browser, base);
   await signIn(page, base, account);
   const project = await savedDemo(page);
   await savedWhenSaid(page);
   console.log("An edit reads as saved once it is, and Ctrl+S saves it at once.");
+  page = await savedFromBoth(page, base);
+  console.log("Two tabs with the project saved what was typed in both.");
   await failsInWords(page);
   console.log("A request without an answer says so in words.");
   await replacedWithoutLoss(page, project);

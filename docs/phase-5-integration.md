@@ -385,7 +385,7 @@ A change through a connected tool (an MCP server added under Settings) waits for
 
 **Know before you use it:**
 
-- The same chat open in two tabs shows a waiting request in both. Confirming it in both sends it twice.
+- The same chat open in two tabs shows a waiting request in both. The first answer counts, and the other tab shows what came of it. A browser gives this only to a page served over HTTPS; elsewhere, pressing Confirm in both at the same moment can still send it twice.
 - A team cannot put a request to you. It says that it needs your input, and you run the task again with one builder.
 - A tool's answer reaches the agent only when you press "Continue with this".
 

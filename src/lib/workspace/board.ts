@@ -5,6 +5,7 @@
  *
  * Everything here is read off the chat; the board stores nothing of its own.
  */
+import { isBuildIntent } from "../agent/phase.ts";
 import { diffStats, lineDiff } from "../agent/apply-edit.ts";
 import { together, type RunFigures } from "../agent/figures.ts";
 import type { ChatMessage, ProposedEdit } from "./types";
@@ -165,6 +166,21 @@ export function requestsOf(
     parts.at(-1)!.push(message);
   }
   return parts.filter((part) => part.some((m) => m.edits?.some(counts))).map(runTitle);
+}
+
+/**
+ * What a message asks for, given those before it. "Build it.", and a go-ahead like it, names nothing: it
+ * goes on with the last request that was answered with a plan or a change.
+ */
+export function askedFor(text: string, before: ChatMessage[]): string {
+  if (!isBuildIntent(text)) return text;
+  let asked: ChatMessage | undefined;
+  before.forEach((message, at) => {
+    if (message.role !== "assistant" || !(message.plan?.length || message.edits?.length)) return;
+    const by = before[at - 1];
+    if (by?.role === "user" && !by.automatic && !isBuildIntent(by.content)) asked = by;
+  });
+  return asked ? oneLine(asked.title || asked.content) : text;
 }
 
 function summarize(id: string, messages: ChatMessage[], liveId: string | null): BoardRun | null {

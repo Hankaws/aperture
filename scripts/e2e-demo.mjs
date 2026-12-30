@@ -2774,6 +2774,12 @@ try {
       said && fixes() === 1,
       `Send back in the second tab waits for the first one's run (${fixes()} sent)`,
     );
+    await second
+      .getByRole("button", { name: "Make it a check" })
+      .first()
+      .evaluate((el) => el.click());
+    await second.waitForTimeout(1_000);
+    check(sent.length === 1, `and so does Make it a check (${sent.length} sent)`);
     await context.close();
   }
 } finally {

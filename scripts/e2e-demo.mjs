@@ -605,6 +605,27 @@ try {
     await tray.waitFor({ state: "detached" });
     // Pressing a suggestion keeps the draft intact until the user activates it.
     const composer = page.getByPlaceholder(/^Describe the change/);
+    await composer.fill("@");
+    const suggestions = page.getByRole("list", { name: "Context suggestions" });
+    await suggestions.waitFor();
+    const rowVisible = (index) =>
+      suggestions.evaluate((list, i) => {
+        const row = [...list.children].at(i).getBoundingClientRect();
+        const top = list.getBoundingClientRect().top + list.clientTop;
+        return row.top >= top - 1 && row.bottom <= top + list.clientHeight + 1;
+      }, index);
+    check(
+      await suggestions.evaluate((list) => list.scrollHeight > list.clientHeight),
+      "the phone demo has more suggestions than fit at once",
+    );
+    await composer.press("ArrowUp");
+    check(await eventually(page, () => rowVisible(-1)), "wrapping up reveals the last suggestion");
+    await composer.press("ArrowDown");
+    check(await eventually(page, () => rowVisible(0)), "wrapping down shows the first suggestion");
+    check(
+      await composer.evaluate((el) => document.activeElement === el && el.value === "@"),
+      "browsing suggestions keeps focus and the draft in Composer",
+    );
     await composer.fill("Review @codeb");
     const source = page.getByRole("button", { name: /^codebase Search the indexed repo/i });
     await source.dispatchEvent("mousedown", { button: 0 });

@@ -13,6 +13,9 @@ release notes are every line from there down to the previous version.
 - **Undo says what it takes back.** A change that was planned first was kept as “Build it.” in History, beside Last run and in the command palette. It is now kept under the request it was made for. ([#812](https://github.com/Hankaws/aperture/pull/812))
 - **The Agent board opens as the board.** After Compare it came back as the last comparison, also when you had closed it in between. A patch you paste is now called a pasted patch there and in the chat, not “ACP patch”. ([#812](https://github.com/Hankaws/aperture/pull/812))
 - **Best of 3 says when attempts made the same change.** Three attempts at a small task often end up the same, and you had to compare them line by line to see it. The card and Compare now say so. ([#814](https://github.com/Hankaws/aperture/pull/814))
+- **Background work survives a second tab.** With the project open in two tabs, the new one said that running work had stopped, and starting something there removed what the first one had finished. Each tab now keeps its own runs and shows the others'. ([#815](https://github.com/Hankaws/aperture/pull/815))
+- **Work that a closed tab cut off says so in Composer.** It was only on the Agent board, under Done. It now waits above the message box, with Run again. ([#815](https://github.com/Hankaws/aperture/pull/815))
+- **The Agent board's title fits on a phone.** It read “Ag…”. ([#815](https://github.com/Hankaws/aperture/pull/815))
 - **An install that hangs no longer holds up a pull request's checks.** On macOS and Windows it is stopped after five minutes and tried once more. It held one run for half an hour before any test had started. ([#813](https://github.com/Hankaws/aperture/pull/813))
 
 ### Added

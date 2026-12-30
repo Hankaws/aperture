@@ -598,7 +598,7 @@ function Board() {
               aria-label={eventsOpen ? "Hide activity history" : "Show activity history"}
             >
               <History className="size-3.5" />
-              Activity ({events.length})
+              <span className="max-sm:hidden">Activity ({events.length})</span>
             </Button>
           )}
           {!comparing && (
@@ -610,7 +610,7 @@ function Board() {
               onClick={() => setPair([staged[0]!.id, staged[1]!.id])}
             >
               <Columns2 className="size-3.5" />
-              Compare
+              <span className="max-sm:sr-only">Compare</span>
             </Button>
           )}
           <Button

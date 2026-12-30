@@ -72,6 +72,12 @@ export type BackgroundRun = {
   rules?: string[];
   /** One attempt of a Best of 3 (best-of.ts): the group, and which attempt (0-based) of how many. */
   group?: { id: string; index: number; of: number };
+  /** The tab it works in, by the name of the lock that tab holds. */
+  tab?: string;
+  /** Its tab closed, or was reloaded, before it finished. */
+  cut?: true;
+  /** Works in another tab of this browser: shown here, stopped there. Never saved. */
+  elsewhere?: true;
 };
 
 /** Saved runs use the project ID; unsaved runs use the local workspace's
@@ -179,11 +185,8 @@ export function fixInstruction(instruction: string, lookPrompt: string): string 
   return `The editor's checks on your change for "${instruction.slice(0, 200)}" are red.\n${lookPrompt}`;
 }
 
-/**
- * Runs as saved in this browser, for this workspace. A run that was working
- * when the tab closed did not finish: it says so, rather than spin forever.
- */
-export function restoreRuns(raw: unknown, workspace?: string): BackgroundRun[] {
+/** Runs as saved in this browser, for this workspace. */
+export function readRuns(raw: unknown, workspace?: string): BackgroundRun[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((row): row is BackgroundRun => {
@@ -200,20 +203,68 @@ export function restoreRuns(raw: unknown, workspace?: string): BackgroundRun[] {
       const { conflicts, ...run } = saved;
       // 0.54.8 and before did not open a run whose lines were changed since, and said so here.
       if (conflicts) run.status = readyLine(run);
-      const restored = isLive(run)
-        ? {
-            ...run,
-            state: "stopped" as const,
-            status: "Stopped: the tab closed before it finished.",
-            finishedAt: run.finishedAt ?? Date.now(),
-          }
-        : run;
       const memoryReceipts =
-        restored.state === "ready"
-          ? backgroundReceiptsForProject(restored.memoryReceipts, restored.projectId)
+        run.state === "ready"
+          ? backgroundReceiptsForProject(run.memoryReceipts, run.projectId)
           : undefined;
-      return { ...restored, memoryReceipts, figures: figuresFrom(restored.figures) };
+      return { ...run, memoryReceipts, figures: figuresFrom(run.figures) };
     });
+}
+
+/** A run that was working when its tab closed did not finish: it says so, rather than spin forever. */
+export function cutOff(run: BackgroundRun): BackgroundRun {
+  if (!isLive(run)) return run;
+  return {
+    ...run,
+    state: "stopped",
+    status: "Stopped: the tab closed before it finished.",
+    finishedAt: run.finishedAt ?? Date.now(),
+    cut: true,
+  };
+}
+
+/**
+ * What one tab saves. Every tab of this browser shares one list, so each writes only what is its own: the runs it
+ * started, and those it took off the board. The rest stays as the other tabs last saved it.
+ */
+export function runsToSave(
+  saved: BackgroundRun[],
+  here: BackgroundRun[],
+  own: ReadonlySet<string>,
+  gone: ReadonlySet<string>,
+): BackgroundRun[] {
+  const mine = here.filter((run) => own.has(run.id));
+  return runsToKeep(
+    [...mine, ...saved.filter((run) => !own.has(run.id) && !gone.has(run.id))].sort(newestFirst),
+  );
+}
+
+/**
+ * What one tab shows: its own runs, and the others as saved. A finished run of its own that another tab took off the
+ * board (it was in the list `before`) goes here too.
+ */
+export function runsToShow(
+  saved: BackgroundRun[],
+  here: BackgroundRun[],
+  own: ReadonlySet<string>,
+  gone: ReadonlySet<string>,
+  before: BackgroundRun[] = [],
+): BackgroundRun[] {
+  const ids = (runs: BackgroundRun[]) => new Set(runs.map((run) => run.id));
+  const [now, then] = [ids(saved), ids(before)];
+  const mine = here.filter(
+    (run) => own.has(run.id) && (isLive(run) || now.has(run.id) || !then.has(run.id)),
+  );
+  const others = saved
+    .filter((run) => !own.has(run.id) && !gone.has(run.id))
+    .map((run) =>
+      isLive(run) ? { ...run, status: "Working in another tab.", elsewhere: true as const } : run,
+    );
+  return [...mine, ...others].sort(newestFirst);
+}
+
+function newestFirst(a: BackgroundRun, b: BackgroundRun): number {
+  return b.createdAt - a.createdAt;
 }
 
 /** The runs worth saving: every live one, and the latest finished ones. */

@@ -7,10 +7,12 @@ import test from "node:test";
 import {
   DEFAULT_DOCS,
   checkDocClaims,
+  findClosedSalesClaims,
   findLiveSalesClaims,
   formatDocClaims,
   type DocFile,
 } from "./doc-claims.ts";
+import { paidPlansForSale } from "../billing/plans.ts";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const script = fileURLToPath(new URL("../../../scripts/doc-claims-check.ts", import.meta.url));
@@ -123,8 +125,46 @@ test("a sentence that says paid plans or Polar checkout are live is reported", (
     assert.equal(found.length, 1, text);
     assert.equal(found[0]!.kind, "live_sales_claim");
   }
-  const report = check([{ path: "README.md", text: "Polar checkout is live." }]);
-  assert.equal(report.passed, false);
+});
+
+test("what the documents may say of the sale follows the switch that opens and closes it", () => {
+  const passes = (text: string, forSale?: boolean) =>
+    checkDocClaims({
+      docs: [{ path: "README.md", text }],
+      scripts: [],
+      exists: () => true,
+      forSale,
+    }).passed;
+  const [open, closed] = [
+    "Pro and Team are on sale.",
+    "Pro and Team are not on sale at the moment.",
+  ];
+  assert.deepEqual([passes(open, true), passes(closed, true)], [true, false]);
+  assert.deepEqual([passes(open, false), passes(closed, false)], [false, true]);
+  assert.deepEqual([passes(open), passes(closed)], [paidPlansForSale, !paidPlansForSale]);
+});
+
+test("a sentence that says the paid plans are not sold is reported, one with a condition is not", () => {
+  for (const text of [
+    "**Paid plans are not on sale.**",
+    "Pro and Team are coming soon.",
+    "Paid plans aren't sold.",
+    "Pro and Team are not yet for sale.",
+  ]) {
+    const found = findClosedSalesClaims({ path: "README.md", text });
+    assert.deepEqual(
+      found.map((f) => f.kind),
+      ["closed_sales_claim"],
+      text,
+    );
+  }
+  for (const text of [
+    "With the flag off, Pro and Team show as coming soon.",
+    "Paid plans are not sold by a self-hosted copy.",
+    "A dark theme for the badge is coming soon.",
+    "Pro and Team are on sale on the hosted site.",
+  ])
+    assert.deepEqual(findClosedSalesClaims({ path: "README.md", text }), [], text);
 });
 
 test("saying paid plans are not sold, coming soon, or still in draft is not a claim", () => {
@@ -172,7 +212,7 @@ test("the script exits 1 on a doc with findings, 2 on bad arguments, and changes
   try {
     writeFileSync(
       badPath,
-      "See [gone](gone.md). Run `npm run nope`. `scripts/nope.ts`\n\nPolar paid checkout is live on main.\n",
+      `See [gone](gone.md). Run \`npm run nope\`. \`scripts/nope.ts\`\n\nPro and Team are ${paidPlansForSale ? "not " : ""}on sale.\n`,
     );
     const bad = runCli(["--doc", "docs/.doc-claims-test-bad.md", "--json"]);
     assert.equal(bad.status, 1, bad.stdout + bad.stderr);
@@ -180,7 +220,12 @@ test("the script exits 1 on a doc with findings, 2 on bad arguments, and changes
     assert.equal(report.passed, false);
     assert.deepEqual(
       report.findings.map((f) => f.kind),
-      ["broken_link", "unknown_script", "missing_script_path", "live_sales_claim"],
+      [
+        "broken_link",
+        "unknown_script",
+        "missing_script_path",
+        paidPlansForSale ? "closed_sales_claim" : "live_sales_claim",
+      ],
     );
     const text = runCli(["--doc", "docs/.doc-claims-test-bad.md"]);
     assert.equal(text.status, 1);

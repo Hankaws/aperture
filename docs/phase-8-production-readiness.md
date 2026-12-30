@@ -73,7 +73,7 @@ The Phase 7 Polar stack (#688 → #691 → #697 → #698 → #699) is still in d
 
 [phase-8-adoption-demo-positioning.md](phase-8-adoption-demo-positioning.md) says what Aperture does today (the editor, Aperture Bot, and Agent Check as a command, GitHub Action, MCP tool and public pull request check), where each part runs, and what it does not claim: paid plans are not sold, and the Phase 7 Polar work is not on `main`. It gives a local demo whose commands and output were run on this branch, including Agent Check on a change that breaks a test, one that skips a test, and a good change, and maps the documents. [CONTRIBUTING.md](../CONTRIBUTING.md) now lists the checks to run, the changelog, server-function limit and `process.exit(0)` rules, pull request hygiene, and where to start.
 
-`src/lib/ops/doc-claims.ts` and `scripts/doc-claims-check.ts` check the documents offline: every relative link leads to a file in the repository, every `npm run` script exists in `package.json`, every `scripts/...` path exists, and no checked document says paid plans are live. On this branch it passes with no findings.
+`src/lib/ops/doc-claims.ts` and `scripts/doc-claims-check.ts` check the documents offline: every relative link leads to a file in the repository, every `npm run` script exists in `package.json`, every `scripts/...` path exists, and what the checked documents say of the paid plans fits `paidPlansForSale`. On this branch it passes with no findings.
 
 ## Phase 8.8 — Product measures (design only)
 

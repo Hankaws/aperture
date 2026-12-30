@@ -130,6 +130,7 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
         <p className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-subtle">
           <span>{run.agent}</span>
           <span>{ago(run.startedAt)}</span>
+          {run.more > 0 && <span className="tabular-nums">{run.more + 1} requests</span>}
           {run.plan.total > 0 && (
             <span className="tabular-nums">
               plan {run.plan.done}/{run.plan.total}

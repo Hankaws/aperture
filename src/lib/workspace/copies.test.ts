@@ -286,6 +286,7 @@ test("runs asked for in the same words are told apart, as in the review strip", 
   const run = (id: string, title: string, startedAt: number, copyId: string | null = null) => ({
     id,
     title,
+    more: 0,
     startedAt,
     copyId,
   });
@@ -307,6 +308,11 @@ test("runs asked for in the same words are told apart, as in the review strip", 
   assert.deepEqual(named([run("b", "Fix it", 2, "c2"), run("d", "New", 4, "c4")], copies), {
     b: "Fix it (2)",
     d: "New",
+  });
+  // Its number, then what else is in it.
+  assert.deepEqual(named([run("a", "Fix it", 1), { ...run("b", "Fix it", 2), more: 2 }]), {
+    a: "Fix it",
+    b: "Fix it (2) + 2 more",
   });
   // A long one is cut short, so that its number is seen.
   const long = "Make the header stick to the top of the page while it scrolls ".repeat(3);

@@ -1871,3 +1871,35 @@ test("a change applied over typed text reads as applied, not as changed since", 
   assert.equal(applied.newText, text("notes.txt"));
   assert.equal(applied.oldText, "one\ntwo\nthree, typed\n");
 });
+
+test("a run says how many requests it holds, and is named by one whose change is still in it", async () => {
+  const typed = { phase: "skip", typed: true };
+  const run = () => app.boardRuns(ws().messages, null).map((each) => [each.title, each.more]);
+  const strip = () => app.copyName(ws(), null);
+  await say("Raise one", [[edit("notes.txt", "one", "ONE")]], typed);
+  // What the editor sends itself, and an answer without a change, are no more of them.
+  await say("Tests failed: look again", [[edit("notes.txt", "two", "2")]], {
+    phase: "skip",
+    automatic: true,
+  });
+  await say("Is that all?", [], typed);
+  assert.deepEqual(run(), [["Raise one", 0]]);
+  assert.equal(strip(), "Raise one");
+
+  await say("Raise other", [[edit("other.txt", "other", "OTHER")]], typed);
+  assert.deepEqual(run(), [["Raise one", 1]]);
+  assert.equal(strip(), "Raise one + 1 more");
+  assert.equal(app.appliesAlone(ws(), null), true);
+
+  // The later of two changes to the file goes, and the one below it still waits.
+  ws().rejectEdit(row("notes.txt").id);
+  assert.equal(row("notes.txt").newText, "ONE\ntwo\nthree\n");
+  assert.deepEqual(run(), [["Raise one", 1]]);
+  ws().rejectEdit(row("notes.txt").id);
+  assert.deepEqual(run(), [["Raise other", 0]]);
+  assert.equal(strip(), "Raise other");
+  applyAll();
+  assert.deepEqual(run(), [["Raise other", 0]]);
+  assert.equal(text("notes.txt"), "one\ntwo\nthree\n");
+  assert.equal(text("other.txt"), "OTHER\n");
+});

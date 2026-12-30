@@ -688,8 +688,9 @@ try {
     const removeKeep = bot.getByRole("button", { name: "Remove keep.txt" });
     await removeKeep.waitFor();
     const removeBox = await removeOld.boundingBox();
+    // The panel may still be sliding in, and a moving 44px button can measure 43.99999.
     check(
-      removeBox && Math.min(removeBox.width, removeBox.height) >= 44,
+      removeBox && Math.min(removeBox.width, removeBox.height) >= 43.99,
       "bot text files have a 44px removal target on phones",
     );
     await removeOld.tap();

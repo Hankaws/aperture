@@ -6,8 +6,10 @@ import {
   compareFiles,
   diffRows,
   groupRuns,
+  pick,
   runIdFor,
   savedChat,
+  twoOf,
 } from "./board.ts";
 import type { ChatMessage, PlanEntry, ProposedEdit } from "./types.ts";
 
@@ -227,6 +229,24 @@ test("compare lists every file either run changed, side by side", () => {
       ["c.ts", null, "4"],
     ],
   );
+});
+
+test("a run is never compared with itself", () => {
+  const [a, b, c] = ["a", "b", "c"].map((id) => ({ id }));
+  const all = [a!, b!, c!];
+  const ids = (pair: [string, string], left = all) => twoOf(left, pair).map((one) => one.id);
+  assert.deepEqual(ids(["a", "b"]), ["a", "b"]);
+  assert.deepEqual(ids(["c", "a"]), ["c", "a"]);
+  // One of the two was applied, or put away: the other stays on its side.
+  assert.deepEqual(ids(["b", "gone"], [a!, b!]), ["b", "a"]);
+  assert.deepEqual(ids(["gone", "a"], [a!, b!]), ["b", "a"]);
+  assert.deepEqual(ids(["gone", "too"]), ["a", "b"]);
+  assert.deepEqual(ids(["b", "b"]), ["b", "a"]);
+  // Picked where the other one is, they change places.
+  assert.deepEqual(pick(["a", "b"], 0, "b"), ["b", "a"]);
+  assert.deepEqual(pick(["a", "b"], 1, "a"), ["b", "a"]);
+  assert.deepEqual(pick(["a", "b"], 0, "c"), ["c", "b"]);
+  assert.deepEqual(pick(["a", "b"], 1, "c"), ["a", "c"]);
 });
 
 test("a diff keeps two lines around each change and folds the rest", () => {

@@ -62,6 +62,8 @@ function unreadableKey(
 
 export type AccountSnapshot = {
   plan: PlanId;
+  /** The plan is that of the team this account is in; its own would be a lower one. */
+  planFromTeam: boolean;
   hostedUsed: number;
   hostedTurns: number;
   remaining: number;
@@ -343,6 +345,7 @@ function snapshot(
   const tabUsed = Math.max(0, asInt(row.tab_used, 0));
   return {
     plan: plan.id,
+    planFromTeam: plan.id !== effectivePlan(row),
     hostedUsed: row.hosted_used,
     hostedTurns: plan.hostedTurns,
     remaining: Math.max(0, plan.hostedTurns - row.hosted_used),

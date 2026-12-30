@@ -40,7 +40,9 @@ export function BillingCard({
   const switchPending =
     switching !== null &&
     (account.plan !== switching.plan || account.billing?.period !== switching.period);
-  const waiting = ((justPaid && account.plan === "hobby") || switchPending) && waited < 20;
+  // A team's member has a plan before their own payment is confirmed.
+  const unconfirmed = justPaid && (account.plan === "hobby" || account.planFromTeam);
+  const waiting = (unconfirmed || switchPending) && waited < 20;
 
   useEffect(() => {
     if (!waiting) return;
@@ -94,7 +96,7 @@ export function BillingCard({
             ? "Payment received. Your plan changes as soon as Polar confirms it, usually within a minute."
             : switchPending
               ? `Polar has not confirmed the switch to ${target} yet. Reload this page in a few minutes, and do not switch again.`
-              : justPaid && account.plan === "hobby" && !billing
+              : unconfirmed && !billing
                 ? "Polar has not confirmed the payment yet. Reload this page in a few minutes, and do not pay again."
                 : billing?.status === "active"
                   ? `${name}${billing.period ? ` ${billing.period}` : ""} renews on ${when(billing.until)}.`
@@ -102,7 +104,9 @@ export function BillingCard({
                     ? `${name} is cancelled and stays on until ${when(billing.until)}. Then this account moves to Hobby; nothing is deleted.`
                     : billing?.status === "past_due"
                       ? `The last payment failed. ${name} stays on until ${when(billing.until)} while Polar retries. Update your payment method to keep it.`
-                      : "The subscription has ended. This account is on Hobby; nothing was deleted."}
+                      : account.planFromTeam
+                        ? "Your own subscription has ended. Your plan is your team's now; nothing was deleted."
+                        : "The subscription has ended. This account is on Hobby; nothing was deleted."}
       </p>
       {billing && (
         <Button

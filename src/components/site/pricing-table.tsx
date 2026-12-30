@@ -42,12 +42,15 @@ export function PricingTable({
   currentPlan,
   checkoutOpen,
   billing,
+  planFromTeam = false,
 }: {
   currentPlan?: PlanId;
   /** Whether this server sells the paid plans. Left out when that is not known. */
   checkoutOpen?: boolean;
   /** The account's subscription: with one, a paid plan is switched to, not bought again. */
   billing?: BillingView | null;
+  /** The plan is the team's: buying one's own is what taking a team over needs. */
+  planFromTeam?: boolean;
 }) {
   const [busy, setBusy] = useState<PlanId | null>(null);
   const subscribed = Boolean(billing && billing.status !== "ended");
@@ -101,7 +104,10 @@ export function PricingTable({
       <div className="grid gap-4 md:grid-cols-3">
         {PLANS.map((plan) => {
           const card = publicPlanCard(plan);
-          const active = currentPlan === plan.id;
+          const current = currentPlan === plan.id;
+          const buyOwn =
+            current && planFromTeam && !subscribed && !card.comingSoon && checkoutOpen !== false;
+          const active = current && !buyOwn;
           const switchLabel =
             subscribed && plan.monthly > 0 && !active && paidPlansForSale ? "Manage billing" : null;
           return (
@@ -152,7 +158,7 @@ export function PricingTable({
                 subscribed={subscribed}
                 comingSoon={card.comingSoon}
                 closed={checkoutOpen === false}
-                cta={card.cta}
+                cta={buyOwn ? `Buy your own ${plan.name} plan` : card.cta}
                 onActivate={() => void activate(plan.id)}
               />
             </article>
@@ -184,6 +190,7 @@ export function PricingTable({
               "The model only ever sees specs and instructions written by your team",
               "Tab, inline edit, reviews and external agents stay off, because they send code",
               "Lock a deployment of your own to it with one setting",
+              "A console for your team: owner, admin, viewer and member, and a log of every change",
             ].map((feature) => (
               <li key={feature} className="flex gap-2">
                 <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
@@ -244,9 +251,7 @@ function PlanButton({
   // On sale, a static Polar link is used when one is configured. Otherwise the button
   // asks the hosted server to open a Polar checkout for this account.
   const checkout =
-    !comingSoon && isPaidPlan(plan.id)
-      ? planCheckoutCta(plan.id, plan.cta, PLAN_CHECKOUT_URLS)
-      : null;
+    !comingSoon && isPaidPlan(plan.id) ? planCheckoutCta(plan.id, cta, PLAN_CHECKOUT_URLS) : null;
   const buttonClass = "mt-6 h-11 w-full";
 
   if (active) {
@@ -309,7 +314,7 @@ function PlanButton({
       disabled={busy || pending}
       onClick={onActivate}
     >
-      {busy ? "Opening checkout…" : plan.cta}
+      {busy ? "Opening checkout…" : cta}
     </Button>
   );
 }

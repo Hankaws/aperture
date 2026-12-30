@@ -89,6 +89,7 @@ export const teamOrgRoleInput = z.object({
   member: text(320).min(1),
   role: z.enum(GIVEN_ROLES),
 });
+export const teamOrgHandOverInput = z.object({ member: text(320).min(1) });
 export const teamOrgSeatsInput = z.object({ seats: z.number().int() });
 export const teamOrgNameInput = z.object({ name: text(200).min(1) });
 export const teamOrgEventsInput = z.object({ before: z.number().int().positive().optional() });

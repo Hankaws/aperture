@@ -269,7 +269,18 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # Under a minute as a rule. On 30 December 2026 it hung on a macOS runner for half an hour, before
+      # any test had run. Past five minutes it is stopped and tried once more; the second time counts.
+      - name: Install
+        id: install
+        continue-on-error: true
+        timeout-minutes: 5
+        run: npm ci
+
+      - name: Install, once more
+        if: ${{ steps.install.outcome == 'failure' }}
+        timeout-minutes: 5
+        run: npm ci
 
       - name: Test
         if: ${{ !cancelled() }}

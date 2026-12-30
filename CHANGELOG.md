@@ -42,6 +42,7 @@ release notes are every line from there down to the previous version.
 - **Undo says what it takes back.** A change that was planned first was kept as “Build it.” in History, beside Last run and in the command palette. It is now kept under the request it was made for. ([#812](https://github.com/Hankaws/aperture/pull/812))
 - **Agent Check counts only real tests as tests.** A change that deleted a test went unnoticed when it also added a line such as `/ok/.test(text)` or `test.setTimeout(…)`, and taking such a line away was reported as a removed test. A function of your own named `fit`, or a call such as `terminal.fit(…)`, was reported as `.only`. Playwright's `test.fixme` now counts as a skip. ([#789](https://github.com/Hankaws/aperture/pull/789))
 - **On a phone, Composer no longer hides the end of a change.** While a change waits, Composer lies over the bottom of the code. The last lines of the file could not be scrolled out from under it, and it covered “Explain” and “Fix this” for selected text. Both are clear of it now, a small phone shows more of the change, and a previewed page ends above it ([#785](https://github.com/Hankaws/aperture/pull/785)).
+- **An install that hangs no longer holds up a pull request's checks.** On macOS and Windows it is stopped after five minutes and tried once more. It held one run for half an hour before any test had started. ([#813](https://github.com/Hankaws/aperture/pull/813))
 
 ## 0.57.0 - 2026-12-29
 

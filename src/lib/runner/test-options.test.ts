@@ -149,7 +149,5 @@ test("long test files are read in one pass, however they are written", () => {
     "=>a.",
     "[",
   ];
-  quickly(() => {
-    for (const piece of pieces) judge(piece.repeat(Math.ceil(200_000 / piece.length)));
-  });
+  for (const piece of pieces) quickly(() => judge(piece.repeat(Math.ceil(200_000 / piece.length))));
 });

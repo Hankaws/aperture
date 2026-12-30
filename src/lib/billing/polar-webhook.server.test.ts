@@ -444,6 +444,15 @@ describe("handlePolarWebhookRequest — atomic transitions & idempotency (PGLite
       assert.deepEqual(await send(14, 4, "prod_pro"), { billing_seats: null, seats: 3 });
       const other = await db.query("select seats from billing_orgs where id = 'org_2'");
       assert.deepEqual(other.rows, [{ seats: 2 }]);
+      // Its log tells of the two that changed it, and of nobody who did.
+      const log = await db.query(
+        "select org_id, action, actor_id, before_value, after_value from billing_org_events order by id",
+      );
+      const line = { org_id: "org_1", action: "seats_paid", actor_id: null };
+      assert.deepEqual(log.rows, [
+        { ...line, before_value: "2", after_value: "5" },
+        { ...line, before_value: "5", after_value: "3" },
+      ]);
     } finally {
       await db.close();
     }

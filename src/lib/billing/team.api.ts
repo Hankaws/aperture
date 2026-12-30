@@ -2,12 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import {
   teamOrgCreateInput,
+  teamOrgEventsInput,
   teamOrgMemberInput,
+  teamOrgNameInput,
   teamOrgRoleInput,
   teamOrgSeatsInput,
 } from "@/lib/security/inputs";
 import { overLimit } from "@/lib/security/rate-limit";
-import type { TeamOrgMutationResult, TeamOrgResult } from "./team-org.server";
+import type { TeamOrgEventsResult, TeamOrgMutationResult, TeamOrgResult } from "./team-org.server";
 import type { BillingUsageResult } from "./usage.server";
 
 const RATE_LIMITED = {
@@ -93,4 +95,25 @@ export const leaveTeamOrg = createServerFn({ method: "POST" })
     if (busy) return { ...RATE_LIMITED };
     const orgs = await import("./team-org.server");
     return orgs.leaveTeamOrg(context.userId);
+  });
+
+export const renameTeamOrg = createServerFn({ method: "POST" })
+  .validator(teamOrgNameInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<TeamOrgMutationResult> => {
+    const busy = await overLimit("team", context.userId);
+    if (busy) return { ...RATE_LIMITED };
+    const orgs = await import("./team-org.server");
+    return orgs.renameTeamOrg(context.userId, { name: data.name });
+  });
+
+/** The log of the signed-in user's own team, a page at a time. */
+export const getTeamOrgEvents = createServerFn({ method: "POST" })
+  .validator(teamOrgEventsInput)
+  .middleware([authMiddleware])
+  .handler(async ({ context, data }): Promise<TeamOrgEventsResult> => {
+    const busy = await overLimit("usage", context.userId);
+    if (busy) return { ...RATE_LIMITED };
+    const orgs = await import("./team-org.server");
+    return orgs.getTeamOrgEvents(context.userId, { before: data.before });
   });

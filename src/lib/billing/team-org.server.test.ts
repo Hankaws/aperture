@@ -7,12 +7,15 @@ import {
   addTeamOrgMember,
   createTeamOrg,
   getTeamOrg,
+  getTeamOrgEvents,
   leaveTeamOrg,
   removeTeamOrgMember,
+  renameTeamOrg,
   setTeamOrgMemberRole,
   setTeamOrgSeats,
   type TeamOrgDeps,
 } from "./team-org.server.ts";
+import { eventText } from "./team-roles.ts";
 import { accountPlan, type SeatRow } from "./seat-plan.ts";
 import { entitlementsFor } from "./entitlements.server.ts";
 import { consumeSandboxRun, loadSandboxQuota } from "../sandbox/quota.ts";
@@ -561,5 +564,169 @@ describe("team org seats against PGLite", () => {
     assert.ok(left.ok && left.org === null);
     assert.equal(await orgOf("l_owner"), null);
     assert.ok((await createTeamOrg("l_owner", {}, deps)).ok);
+  });
+
+  async function team(owner: string, others: Record<string, "admin" | "viewer" | "member">) {
+    await seed(owner, "team");
+    assert.ok((await createTeamOrg(owner, { name: owner, seats: 8 }, deps)).ok);
+    for (const [member, role] of Object.entries(others)) {
+      await seed(member, "hobby");
+      assert.ok((await addTeamOrgMember(owner, { member, role }, deps)).ok);
+    }
+  }
+  async function log(userId: string, before?: number) {
+    const result = await getTeamOrgEvents(userId, { before }, deps);
+    return result.ok ? result.events.map(eventText) : [result.code];
+  }
+
+  it("each role can do what is its own, and no more", async () => {
+    await team("cc_owner", { cc_admin: "admin", cc_viewer: "viewer", cc_member: "member" });
+    await seed("cc_new", "hobby");
+    const refused = async (who: string, calls: Record<string, () => Promise<{ ok: boolean }>>) => {
+      for (const [what, call] of Object.entries(calls))
+        assert.equal(codeOf(await call()), "forbidden", `${who}: ${what}`);
+    };
+    const all = (who: string) => ({
+      rename: () => renameTeamOrg(who, { name: "Mine" }, deps),
+      add: () => addTeamOrgMember(who, { member: "cc_new" }, deps),
+      addViewer: () => addTeamOrgMember(who, { member: "cc_new", role: "viewer" as const }, deps),
+      remove: () => removeTeamOrgMember(who, { member: "cc_member" }, deps),
+      removeAdmin: () => removeTeamOrgMember(who, { member: "cc_admin" }, deps),
+      removeViewer: () => removeTeamOrgMember(who, { member: "cc_viewer" }, deps),
+      role: () => setTeamOrgMemberRole(who, { member: who, role: "admin" as const }, deps),
+      seats: () => setTeamOrgSeats(who, { seats: 9 }, deps),
+      log: () => getTeamOrgEvents(who, {}, deps),
+    });
+    await refused("cc_member", all("cc_member"));
+    const { log: _seen, ...changes } = all("cc_viewer");
+    await refused("cc_viewer", changes);
+    const { rename: _a, add: _b, remove: _c, log: _d, ...above } = all("cc_admin");
+    await refused("cc_admin", above);
+
+    const seen = async (who: string) => {
+      const result = await getTeamOrg(who, deps);
+      return result.ok && result.org!.members.map((m) => m.email);
+    };
+    const emails = ["cc_owner", "cc_admin", "cc_viewer", "cc_member"].map(
+      (n) => `${n}@example.test`,
+    );
+    for (const who of ["cc_owner", "cc_admin", "cc_viewer"])
+      assert.deepEqual(await seen(who), emails);
+    assert.deepEqual(await seen("cc_member"), ["", "", "", ""]);
+    assert.equal((await log("cc_viewer")).length, 4);
+    // Nobody is made a second owner, by whatever a request says.
+    const owner = "owner" as "admin";
+    for (const call of [
+      setTeamOrgMemberRole("cc_owner", { member: "cc_admin", role: owner }, deps),
+      addTeamOrgMember("cc_owner", { member: "cc_new", role: owner }, deps),
+    ])
+      assert.equal(codeOf(await call), "invalid_role");
+  });
+
+  it("every change adds one line to the log, and a change to the same adds none", async () => {
+    await team("e_owner", { e_ann: "admin", e_bob: "member" });
+    for (let i = 0; i < 2; i += 1) {
+      assert.ok((await renameTeamOrg("e_ann", { name: " New name " }, deps)).ok);
+      assert.ok((await setTeamOrgSeats("e_owner", { seats: 5 }, deps)).ok);
+      assert.ok(
+        (await setTeamOrgMemberRole("e_owner", { member: "e_bob", role: "viewer" }, deps)).ok,
+      );
+    }
+    assert.equal(codeOf(await renameTeamOrg("e_owner", { name: "  " }, deps)), "invalid_name");
+    assert.ok((await removeTeamOrgMember("e_owner", { member: "e_bob" }, deps)).ok);
+    assert.ok((await leaveTeamOrg("e_ann", deps)).ok);
+    const at = "@example.test";
+    assert.deepEqual(await log("e_owner"), [
+      `e_ann${at} left the team. Their role was admin.`,
+      `e_owner${at} removed e_bob${at}, who was viewer.`,
+      `e_owner${at} changed e_bob${at} from member to viewer.`,
+      `e_owner${at} changed the team from 8 seats to 5 seats.`,
+      `e_ann${at} renamed the team from “e_owner” to “New name”.`,
+      `e_owner${at} added e_bob${at} as member.`,
+      `e_owner${at} added e_ann${at} as admin.`,
+      `e_owner${at} created the team with 8 seats.`,
+    ]);
+    // Who left reads nothing more, and a refused change left no line.
+    assert.deepEqual(await log("e_ann"), ["not_in_org"]);
+    assert.deepEqual(await log("e_bob"), ["not_in_org"]);
+  });
+
+  it("a team reads its own log only, a page at a time", async () => {
+    await team("pp_owner", {});
+    await team("q_owner", { q_ann: "admin" });
+    const id = await orgOf("pp_owner");
+    await db.query(
+      `insert into billing_org_events (org_id, action, before_value, after_value)
+         select $1, 'seats_paid', n::text, (n + 1)::text from generate_series(1, 60) n`,
+      [id],
+    );
+    const first = await getTeamOrgEvents("pp_owner", {}, deps);
+    assert.ok(first.ok && first.next);
+    assert.equal(first.events.length, 50);
+    const second = await getTeamOrgEvents("pp_owner", { before: first.next }, deps);
+    assert.ok(second.ok);
+    assert.deepEqual([second.events.length, second.next], [11, null]);
+    // A place in another team's log leads nowhere else than into one's own.
+    const other = await getTeamOrgEvents("q_owner", { before: first.next }, deps);
+    assert.ok(other.ok);
+    assert.ok(other.events.every((event) => event.actor === "q_owner@example.test"));
+    assert.equal((await log("q_owner")).length, 2);
+  });
+
+  it("nobody changes the log, and a deleted account is nameless in it", async () => {
+    await team("gone_owner", { gone_ann: "admin", gone_bob: "member" });
+    const id = await orgOf("gone_owner");
+    for (const attempt of [
+      "update billing_org_events set after_value = 'x' where org_id = $1",
+      "update billing_org_events set subject_email = 'x' where org_id = $1",
+      "update billing_org_events set actor_id = null where org_id = $1",
+      "delete from billing_org_events where org_id = $1",
+    ])
+      await assert.rejects(db.query(attempt, [id]), /only ever added to/, attempt);
+    assert.ok(
+      (await setTeamOrgMemberRole("gone_owner", { member: "gone_bob", role: "viewer" }, deps)).ok,
+    );
+    assert.ok((await removeTeamOrgMember("gone_owner", { member: "gone_bob" }, deps)).ok);
+    // One who is still in the team, and one who left it before.
+    for (const gone of ["gone_ann", "gone_bob"])
+      await db.query("select * from aperture_purge_account($1)", [gone]);
+    const { rows } = await db.query("select * from billing_org_events where org_id = $1", [id]);
+    assert.equal(rows.length, 6);
+    assert.doesNotMatch(JSON.stringify(rows), /gone_ann|gone_bob/);
+    assert.deepEqual((await log("gone_owner")).slice(0, 2), [
+      "Somebody deleted their account and left the team. Their role was admin.",
+      "gone_owner@example.test removed a deleted account, who was viewer.",
+    ]);
+    // The last one out takes the log along, by leaving or by deleting the account.
+    await db.query("select * from aperture_purge_account($1)", ["gone_owner"]);
+    await team("last_owner", {});
+    const left = await orgOf("last_owner");
+    assert.ok((await leaveTeamOrg("last_owner", deps)).ok);
+    const kept = await db.query("select 1 from billing_org_events where org_id = any($1)", [
+      [id, left],
+    ]);
+    assert.equal(kept.rows.length, 0);
+  });
+
+  it("a role that was taken away while a request waited counts no more", async () => {
+    await team("w_owner", { w_ann: "admin", w_bob: "member" });
+    // The other request is done between this one's first look and its lock on the team.
+    const transaction: TransactionRunner = (fn) =>
+      deps.transaction!(async (tx) => {
+        const late = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
+          if (strings.join("").includes("from billing_orgs where id"))
+            await tx`update billing_org_members set role = 'member' where user_id = 'w_ann'`;
+          return tx(strings, ...values);
+        }) as unknown as Sql;
+        late.query = tx.query;
+        return fn(late);
+      });
+    const result = await removeTeamOrgMember(
+      "w_ann",
+      { member: "w_bob" },
+      { ...deps, transaction },
+    );
+    assert.equal(codeOf(result), "forbidden");
+    assert.equal(await orgOf("w_bob"), await orgOf("w_owner"));
   });
 });

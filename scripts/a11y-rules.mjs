@@ -51,6 +51,7 @@ export const PAGES = [
   { name: "settings-plan", path: "/settings?tab=plan", signedIn: true },
   { name: "settings-limits", path: "/settings?tab=limits", signedIn: true },
   { name: "settings-agents", path: "/settings?tab=agents", signedIn: true },
+  { name: "team", path: "/team", signedIn: true },
   { name: "login", path: "/login", signedOut: true },
   { name: "editor-tour", path: "/editor" },
   { name: "privacy", path: "/privacy" },

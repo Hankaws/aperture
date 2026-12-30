@@ -16,6 +16,7 @@ import { EVENTS, type CountEvent } from "../event-counts.ts";
 import { MASCOT_BODIES, MASCOT_COLORS, MASCOT_FACES, type MascotColor } from "../bot/mascot.ts";
 import { BOT_ALLOW, BOT_ID, BOT_MODELS, REPO_FULL_NAME } from "../bot/team.ts";
 import { CHAT_ID } from "../bot/my-bot.ts";
+import { GIVEN_ROLES } from "../billing/team-roles.ts";
 import type { WorkerSpec } from "../agent/crew.ts";
 import { isRecord } from "../guards.ts";
 import { MAX_ARGS } from "../mcp/call.ts";
@@ -82,13 +83,15 @@ export const teamOrgCreateInput = z.object({
 });
 export const teamOrgMemberInput = z.object({
   member: text(320).min(1),
-  role: z.enum(["admin", "member"]).optional(),
+  role: z.enum(GIVEN_ROLES).optional(),
 });
 export const teamOrgRoleInput = z.object({
   member: text(320).min(1),
-  role: z.enum(["admin", "member"]),
+  role: z.enum(GIVEN_ROLES),
 });
 export const teamOrgSeatsInput = z.object({ seats: z.number().int() });
+export const teamOrgNameInput = z.object({ name: text(200).min(1) });
+export const teamOrgEventsInput = z.object({ before: z.number().int().positive().optional() });
 export const providerInput = z.enum(PROVIDERS);
 export const modelSourceInput = z.enum(["hosted", "custom", "local", ...PROVIDERS]);
 

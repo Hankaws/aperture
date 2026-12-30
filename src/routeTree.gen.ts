@@ -29,6 +29,7 @@ import { Route as ProofRouteImport } from './routes/proof'
 import { Route as ScoreboardRouteImport } from './routes/scoreboard'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as TeamRouteImport } from './routes/team'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ApiAgentRouteImport } from './routes/api/agent'
 import { Route as ApiBackupRouteImport } from './routes/api/backup'
@@ -151,6 +152,11 @@ const SecurityRoute = SecurityRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamRoute = TeamRouteImport.update({
+  id: '/team',
+  path: '/team',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -290,6 +296,7 @@ export interface FileRoutesByFullPath {
   '/scoreboard': typeof ScoreboardRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
+  '/team': typeof TeamRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
   '/api/backup': typeof ApiBackupRoute
@@ -335,6 +342,7 @@ export interface FileRoutesByTo {
   '/scoreboard': typeof ScoreboardRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
+  '/team': typeof TeamRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
   '/api/backup': typeof ApiBackupRoute
@@ -381,6 +389,7 @@ export interface FileRoutesById {
   '/scoreboard': typeof ScoreboardRoute
   '/security': typeof SecurityRoute
   '/settings': typeof SettingsRoute
+  '/team': typeof TeamRoute
   '/terms': typeof TermsRoute
   '/api/agent': typeof ApiAgentRoute
   '/api/backup': typeof ApiBackupRoute
@@ -428,6 +437,7 @@ export interface FileRouteTypes {
     | '/scoreboard'
     | '/security'
     | '/settings'
+    | '/team'
     | '/terms'
     | '/api/agent'
     | '/api/backup'
@@ -473,6 +483,7 @@ export interface FileRouteTypes {
     | '/scoreboard'
     | '/security'
     | '/settings'
+    | '/team'
     | '/terms'
     | '/api/agent'
     | '/api/backup'
@@ -518,6 +529,7 @@ export interface FileRouteTypes {
     | '/scoreboard'
     | '/security'
     | '/settings'
+    | '/team'
     | '/terms'
     | '/api/agent'
     | '/api/backup'
@@ -564,6 +576,7 @@ export interface RootRouteChildren {
   ScoreboardRoute: typeof ScoreboardRoute
   SecurityRoute: typeof SecurityRoute
   SettingsRoute: typeof SettingsRoute
+  TeamRoute: typeof TeamRoute
   TermsRoute: typeof TermsRoute
   ApiAgentRoute: typeof ApiAgentRoute
   ApiBackupRoute: typeof ApiBackupRoute
@@ -729,6 +742,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/team': {
+      id: '/team'
+      path: '/team'
+      fullPath: '/team'
+      preLoaderRoute: typeof TeamRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -916,6 +936,7 @@ const rootRouteChildren: RootRouteChildren = {
   ScoreboardRoute: ScoreboardRoute,
   SecurityRoute: SecurityRoute,
   SettingsRoute: SettingsRoute,
+  TeamRoute: TeamRoute,
   TermsRoute: TermsRoute,
   ApiAgentRoute: ApiAgentRoute,
   ApiBackupRoute: ApiBackupRoute,

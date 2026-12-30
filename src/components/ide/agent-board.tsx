@@ -398,6 +398,7 @@ function AttemptCompare({
     (typeof ranked)[number],
   ];
   const rows = compareFiles({ files: attemptFiles(left.run) }, { files: attemptFiles(right.run) });
+  const same = rankAttempts([left.run, right.run]).ranked.some((a) => a.sameAs);
   const sides = [
     { a: left, side: 0, label: "Left attempt" },
     { a: right, side: 1, label: "Right attempt" },
@@ -436,6 +437,7 @@ function AttemptCompare({
           </div>
         ))}
       </div>
+      {same && <p className="mt-3 text-sm text-fg">Both attempts made the same change.</p>}
       <ul className="mt-3 space-y-3">
         {rows.map((row) => (
           <li key={row.path} className="overflow-hidden rounded-xl border border-border">

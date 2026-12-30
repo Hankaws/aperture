@@ -23,6 +23,7 @@ function edit(path: string, oldText: string, newText: string): ProposedEdit {
 }
 
 const SMALL = [edit("src/a.ts", "a\nb\n", "a\nB\n")];
+const OTHER = [edit("src/a.ts", "a\nb\n", "a\nb2\n")];
 const BIG = [edit("src/a.ts", "a\nb\n", "a\nB\nC\nD\n"), edit("src/b.ts", "", "x\n")];
 
 function attempt(index: number, over: Partial<BackgroundRun> = {}): BackgroundRun {
@@ -138,7 +139,7 @@ test("the group's line names the winner and why", () => {
     "3 attempts are clear. Attempt 1 is best: it is the smallest change.",
   );
   assert.equal(
-    bestLine(rankAttempts([attempt(0), attempt(1), attempt(2)])),
+    bestLine(rankAttempts([attempt(0), attempt(1, { edits: OTHER }), attempt(2)])),
     "3 attempts are clear. Attempt 1 is best: it finished first among equals.",
   );
   assert.equal(
@@ -159,6 +160,39 @@ test("the group's line names the winner and why", () => {
     bestLine(rankAttempts([attempt(0, { state: "failed" }), attempt(1, { state: "stopped" })])),
     "No attempt finished. Run it again, or ask in Composer.",
   );
+});
+
+test("attempts that made the same change say so", () => {
+  const ranked = (...group: BackgroundRun[]) => rankAttempts(group).ranked;
+  const sameAs = (...group: BackgroundRun[]) => ranked(...group).map((a) => a.sameAs);
+  assert.deepEqual(
+    ranked(attempt(0), attempt(1, { edits: OTHER }), attempt(2)).map((a) => a.reason),
+    [
+      "3 checks passed, first try · +1 −1 in 1 file",
+      "3 checks passed, first try · +1 −1 in 1 file",
+      "3 checks passed, first try · +1 −1 in 1 file · the same change as Attempt 1",
+    ],
+  );
+  assert.equal(
+    bestLine(rankAttempts([attempt(0), attempt(1), attempt(2)])),
+    "3 attempts are clear, and they made the same change. Open Attempt 1.",
+  );
+  // In another order it is the same change. An emptied file is not a removed one.
+  const [one, two] = BIG as [ProposedEdit, ProposedEdit];
+  assert.deepEqual(sameAs(attempt(0, { edits: [one, two] }), attempt(1, { edits: [two, one] })), [
+    undefined,
+    "Attempt 1",
+  ]);
+  const empty = edit("src/a.ts", "a\n", "");
+  const gone = { ...empty, deleted: true };
+  assert.deepEqual(sameAs(attempt(0, { edits: [empty] }), attempt(1, { edits: [gone] })), [
+    undefined,
+    undefined,
+  ]);
+  // Nothing changed, or texts that were not kept, is no change to share.
+  const trimmed = { ...empty, trimmed: true as const };
+  for (const edits of [[], [trimmed]])
+    assert.deepEqual(sameAs(attempt(0, { edits }), attempt(1, { edits })), [undefined, undefined]);
 });
 
 test("groups gather their attempts in order, newest group first, and plain runs stay out", () => {

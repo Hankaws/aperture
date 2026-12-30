@@ -149,5 +149,19 @@ export function takeIn(
   return { project, clashes: written.clashes, ahead };
 }
 
+/** Whether this tab has anything that is not in `base`, the project as it last read or wrote it. */
+export function holdsMore(base: SharedProject, mine: SharedProject): boolean {
+  const work = (of: SharedProject) => [
+    of.workspaceInstanceId,
+    of.name,
+    entries(of),
+    of.messages,
+    of.checkpoints,
+    of.commits,
+    of.copies,
+  ];
+  return !same(work(base), work(mine));
+}
+
 const entries = (of: SharedProject) =>
   Object.entries(of.files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

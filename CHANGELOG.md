@@ -18,6 +18,9 @@ release notes are every line from there down to the previous version.
 - **The Agent board's title fits on a phone.** It read “Ag…”. ([#815](https://github.com/Hankaws/aperture/pull/815))
 - **Background work has buttons for a finger.** On a phone or tablet, the buttons on the Agent board, in Compare and above the message box were as small as 16 pixels high. They are now 44. ([#816](https://github.com/Hankaws/aperture/pull/816))
 - **Best of 3 says what is left.** After you opened one attempt, the card still called one of the other two the best. It now says how many are left, and which is best of these. ([#816](https://github.com/Hankaws/aperture/pull/816))
+- **A project can be open in two tabs.** Each tab wrote its own picture of the project over the other's, so one click in one took back files, chat and waiting changes made in the other. Now every tab shows what the others do, and changes to different lines of a file come together. If both change the same lines at once, one version stays and the page says which file. ([#819](https://github.com/Hankaws/aperture/pull/819))
+- **A second tab is not “another device”.** With an account, typing in one tab and then in the other said the project was saved elsewhere, and stopped saving. ([#819](https://github.com/Hankaws/aperture/pull/819))
+- **An old tab no longer brings its project back.** Clicking in a tab with the last project, or closing one that was still empty, put that project in place of the one you had opened since. ([#819](https://github.com/Hankaws/aperture/pull/819))
 - **An install that hangs no longer holds up a pull request's checks.** On macOS and Windows it is stopped after five minutes and tried once more. It held one run for half an hour before any test had started. ([#813](https://github.com/Hankaws/aperture/pull/813))
 
 ### Added

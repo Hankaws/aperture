@@ -122,6 +122,7 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     debounceMs: overrides.debounceMs ?? 60_000,
     longestMs: overrides.longestMs,
     retryMs: overrides.retryMs,
+    elsewhere: overrides.elsewhere,
   });
   return {
     engine,
@@ -1172,4 +1173,23 @@ test("nor when the page reloads before the second one is refused", async (t) => 
   t.after(f.engine.start());
   await tick();
   assert.equal(f.state(), "saved");
+});
+
+test("what another tab did waits longer, so that tab saves it, and is saved from here if it does not", async (t) => {
+  let elsewhere = true;
+  const f = fixture(savedView("a"), { debounceMs: 100, elsewhere: () => elsewhere });
+  t.after(f.engine.start());
+  await tick();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const after = async (ms: number) => {
+    t.mock.timers.tick(ms);
+    await tick();
+    return f.writes.length;
+  };
+  f.change({ files: { "app.ts": "typed there" } });
+  assert.equal(await after(399), 0);
+  assert.equal(await after(1), 1);
+  elsewhere = false;
+  f.change({ files: { "app.ts": "typed here" } });
+  assert.equal(await after(100), 2);
 });

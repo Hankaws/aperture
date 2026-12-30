@@ -70,7 +70,7 @@ import {
   type SentSave,
   type SyncState,
 } from "./sync";
-import { sameProject, takeIn, type SharedProject } from "./other-tabs";
+import { holdsMore, sameProject, takeIn, type SharedProject } from "./other-tabs";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
 import type {
@@ -247,7 +247,7 @@ function persist() {
   // Somebody signed out, or back in, since this page read the project: it is not theirs to keep now.
   if (LocalUserData.pageState(LocalUserData.browser()) !== "current") return;
   // Another tab wrote since: what it did there stays.
-  takeInOtherTab();
+  if (!takeInOtherTab()) return;
   const { full, base } = toSave(useWorkspace.getState());
   const write = (shape: object) => {
     const text = JSON.stringify(shape);
@@ -297,12 +297,19 @@ function toSave(state: WorkspaceState) {
   return { full, base };
 }
 
-/** The part of a saved project that every tab with it open shares. Null when it is no project. */
-function sharedIn(text: string | null): SharedProject | null {
+/**
+ * The part of a saved project that every tab with it open shares. Null when it is no project.
+ * A tab that ran out of room left its steps out: that is not removing them, so they are as `before`.
+ */
+function sharedIn(text: string | null, before?: SharedProject | null): SharedProject | null {
   try {
     const parsed = JSON.parse(text ?? "null") as PersistShape | null;
     const stored = parsed && validWorkspaceFiles(parsed.files, parsed.projectId);
-    return stored ? sharedPart(parsed, stored) : null;
+    if (!stored) return null;
+    const shared = sharedPart(parsed, stored);
+    if (parsed.checkpoints || !before) return shared;
+    const { checkpoints, commits, copies, refusals, kept } = before;
+    return { ...shared, checkpoints, commits, copies, refusals, kept };
   } catch {
     return null;
   }
@@ -350,25 +357,28 @@ export function doneInOtherTab(): boolean {
   return useWorkspace.getState().files === filesFromOtherTab;
 }
 
-/** Takes in what another tab saved since this one last looked: files, chat, steps and what waits. */
-function takeInOtherTab() {
+/**
+ * Takes in what another tab saved since this one last looked: files, chat, steps and what waits.
+ * False when that is another project, and this tab has nothing to put in its place.
+ */
+function takeInOtherTab(): boolean {
   const stores = LocalUserData.browser();
   // Where each tab signs in for itself, the other one may be somebody else's.
-  if (stores.perTab || LocalUserData.pageState(stores) !== "current") return;
+  if (stores.perTab || LocalUserData.pageState(stores) !== "current") return true;
   let text: string | null;
   try {
     text = localStorage.getItem(STORAGE_KEY);
   } catch {
-    return;
+    return true;
   }
-  if (text === null || text === lastSaved) return;
-  const theirs = sharedIn(text);
+  if (text === null || text === lastSaved) return true;
   const state = useWorkspace.getState();
-  if (!theirs || !sameProject(state, theirs)) return;
   // As it would be read back, so that only what was done here counts as different.
   const mine = sharedIn(JSON.stringify(toSave(state).full));
-  if (!mine) return;
   const before = sharedIn(lastSaved);
+  const theirs = sharedIn(text, before);
+  if (!theirs || !mine) return true;
+  if (!sameProject(mine, theirs)) return !before || holdsMore(before, mine);
   const base = before && sameProject(before, mine) ? before : mine;
   const { project, clashes, ahead } = takeIn(base, mine, theirs);
   lastSaved = text;
@@ -403,6 +413,7 @@ function takeInOtherTab() {
       description: "The same lines were changed in both. This tab's text is kept.",
       duration: 12_000,
     });
+  return true;
 }
 
 function sameText(a: Record<string, string>, b: Record<string, string>): boolean {
@@ -923,6 +934,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       }
       const files = get().files;
       set({ symbols: symbolIndex(files), indexing: false });
+      // Nothing is saved yet, but this is what the tab began with: no work of its own.
+      lastSaved = JSON.stringify(toSave(get()).full);
     },
 
     loadDemo: () => {

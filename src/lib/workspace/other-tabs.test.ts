@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sameProject, takeIn, type SharedProject } from "./other-tabs.ts";
+import { holdsMore, sameProject, takeIn, type SharedProject } from "./other-tabs.ts";
 import type { ChatMessage, Checkpoint } from "./types.ts";
 
 const project = (over: Partial<SharedProject> = {}): SharedProject => ({
@@ -129,4 +129,20 @@ test("tabs with different projects leave each other alone", () => {
   const saved = { projectId: "prj_1", workspaceInstanceId: "one" };
   assert.equal(sameProject(saved, { ...saved, workspaceInstanceId: "two" }), true);
   assert.equal(sameProject(saved, { ...saved, projectId: "prj_2" }), false);
+});
+
+test("only work of its own is a reason to write over another project", () => {
+  const base = project({ messages: [said("m1")] });
+  // Saving it to the account, or looking at it, is no work.
+  assert.equal(
+    holdsMore(base, { ...base, projectId: "prj_1", revision: 2, dirtyPaths: ["a.ts"] }),
+    false,
+  );
+  assert.equal(
+    holdsMore(base, { ...base, files: { "b.ts": "b\n", "a.ts": base.files["a.ts"]! } }),
+    false,
+  );
+  assert.equal(holdsMore(base, { ...base, files: { ...base.files, "a.ts": "typed" } }), true);
+  assert.equal(holdsMore(base, { ...base, messages: [said("m1"), said("m2")] }), true);
+  assert.equal(holdsMore(base, { ...base, workspaceInstanceId: "two" }), true);
 });

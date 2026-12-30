@@ -62,7 +62,13 @@ import { applyQuickFix } from "@/lib/workspace/quick-fix";
 import { jumpReview } from "@/lib/editor/review-jump";
 import { ED, SYN } from "@/lib/editor/theme";
 import { historyOf, keepHistory, showFile } from "@/lib/editor/file-history";
-import { clampSession, fileKey, loadSession, saveSession } from "@/lib/editor/session";
+import {
+  clampSession,
+  fileKey,
+  loadSession,
+  replacedStretch,
+  saveSession,
+} from "@/lib/editor/session";
 import { stickyScroll } from "@/lib/editor/sticky-scroll";
 import { minimapScrollTo, moveMinimapSlider, paintMinimap } from "@/lib/editor/minimap";
 import { useIdeUi } from "@/lib/ui-store";
@@ -580,9 +586,12 @@ export function CodePane() {
         const file = { text: value, kept: saved?.history };
         view.dispatch(showFile(view.state, historyConf, file, spec));
       } else {
+        const next = view.state.toText(value).toString();
+        const { change, place } = replacedStretch(view.state.doc.toString(), next);
         view.dispatch({
           ...spec,
-          changes: { from: 0, to: view.state.doc.length, insert: value },
+          changes: change,
+          selection: { anchor: place(current.anchor), head: place(current.head) },
         });
       }
       // Opened at a line (a search hit, a definition): that line is shown, not the place it was left at.

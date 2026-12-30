@@ -2345,10 +2345,10 @@ try {
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const errors = [];
-    const open = async () => {
+    const open = async (waitUntil = "load") => {
       const page = await context.newPage();
       errors.push(watch(page));
-      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      await page.goto(`${base}/app`, { waitUntil });
       return page;
     };
     const code = (page) => page.locator(".cm-content").first();
@@ -2360,7 +2360,7 @@ try {
       await page.keyboard.press(key);
       await page.keyboard.type(text);
     };
-    const first = await open();
+    const first = await open("networkidle");
     await openDemo(first);
     const second = await open();
     await code(second).waitFor();
@@ -2376,11 +2376,7 @@ try {
       .getByRole("button", { name: /^Build it/ })
       .first()
       .click({ timeout: 30_000 });
-    const strip = (page) =>
-      page
-        .locator("[data-review-strip]")
-        .getByText(/^Safe to apply/)
-        .first();
+    const strip = (page) => page.locator("[data-review-strip]").getByText("1 file staged").first();
     await strip(first).waitFor({ timeout: 30_000 });
     check(
       await strip(second)
@@ -2391,12 +2387,12 @@ try {
         ),
       "a change made in one tab waits for review in both",
     );
-    // The first tab is closed for good. Until now one click in the second took all of it back.
+    // The first tab is closed for good, and a click in the second takes nothing back.
     await first.close();
     await second.bringToFront();
     await second.getByText("index.ts").first().click();
     await second.waitForTimeout(400);
-    await second.reload({ waitUntil: "networkidle" });
+    await second.reload();
     await strip(second)
       .waitFor({ timeout: 15_000 })
       .catch(() => {});
@@ -2410,6 +2406,32 @@ try {
     check(
       kept.every(Boolean) && (await strip(second).count()) === 1,
       "after the first tab is closed, a click in the second keeps its files, chat and waiting change",
+    );
+    // A tab with another project, and nothing done in it, does not put it in this one's place.
+    const saved = () =>
+      second.evaluate(() => JSON.parse(localStorage.getItem("aperture-workspace-v2")).name);
+    const third = await open();
+    await code(third).waitFor();
+    const folder = mkdtempSync(join(tmpdir(), "other-project-"));
+    writeFileSync(join(folder, "OTHER.md"), "# Another project\n");
+    await third.locator("input[webkitdirectory]").setInputFiles(folder);
+    await third
+      .getByRole("dialog")
+      .getByRole("button", { name: "Replace it", exact: true })
+      .click();
+    const opened = await eventually(third, async () => (await saved()) !== "harbor-api", 5_000);
+    rmSync(folder, { recursive: true, force: true });
+    await second.bringToFront();
+    await second.getByText("store.ts").first().click();
+    await second.waitForTimeout(400);
+    await second.close({ runBeforeUnload: true });
+    await third.waitForTimeout(300);
+    const left = await third.evaluate(() =>
+      Object.keys(JSON.parse(localStorage.getItem("aperture-workspace-v2")).files),
+    );
+    check(
+      opened && left.join() === "OTHER.md",
+      "a project opened in one tab stays the open one after a click in a tab with the last one",
     );
     const said = errors.flat();
     check(

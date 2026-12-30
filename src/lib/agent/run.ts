@@ -42,7 +42,7 @@ import {
 } from "@/lib/workspace/lessons";
 import { copyForFollowUp, pendingForRun } from "@/lib/workspace/copies";
 import { asPersonLeft, fitEdits } from "@/lib/workspace/fit";
-import { runIdFor } from "@/lib/workspace/board";
+import { askedFor, runIdFor } from "@/lib/workspace/board";
 import { autoContextPaths } from "./auto-context";
 import { compactHistory, HISTORY_KEEP, priorMessages } from "./compact";
 import { decision } from "@/lib/mcp/call";
@@ -466,7 +466,7 @@ export async function submitAgent(
   if (!copyId && mode !== "chat" && pendingNow.length > 0) {
     const newTask = mode === "composer" && !opts?.agentId && !followUp;
     copyId = newTask
-      ? state.forkCopy(trimmed)
+      ? state.forkCopy(askedFor(trimmed, state.messages))
       : copyForFollowUp(opts?.pendingEdits, pendingNow, state.activeCopyId);
   }
   const stamp = Date.now();

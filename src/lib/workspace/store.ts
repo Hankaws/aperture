@@ -36,7 +36,7 @@ import {
   withWrite,
 } from "./take-back";
 import { toast } from "sonner";
-import { clearedChat, savedChat } from "./board";
+import { askedFor, clearedChat, savedChat } from "./board";
 import {
   activeCopyOf,
   copiesToKeep,
@@ -456,7 +456,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         createdAt: known?.createdAt ?? Date.now(),
         label:
           known?.label ??
-          checkpointLabel(asked?.role === "user" ? asked.content : edits[0]?.description),
+          checkpointLabel(
+            asked?.role === "user"
+              ? askedFor(asked.content, messages.slice(0, at - 1))
+              : edits[0]?.description,
+          ),
         messageId: message.id,
         before: Object.fromEntries(before),
         left: known?.left,

@@ -49,7 +49,7 @@ test("a plan switch is priced first, then made, prorated now and only if the cha
 });
 
 test("a preview without a usable price is refused, not shown as free", () => {
-  assert.match(source("src/lib/billing/plans.ts"), /paidPlansForSale = false/);
+  assert.match(source("src/lib/billing/plans.ts"), /paidPlansForSale = true/);
   assert.match(source("src/lib/billing/plans.ts"), /monthly: 12/);
   assert.match(source("src/lib/billing/plans.ts"), /monthly: 29/);
 });

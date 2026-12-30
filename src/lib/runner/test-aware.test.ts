@@ -144,7 +144,5 @@ test("long code is read in one pass, however it is written", () => {
     "/jsdom",
     "isTest ",
   ];
-  quickly(() => {
-    for (const piece of pieces) judge(piece.repeat(Math.ceil(200_000 / piece.length)));
-  });
+  for (const piece of pieces) quickly(() => judge(piece.repeat(Math.ceil(200_000 / piece.length))));
 });

@@ -16,13 +16,15 @@ import {
   boardRuns,
   comparable,
   compareFiles,
+  pick,
+  twoOf,
   diffRows,
   STAGES,
   type BoardRun,
   type RunFile,
   type RunStage,
 } from "@/lib/workspace/board";
-import { activeCopyOf, keepSet, openCopyIds } from "@/lib/workspace/copies";
+import { activeCopyOf, keepSet, openCopyIds, runNames } from "@/lib/workspace/copies";
 import { useWorkspace } from "@/lib/workspace/store";
 import { boardStage, type BackgroundRun } from "@/lib/agent/background";
 import { attemptFiles, groupsOf, groupStage, rankAttempts } from "@/lib/agent/best-of";
@@ -128,6 +130,7 @@ function RunCard({ run, checks }: { run: BoardRun; checks: CheckState }) {
         <p className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-subtle">
           <span>{run.agent}</span>
           <span>{ago(run.startedAt)}</span>
+          {run.more > 0 && <span className="tabular-nums">{run.more + 1} requests</span>}
           {run.plan.total > 0 && (
             <span className="tabular-nums">
               plan {run.plan.done}/{run.plan.total}
@@ -271,11 +274,13 @@ function DiffBlock({ file }: { file: RunFile | null }) {
 
 function RunPicker({
   runs,
+  names,
   value,
   onChange,
   label,
 }: {
   runs: BoardRun[];
+  names: Map<string, string>;
   value: string;
   onChange: (id: string) => void;
   label: string;
@@ -289,7 +294,7 @@ function RunPicker({
     >
       {runs.map((run) => (
         <option key={run.id} value={run.id}>
-          {run.title}
+          {names.get(run.id)}
         </option>
       ))}
     </select>
@@ -307,16 +312,16 @@ function Compare({
   onPair: (pair: [string, string]) => void;
   checksFor: (run: BoardRun) => CheckState;
 }) {
-  const left = runs.find((run) => run.id === pair[0]) ?? runs[0]!;
-  const right = runs.find((run) => run.id === pair[1]) ?? runs[1]!;
+  const [left, right] = twoOf(runs, pair);
   const rows = compareFiles(left, right);
   const messages = useWorkspace((s) => s.messages);
   const copies = useWorkspace((s) => s.copies);
+  const names = runNames(runs, copies);
   const files = useWorkspace((s) => s.files);
   const sides = [
-    { run: left, other: right, pick: (id: string) => onPair([id, right.id]), label: "Left run" },
-    { run: right, other: left, pick: (id: string) => onPair([left.id, id]), label: "Right run" },
-  ];
+    { run: left, other: right, side: 0, label: "Left run" },
+    { run: right, other: left, side: 1, label: "Right run" },
+  ] as const;
   /** What becomes of the other run once this one is applied. */
   const then = (run: BoardRun, other: BoardRun) => {
     if (run.copyId === other.copyId) return "Waits together with the other run: Apply writes both.";
@@ -331,9 +336,15 @@ function Compare({
         Both runs have staged changes. Review one in the editor.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
-        {sides.map(({ run, other, pick, label }) => (
+        {sides.map(({ run, other, side, label }) => (
           <div key={label} className="min-w-0 rounded-xl border border-border bg-bg p-3">
-            <RunPicker runs={runs} value={run.id} onChange={pick} label={label} />
+            <RunPicker
+              runs={runs}
+              names={names}
+              value={run.id}
+              onChange={(id) => onPair(pick([left.id, right.id], side, id))}
+              label={label}
+            />
             <p className="mt-2 text-xs text-muted">
               {run.agent} · {run.status} · <CheckChip state={checksFor(run)} />
             </p>
@@ -352,11 +363,11 @@ function Compare({
             </p>
             <div className="grid divide-border md:grid-cols-2 md:divide-x max-md:divide-y">
               <div className="min-w-0">
-                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{left.title}</p>
+                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{names.get(left.id)}</p>
                 <DiffBlock file={row.left} />
               </div>
               <div className="min-w-0">
-                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{right.title}</p>
+                <p className="px-3 pt-1.5 text-xs text-subtle md:hidden">{names.get(right.id)}</p>
                 <DiffBlock file={row.right} />
               </div>
             </div>
@@ -378,15 +389,19 @@ function AttemptCompare({
   onPair: (pair: [string, string]) => void;
 }) {
   const ranked = rankAttempts(group).ranked.filter((a) => a.files > 0);
-  const find = (id: string, fallback: number) =>
-    ranked.find((a) => a.run.id === id) ?? ranked[fallback] ?? ranked[0]!;
-  const left = find(pair[0], 0);
-  const right = find(pair[1], 1);
+  const two = twoOf(
+    ranked.map((a) => a.run),
+    pair,
+  );
+  const [left, right] = two.map((run) => ranked.find((a) => a.run === run)!) as [
+    (typeof ranked)[number],
+    (typeof ranked)[number],
+  ];
   const rows = compareFiles({ files: attemptFiles(left.run) }, { files: attemptFiles(right.run) });
   const sides = [
-    { a: left, pick: (id: string) => onPair([id, right.run.id]), label: "Left attempt" },
-    { a: right, pick: (id: string) => onPair([left.run.id, id]), label: "Right attempt" },
-  ];
+    { a: left, side: 0, label: "Left attempt" },
+    { a: right, side: 1, label: "Right attempt" },
+  ] as const;
   const name = (index: number | undefined) => `Attempt ${(index ?? 0) + 1}`;
   return (
     <div className="aperture-scroll min-h-0 flex-1 overflow-y-auto">
@@ -395,12 +410,12 @@ function AttemptCompare({
         stay on the board until you discard them.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
-        {sides.map(({ a, pick, label }) => (
+        {sides.map(({ a, side, label }) => (
           <div key={label} className="min-w-0 rounded-xl border border-border bg-bg p-3">
             <select
               aria-label={label}
               value={a.run.id}
-              onChange={(e) => pick(e.target.value)}
+              onChange={(e) => onPair(pick([left.run.id, right.run.id], side, e.target.value))}
               className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 text-sm text-fg"
             >
               {ranked.map((option) => (

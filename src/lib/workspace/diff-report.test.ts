@@ -48,7 +48,7 @@ test("htmlDiffReport paints add and del and escapes markup", () => {
   assert.match(html, /\+1 −1/);
 });
 
-test("filesFromCheckpoint prefers message edits over live files", () => {
+test("a checkpoint from before it kept what it left takes the text from the chat, not from the live file", () => {
   const ck: Checkpoint = {
     id: "ck_1",
     createdAt: 1,
@@ -80,6 +80,30 @@ test("filesFromCheckpoint prefers message edits over live files", () => {
   );
   assert.equal(files[0]?.oldText, "before");
   assert.equal(files[0]?.newText, "after");
+});
+
+test("a run is reported from what it left, so after a reload too, and without what was refused", () => {
+  const ck: Checkpoint = {
+    ...{ id: "ck_1", createdAt: 1, label: "fix", messageId: "a_1" },
+    before: { "a.ts": "one", "b.ts": "b" },
+    left: { "a.ts": "two" },
+  };
+  const edit = { description: "d", status: "applied" as const };
+  // As the browser gives the chat back: the counts of a finished change, not its texts.
+  const trimmed = { oldText: "", newText: "", trimmed: true as const };
+  const reply = {
+    ...{ id: "a_1", role: "assistant" as const, content: "done", createdAt: 1 },
+    edits: [
+      { ...edit, ...trimmed, id: "e1", path: "a.ts" },
+      { ...edit, ...trimmed, id: "e2", path: "b.ts" },
+      { ...edit, id: "e3", path: "c.ts", oldText: "", newText: "no", status: "rejected" as const },
+    ],
+  };
+  assert.deepEqual(filesFromCheckpoint(ck, [reply], { "a.ts": "three", "b.ts": "bee" }), [
+    { path: "a.ts", oldText: "one", newText: "two" },
+    // Nothing says what the run left here: the file as it is now is all there is.
+    { path: "b.ts", oldText: "b", newText: "bee" },
+  ]);
 });
 
 test("a direct change is reported as it left its files, not with what was typed since", () => {

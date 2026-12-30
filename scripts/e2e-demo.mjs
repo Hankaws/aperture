@@ -73,6 +73,11 @@ async function waitForText(page, pattern, ms) {
   return false;
 }
 
+/** Waits until what the page put off to its next frame is done. */
+async function nextFrame(page) {
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+}
+
 /**
  * Waits until `ready()` holds, up to `ms`, and says whether it did. For waiting on the thing
  * itself (a dialog gone, a scroll moved) instead of a fixed pause that a slow runner outlasts.
@@ -601,7 +606,44 @@ try {
     await second.tap({ position: { x: 4, y: 38 } });
     await second.waitFor({ state: "detached" });
     check(await first.isVisible(), "removing the second image keeps the first attachment");
+    // Hold one decode open while the person removes an earlier photo and
+    // picks another. Use the real browser decoder as soon as it is released.
+    await page.evaluate(() => {
+      const decode = window.createImageBitmap;
+      window.createImageBitmap = async (...args) => {
+        window.createImageBitmap = decode;
+        await new Promise((resolve) =>
+          window.addEventListener("resume-photo", resolve, { once: true }),
+        );
+        return decode.apply(window, args);
+      };
+    });
+    const attach = (name) =>
+      page.getByLabel("Files or screenshots to attach").setInputFiles({
+        name,
+        mimeType: "image/png",
+        buffer,
+      });
+    await attach("slow.png");
+    await tray.getByLabel("Preparing image").waitFor();
     await first.tap();
+    await first.waitFor({ state: "detached" });
+    await attach("last.png");
+    await page.evaluate(() => window.dispatchEvent(new Event("resume-photo")));
+    const slow = tray.getByRole("button", { name: "Remove slow.png" });
+    const last = tray.getByRole("button", { name: "Remove last.png" });
+    await slow.waitFor();
+    await last.waitFor();
+    check(
+      (await tray
+        .getByRole("button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute("aria-label")).join(","),
+        )) === "Remove slow.png,Remove last.png",
+      "overlapping image picks stay in order and a removed image stays out",
+    );
+    await last.tap();
+    await slow.tap();
     await tray.waitFor({ state: "detached" });
     // Pressing a suggestion keeps the draft intact until the user activates it.
     const composer = page.getByPlaceholder(/^Describe the change/);
@@ -653,6 +695,8 @@ try {
       ),
       "tapping a context suggestion inserts it and returns to Composer",
     );
+    // The caret is put in place in the next frame. Before that, what is typed here would land beside the text.
+    await nextFrame(page);
     await composer.fill("/f");
     const commands = page.getByRole("list", { name: "Command suggestions" });
     await commands.waitFor();
@@ -671,6 +715,7 @@ try {
       ),
       "Enter on a focused command inserts it without sending",
     );
+    await nextFrame(page);
     await composer.fill("");
     const gap = await page.evaluate(() => {
       const select = document.querySelector("form select");
@@ -1456,6 +1501,46 @@ try {
       "F2 on a file in the tree opens Rename",
     );
     await page.keyboard.press("Escape");
+
+    // The tabs: which file is open is said, Delete closes one and goes on to the next, and the palette pins.
+    const tabs = page.getByRole("group", { name: "Open files" });
+    const current = (within) =>
+      within.locator('[aria-current="true"]').evaluateAll((all) => all.map((el) => el.textContent));
+    // Build it opens the file it changes, and once more when it is done: only then do the tabs stay as they are.
+    await tabs
+      .locator('[aria-current="true"]', { hasText: "store.ts" })
+      .waitFor({ timeout: 60_000 });
+    await page
+      .getByRole("button", { name: "Stop", exact: true })
+      .waitFor({ state: "detached", timeout: 60_000 });
+    for (const name of ["types.ts", "router.ts"])
+      await page.locator(".file-tree").getByRole("button", { name, exact: true }).dblclick();
+    const both = [await current(tabs), await current(page.locator(".file-tree"))];
+    check(
+      both.every((names) => names.length === 1 && names[0].startsWith("router.ts")),
+      `the open file is marked in its tab and in the tree (${JSON.stringify(both)})`,
+    );
+    const tab = (name) => tabs.getByRole("button", { name, exact: true });
+    await tab("types.ts").focus();
+    await page.keyboard.press("Delete");
+    check(
+      (await eventually(page, async () => (await tab("types.ts").count()) === 0)) &&
+        (await eventually(page, () =>
+          page.evaluate(() => document.activeElement?.textContent === "router.ts"),
+        )),
+      "Delete on a tab closes it, and the tab beside it has the focus",
+    );
+    await page.keyboard.press("Control+p");
+    await page.keyboard.type("pin the open");
+    await page.getByRole("option", { name: "Pin the open tab" }).waitFor({ timeout: 5_000 });
+    await page.keyboard.press("Enter");
+    check(
+      await eventually(
+        page,
+        async () => (await tabs.locator('[aria-label="Unpin router.ts"]').count()) === 1,
+      ),
+      "the open file's tab can be pinned without a mouse",
+    );
     await context.close();
   }
 
@@ -1743,6 +1828,24 @@ try {
       await waiting(first, second, "Patch to .aperture.md"),
       "changes that do not fit together wait side by side, each with a name of its own",
     );
+    await page.getByRole("button", { name: "Agent board" }).first().click();
+    await page.getByRole("button", { name: "Compare" }).click();
+    const [left, right] = ["Left run", "Right run"].map((name) => page.getByLabel(name));
+    const compared = () =>
+      Promise.all(
+        [left, right].map((side) => side.evaluate((el) => el.selectedOptions[0]?.textContent)),
+      );
+    const options = await left.locator("option").allTextContents();
+    const [onLeft, onRight] = await compared();
+    await left.selectOption({ label: onRight });
+    const changed = await compared();
+    check(
+      [...options].sort().join() === ["Patch to .aperture.md", first, second].sort().join() &&
+        onLeft !== onRight &&
+        changed.join() === [onRight, onLeft].join(),
+      `the board tells two of the same name apart, and never compares a run with itself (${changed.join(" | ")})`,
+    );
+    await page.getByRole("button", { name: "Close the board" }).click();
     await strip.getByText(/^Safe to apply/).waitFor({ timeout: 30_000 });
     check(
       (await page.locator("[data-staged-verdict]").count()) === 1 &&
@@ -1846,6 +1949,18 @@ try {
     await ready.waitFor({ timeout: 15_000 });
     await card.getByRole("button", { name: "Keep this" }).click();
     await card.getByText(/^Applied to your files/).waitFor({ timeout: 5_000 });
+    // The same change, undone and applied again in Composer: the bot's card keeps up.
+    const says = (words) =>
+      eventually(page, async () => (await card.getByText(words).count()) === 1, 20_000);
+    // Both buttons are under the bot's panel at this width, so they are pressed without the mouse.
+    await page.getByRole("button", { name: "Undo last" }).press("Enter");
+    const undone = await says(/^Ready: 1 file changed/);
+    // Composer's own Apply comes before the card's on the page.
+    await page.getByRole("button", { name: "Apply", exact: true }).first().press("Enter");
+    check(
+      undone && (await says(/^Applied to your files/)),
+      "its card knows when that change is undone or applied in Composer",
+    );
     await page.keyboard.press("Escape");
     await page
       .locator(".file-tree")
@@ -1957,6 +2072,56 @@ try {
       ),
       "the page loaded again checks the change that was still there",
     );
+    await context.close();
+  }
+
+  // 18. A patch opens the file it changes, and what an earlier run did can still be read after a reload.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    const patch = async (was, now) => {
+      await page.getByRole("button", { name: "Import patch" }).first().click();
+      await page
+        .getByPlaceholder(/Paste a unified diff/)
+        .fill(`--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-${was}\n+${now}\n`);
+      await page.getByRole("button", { name: "Stage diffs" }).click();
+    };
+    const apply = async () => {
+      const button = page.getByRole("button", { name: /^Apply/ }).first();
+      await button.click({ timeout: 30_000 });
+      await button.waitFor({ state: "hidden", timeout: 10_000 });
+    };
+    await patch("# harbor-api", "# harbor-api, first");
+    check(
+      await eventually(
+        page,
+        async () => /^# harbor-api/.test(await page.locator(".cm-line").first().innerText()),
+        5_000,
+      ),
+      "a patch opens the file it changes",
+    );
+    await apply();
+    await patch("# harbor-api, first", "# harbor-api, second");
+    await apply();
+    // The browser's copy is written a moment after the change.
+    await page.waitForFunction(() =>
+      Object.values(localStorage).some((saved) => saved.includes("harbor-api, second")),
+    );
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "File history" }).first().click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 10_000 }),
+      page.getByRole("dialog").getByRole("button", { name: "Report" }).nth(1).click(),
+    ]);
+    const report = readFileSync(await download.path(), "utf8");
+    check(
+      report.includes("+ # harbor-api, first<") && report.includes("− # harbor-api<"),
+      "after a reload the report of an earlier run still shows what it changed",
+    );
+    check(errors.length === 0, `its console is clean${errors.length ? `: ${errors[0]}` : ""}`);
     await context.close();
   }
 } finally {

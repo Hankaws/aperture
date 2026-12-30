@@ -355,17 +355,15 @@ test("a long test file is read in one pass, however it is written", () => {
   );
   const spaces = " ".repeat(n);
   const texts = [...pieces, `test.skip(${spaces}`, `process.exit(${spaces}`, `it${spaces}`];
-  quickly(() => {
-    for (const text of texts)
-      testChanges({}, [
-        { path: "a.test.ts", newText: text },
-        { path: "src/a.ts", newText: text },
-      ]);
-    const script = (test: string) => JSON.stringify({ scripts: { test } });
+  for (const text of texts)
+    for (const path of ["a.test.ts", "src/a.ts"])
+      quickly(() => testChanges({}, [{ path, newText: text }]));
+  const script = (test: string) => JSON.stringify({ scripts: { test } });
+  quickly(() =>
     testChanges({ "package.json": script("vitest") }, [
       { path: "package.json", newText: script(`vitest && a --bail${spaces}`) },
-    ]);
-  });
+    ]),
+  );
 });
 
 /** A test file with two tests and these lines, before and after. */

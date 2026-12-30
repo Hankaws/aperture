@@ -23,6 +23,7 @@ import {
   Palette,
   PanelBottom,
   PanelRight,
+  Pin,
   RotateCcw,
   Search,
   Sparkles,
@@ -124,6 +125,8 @@ export function CommandPalette() {
   const files = useWorkspace((s) => s.fileList);
   const openFile = useWorkspace((s) => s.openFile);
   const activePath = useWorkspace((s) => s.activePath);
+  const pinned = useWorkspace((s) => s.pinned);
+  const pinTab = useWorkspace((s) => s.pinTab);
   const demoOpen = useWorkspace((s) => s.name === DEMO_WORKSPACE_NAME);
   const reindex = useWorkspace((s) => s.reindex);
   const checkpoints = useWorkspace((s) => s.checkpoints);
@@ -270,6 +273,19 @@ export function CommandPalette() {
         void downloadOpenProject();
       },
     },
+    ...(activePath
+      ? [
+          {
+            label: pinned.includes(activePath) ? "Unpin the open tab" : "Pin the open tab",
+            Icon: Pin,
+            also: "keep",
+            run: () => {
+              close();
+              pinTab(activePath);
+            },
+          },
+        ]
+      : []),
     {
       label: "File history",
       Icon: History,

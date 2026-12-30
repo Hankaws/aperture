@@ -289,10 +289,10 @@ without sign-in.
 
 ### Selling Pro and Team
 
-Pro and Team are not on sale at the moment. `paidPlansForSale` in
-`src/lib/billing/plans.ts` opens and closes the sale on the hosted site, where
-Pro is $12 a month and Team is $29 per seat a month, with a minimum of two
-seats. A subscription that exists goes on either way. Polar (polar.sh) is the
+Pro and Team are on sale on the hosted site: Pro is $12 a month and Team is $29
+per seat a month, with a minimum of two seats. `paidPlansForSale` in
+`src/lib/billing/plans.ts` opens and closes the sale. A subscription that exists
+goes on either way. Polar (polar.sh) is the
 merchant of record and handles payment and VAT. A self-hosted deployment does
 not sell these plans.
 

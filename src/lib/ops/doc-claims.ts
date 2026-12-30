@@ -6,16 +6,23 @@
  * - a relative link that does not lead to a file or folder in the repository;
  * - an `npm run <script>` that package.json does not have;
  * - a `scripts/<name>.ts|mjs|js` path that is not in the repository;
- * - a sentence that says paid plans or a paid checkout are live or on sale, when they are not.
+ * - a sentence about selling the paid plans that does not fit `paidPlansForSale`: that they are on
+ *   sale while they are not, or that they are not while they are.
  *
  * Everything here is pure: it is given the texts and a way to ask whether a path exists, and it
  * reads and writes nothing itself.
  */
 
+import { paidPlansForSale } from "../billing/plans.ts";
+
 export type DocFile = { path: string; text: string };
 
 export type FindingKind =
-  "broken_link" | "unknown_script" | "missing_script_path" | "live_sales_claim";
+  | "broken_link"
+  | "unknown_script"
+  | "missing_script_path"
+  | "live_sales_claim"
+  | "closed_sales_claim";
 
 export type DocFinding = {
   kind: FindingKind;
@@ -42,6 +49,8 @@ export type DocClaimsInput = {
   scripts: readonly string[];
   /** Whether a repository path (relative to the root, with "/" separators) exists. */
   exists: (repoPath: string) => boolean;
+  /** Whether the paid plans are on sale. `paidPlansForSale` when left out. */
+  forSale?: boolean;
 };
 
 /** The documents a newcomer, evaluator or contributor reads, checked by default. */
@@ -166,10 +175,32 @@ export function findLiveSalesClaims(doc: DocFile): DocFinding[] {
       line: sentence.line,
       found: sentence.text.slice(0, 200),
       message:
-        "Says paid plans or a paid checkout are live or on sale. Paid plans are not sold, and the Phase 7 Polar work is not on main.",
+        "Says paid plans or a paid checkout are live or on sale. They are not: paidPlansForSale is off.",
     });
   }
   return findings;
+}
+
+const SALES_CLOSED =
+  /\b(?:not|never)\s+(?:yet\s+)?(?:on|for)\s+sale\b|\b(?:not|never)\s+(?:yet\s+)?sold\b|n't\s+(?:yet\s+)?(?:(?:on|for)\s+sale|sold)\b|\bcoming soon\b/i;
+/** What holds under a condition, or at another time or place, says nothing of the sale now. */
+const CONDITIONAL =
+  /\b(?:when|while|if|unless|until|once|before|were|was|with|where|self-hosted|sandbox)\b/i;
+
+/** The other way round: what is on sale is said not to be. */
+export function findClosedSalesClaims(doc: DocFile): DocFinding[] {
+  return sentences(doc.text)
+    .filter(({ text }) => {
+      const plain = text.replace(/[`*]/g, "");
+      return SALES_CLOSED.test(plain) && SALES_SUBJECT.test(plain) && !CONDITIONAL.test(plain);
+    })
+    .map(({ text, line }) => ({
+      kind: "closed_sales_claim",
+      file: doc.path,
+      line,
+      found: text.slice(0, 200),
+      message: "Says the paid plans are not on sale. They are: paidPlansForSale is on.",
+    }));
 }
 
 export function checkDocClaims(input: DocClaimsInput): DocClaimsReport {
@@ -230,7 +261,8 @@ export function checkDocClaims(input: DocClaimsInput): DocClaimsReport {
       }
     }
 
-    findings.push(...findLiveSalesClaims(doc));
+    const forSale = input.forSale ?? paidPlansForSale;
+    findings.push(...(forSale ? findClosedSalesClaims(doc) : findLiveSalesClaims(doc)));
   }
 
   return {
@@ -251,7 +283,7 @@ export function formatDocClaims(report: DocClaimsReport): string {
   for (const f of report.findings) lines.push(`✗ [${f.kind}] ${f.file}:${f.line}: ${f.message}`);
   lines.push(
     report.passed
-      ? "Passed: every relative link, npm script and scripts/ path resolves, and no doc says paid plans are live."
+      ? "Passed: every relative link, npm script and scripts/ path resolves, and what the docs say of the paid plans fits the sale."
       : `Failed: ${report.findings.length} finding${report.findings.length === 1 ? "" : "s"}.`,
   );
   lines.push("Offline: reads the repository only and changes nothing.");

@@ -2,6 +2,7 @@ import { useId } from "react";
 import { History, Undo2, FileDiff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIdeUi } from "@/lib/ui-store";
+import { MAX_CHECKPOINTS } from "@/lib/workspace/checkpoint";
 import { downloadDiffReport, filesFromCheckpoint } from "@/lib/workspace/diff-report";
 import { useWorkspace } from "@/lib/workspace/store";
 import { undoChange } from "@/lib/workspace/undo";
@@ -52,7 +53,8 @@ export function HistoryDialog() {
               File history
             </h2>
             <p className="mt-1 text-sm leading-relaxed text-muted">
-              Undo any of the last 8 runs: what was changed since stays. Or download an HTML diff.
+              Undo any of the last {MAX_CHECKPOINTS} runs: what was changed since stays. Or download
+              an HTML diff.
             </p>
           </div>
         </div>

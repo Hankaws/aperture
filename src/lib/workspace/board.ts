@@ -167,6 +167,17 @@ export function requestsOf(
   return parts.filter((part) => part.some((m) => m.edits?.some(counts))).map(runTitle);
 }
 
+/** What the plan that Build it builds was made for. */
+export function plannedFor(messages: ChatMessage[]): string | null {
+  const back = [...messages].reverse();
+  const plan = back.findIndex((m) => m.role === "assistant" && (m.plan?.length ?? 0) > 0);
+  if (plan < 0) return null;
+  const asked = back
+    .slice(plan)
+    .find((m) => m.role === "user" && !m.automatic && !BUILD_IT.test(m.content.trim()));
+  return asked ? oneLine(asked.title || asked.content) : null;
+}
+
 function summarize(id: string, messages: ChatMessage[], liveId: string | null): BoardRun | null {
   const replies = messages.filter((m) => m.role === "assistant");
   const last = replies.at(-1);

@@ -1903,3 +1903,34 @@ test("a run says how many requests it holds, and is named by one whose change is
   assert.equal(text("notes.txt"), "one\ntwo\nthree\n");
   assert.equal(text("other.txt"), "OTHER\n");
 });
+
+/** A request that is planned first, then built with the button. */
+async function planAndBuild(message, steps) {
+  await say(message, [], { typed: true });
+  ws().patchMessage(ws().messages.at(-1).id, { plan: build.approvedPlan });
+  await say("Build it.", steps, { ...build, typed: true });
+}
+
+test("a change in a tab of its own is named by a request whose change still waits in it", async () => {
+  const edits = () => ws().messages.flatMap((message) => message.edits ?? []);
+  const strip = () => app.openCopyIds(edits()).map((id) => app.copyName(ws(), id));
+  const board = () => {
+    const runs = app.boardRuns(ws().messages, null);
+    return [...app.runNames(runs, app.namedCopies(ws())).values()].sort();
+  };
+  const typed = { phase: "skip", typed: true };
+  await say("Raise other", [[edit("other.txt", "other", "OTHER")]], typed);
+  // Named after what was asked for, not after the button.
+  await planAndBuild("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  assert.deepEqual(strip(), ["Raise other", "Raise one"]);
+  await say("Add more", [[edit("more.txt", "", "more\n")]], typed);
+  assert.deepEqual(strip(), ["Raise other", "Raise one + 1 more"]);
+
+  ws().rejectEdit(row("notes.txt").id);
+  assert.deepEqual(strip(), ["Raise other", "Add more"]);
+  assert.deepEqual(board(), ["Add more", "Raise other"]);
+  // The same words again, in a new tab, get a number, and the tab that has them keeps its name.
+  await planAndBuild("Add more", [[edit("notes.txt", "three", "THREE")]]);
+  assert.deepEqual(strip(), ["Raise other", "Add more", "Add more (2)"]);
+  assert.deepEqual(board(), ["Add more", "Add more (2)", "Raise other"]);
+});

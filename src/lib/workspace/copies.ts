@@ -161,14 +161,49 @@ export function appliesAlone(chat: Chat, id: string | null): boolean {
   return keepSet({ ...chat, activeCopyId: id }).drops.length === 0;
 }
 
-/** The label of a new copy. The same task can be sent twice: a number tells it from an open copy that is called so. */
-export function newLabel(task: string, { messages, copies }: Pick<Chat, "messages" | "copies">) {
-  const open = openCopyIds(messages.flatMap((message) => message.edits ?? []));
-  const taken = copies.filter((copy) => open.includes(copy.id)).map((copy) => copy.label);
-  const label = copyLabel(task);
-  let free = label;
-  for (let n = 2; taken.includes(free); n += 1) free = `${label} (${n})`;
+/** A name that is taken gets a number. */
+function freeName(name: string, taken: readonly string[]): string {
+  let free = name;
+  for (let n = 2; taken.includes(free); n += 1) free = `${name} (${n})`;
   return free;
+}
+
+/**
+ * The copies as they are called now. One is named after the request that opened it. When nothing of
+ * that request waits any more and a later one's change does, it is named after the later one.
+ */
+export function namedCopies({ messages, copies }: Pick<Chat, "messages" | "copies">): RunCopy[] {
+  const open = openCopyIds(messages.flatMap((message) => message.edits ?? []));
+  const outlived = (copy: RunCopy) => {
+    if (!open.includes(copy.id)) return false;
+    const names = [copy.label, copy.label.replace(/ \(\d+\)$/, "")];
+    const isNamed = (request: string) => names.includes(copyLabel(request));
+    const had = groupRuns(messages).flatMap((run) =>
+      requestsOf(run.messages, (edit) => edit.copyId === copy.id),
+    );
+    // A label no request has, as that of one of several answers, stays.
+    return had.some(isNamed) && !tasksOn(messages, copy.id).flat().some(isNamed);
+  };
+  const old = new Set(copies.filter(outlived));
+  const taken = copies
+    .filter((copy) => open.includes(copy.id) && !old.has(copy))
+    .map((c) => c.label);
+  return copies.map((copy) => {
+    if (!old.has(copy)) return copy;
+    const label = freeName(labelOf(messages, copy.id), taken);
+    taken.push(label);
+    return { ...copy, label };
+  });
+}
+
+/** The label of a new copy. The same task can be sent twice: a number tells it from an open copy that is called so. */
+export function newLabel(task: string, chat: Pick<Chat, "messages" | "copies">) {
+  const open = openCopyIds(chat.messages.flatMap((message) => message.edits ?? []));
+  const taken = namedCopies(chat).filter((copy) => open.includes(copy.id));
+  return freeName(
+    copyLabel(task),
+    taken.map((copy) => copy.label),
+  );
 }
 
 /** The label of a copy that has none yet: the first of the tasks whose change waits on it. */
@@ -179,17 +214,15 @@ export function labelOf(messages: ChatMessage[], id: string | null): string {
 const withMore = (name: string, more: number) => (more > 0 ? `${name} + ${more} more` : name);
 
 /** What a copy is called on screen: its label, and how many other requests have a change on it. */
-export function copyName(
-  { messages, copies }: Pick<Chat, "messages" | "copies">,
-  id: string | null,
-) {
-  const label = copies.find((copy) => copy.id === id)?.label ?? labelOf(messages, id);
+export function copyName(chat: Pick<Chat, "messages" | "copies">, id: string | null) {
+  const { messages } = chat;
+  const label = namedCopies(chat).find((copy) => copy.id === id)?.label ?? labelOf(messages, id);
   return withMore(label, tasksOn(messages, id).flat().length - 1);
 }
 
 /**
  * What to call each run in a list of them, by its id: as the review strip calls its copy, when it has that
- * to itself. A name that is taken gets a number, the oldest run goes first.
+ * to itself (`copies` as `namedCopies` has them). A name that is taken gets a number, the oldest run goes first.
  */
 export function runNames(
   runs: Array<Pick<BoardRun, "id" | "title" | "more" | "startedAt" | "copyId">>,
@@ -200,10 +233,7 @@ export function runNames(
     const alone = !runs.some((other) => other !== run && other.copyId === run.copyId);
     const label =
       (alone && copies.find((copy) => copy.id === run.copyId)?.label) || copyLabel(run.title);
-    const taken = [...names.values()];
-    let free = label;
-    for (let n = 2; taken.includes(free); n += 1) free = `${label} (${n})`;
-    names.set(run.id, free);
+    names.set(run.id, freeName(label, [...names.values()]));
   }
   return new Map(runs.map((run) => [run.id, withMore(names.get(run.id)!, run.more)]));
 }

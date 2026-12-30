@@ -24,7 +24,7 @@ import {
   type RunFile,
   type RunStage,
 } from "@/lib/workspace/board";
-import { activeCopyOf, keepSet, openCopyIds, runNames } from "@/lib/workspace/copies";
+import { activeCopyOf, keepSet, namedCopies, openCopyIds, runNames } from "@/lib/workspace/copies";
 import { useWorkspace } from "@/lib/workspace/store";
 import { boardStage, type BackgroundRun } from "@/lib/agent/background";
 import { attemptFiles, groupsOf, groupStage, rankAttempts } from "@/lib/agent/best-of";
@@ -316,7 +316,7 @@ function Compare({
   const rows = compareFiles(left, right);
   const messages = useWorkspace((s) => s.messages);
   const copies = useWorkspace((s) => s.copies);
-  const names = runNames(runs, copies);
+  const names = runNames(runs, namedCopies({ messages, copies }));
   const files = useWorkspace((s) => s.files);
   const sides = [
     { run: left, other: right, side: 0, label: "Left run" },

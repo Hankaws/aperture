@@ -27,7 +27,12 @@ import type { Attachments } from "./use-attachments";
 export function AttachTray({ att }: { att: Attachments }) {
   return (
     <>
-      <ImageTray images={att.images} busy={att.busy} onRemove={att.removeImage} />
+      <ImageTray
+        images={att.images}
+        busy={att.preparingImages}
+        onRemove={att.removeImage}
+        onCancel={att.cancelImages}
+      />
       {att.files.length > 0 && (
         <ul className="flex flex-wrap gap-2 px-2.5 pt-2" aria-label="Files to send">
           {att.files.map((file, i) => (
@@ -41,7 +46,7 @@ export function AttachTray({ att }: { att: Attachments }) {
                 type="button"
                 onClick={() => att.removeFile(i)}
                 aria-label={`Remove ${file.name}`}
-                className="grid size-5 place-items-center rounded text-subtle hover:text-fg"
+                className="grid size-5 shrink-0 place-items-center rounded text-subtle hover:text-fg pointer-coarse:size-11"
               >
                 <X className="size-3" />
               </button>

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { AgentImage } from "@/lib/agent/images";
 import {
   FILE_LIMITS,
@@ -30,13 +30,18 @@ export function useAttachments() {
   const [files, setFiles] = useState<ChatFile[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const attach = async (list: File[]) => {
-    setError(null);
-    const pics = list.filter((f) => isPicture(f.type));
-    if (pics.length > 0) await pictures.add(pics);
-    const next = [...files];
+  const [reading, setReading] = useState(false);
+  const pending = useRef<Promise<void> | null>(null);
+  const latest = useRef<ChatFile[]>([]);
+
+  function replaceFiles(next: ChatFile[]) {
+    latest.current = next;
+    setFiles(next);
+  }
+
+  async function readFiles(list: File[]) {
+    const added: ChatFile[] = [];
     for (const file of list) {
-      if (isPicture(file.type)) continue;
       if (!isTextFile(file.name, file.type)) {
         setError(`${fileName(file.name)} isn't a picture or a text file.`);
         continue;
@@ -46,7 +51,7 @@ export function useAttachments() {
         setError(kept);
         continue;
       }
-      if (next.length >= FILE_LIMITS.files) {
+      if (latest.current.length + added.length >= FILE_LIMITS.files) {
         setError(`Attach at most ${FILE_LIMITS.files} files to a message.`);
         break;
       }
@@ -59,19 +64,44 @@ export function useAttachments() {
         setError(`${fileName(file.name)} is too long. Attach a shorter file.`);
         continue;
       }
-      next.push({ name: fileName(file.name), text });
+      added.push({ name: fileName(file.name), text });
     }
+    // A file may have been removed while another was being read.
+    const next = [...latest.current, ...added];
     if (next.reduce((n, f) => n + f.text.length, 0) > FILE_LIMITS.total)
       setError("Those files are too long together. Attach fewer.");
-    else setFiles(next);
-  };
+    else replaceFiles(next);
+  }
+
+  // Text files keep their selection order without waiting for photo resizing.
+  async function queueFiles(list: File[]) {
+    if (!list.length) return;
+    setReading(true);
+    const task = (pending.current ?? Promise.resolve())
+      .then(() => readFiles(list))
+      .catch(() => setError("Could not read the selected files."));
+    pending.current = task;
+    await task;
+    if (pending.current === task) {
+      pending.current = null;
+      setReading(false);
+    }
+  }
+
+  async function attach(list: File[]) {
+    setError(null);
+    await Promise.all([
+      pictures.add(list.filter((file) => isPicture(file.type))),
+      queueFiles(list.filter((file) => !isPicture(file.type))),
+    ]);
+  }
 
   const { clear: clearPictures } = pictures;
   /** What is attached, handed over and cleared from the box: the message is being sent. */
   const take = useCallback((): Attached => {
     const taken = { images: pictures.images, files };
     clearPictures();
-    setFiles([]);
+    replaceFiles([]);
     setError(null);
     return taken;
   }, [pictures.images, files, clearPictures]);
@@ -79,14 +109,15 @@ export function useAttachments() {
   return {
     images: pictures.images,
     files,
-    /** A picture is still being made smaller. */
-    busy: pictures.busy,
+    busy: pictures.busy || reading,
+    preparingImages: pictures.busy,
+    cancelImages: pictures.cancelPending,
     any: pictures.images.length > 0 || files.length > 0,
     error,
     attach,
     take,
     removeImage: pictures.remove,
-    removeFile: (index: number) => setFiles((now) => now.filter((_, i) => i !== index)),
+    removeFile: (index: number) => replaceFiles(latest.current.filter((_, i) => i !== index)),
     /** Says why something could not be added, where the box shows its other errors. */
     fail: (message: string) => setError(message),
   };

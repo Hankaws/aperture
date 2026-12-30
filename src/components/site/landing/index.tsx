@@ -217,14 +217,20 @@ export function Landing({ checkoutOpen }: { checkoutOpen?: boolean }) {
               </h1>
               <Reveal immediate delay={180}>
                 <div className="mt-8 flex flex-wrap items-center gap-3">
-                  <OpenLink
+                  <Link
+                    to="/check"
                     className="mo-hero-cta relative isolate inline-flex h-11 items-center overflow-hidden rounded-full bg-fg px-5 text-sm font-medium text-bg hover:bg-fg/90"
+                  >
+                    Check a pull request
+                  </Link>
+                  <OpenLink
+                    className="inline-flex h-11 items-center rounded-full border border-border px-5 text-sm text-fg hover:border-fg/30"
                     label="Open the editor"
                   />
                   {showPricing ? (
                     <Link
                       to="/pricing"
-                      className="inline-flex h-11 items-center rounded-full border border-border px-5 text-sm text-fg hover:border-fg/30"
+                      className="inline-flex h-11 items-center px-2 text-sm text-muted underline-offset-4 hover:text-fg hover:underline"
                     >
                       Compare plans
                     </Link>
@@ -232,7 +238,7 @@ export function Landing({ checkoutOpen }: { checkoutOpen?: boolean }) {
                     <Link
                       to="/bot"
                       search={{ tab: "check" }}
-                      className="inline-flex h-11 items-center rounded-full border border-border px-5 text-sm text-fg hover:border-fg/30"
+                      className="inline-flex h-11 items-center px-2 text-sm text-muted underline-offset-4 hover:text-fg hover:underline"
                     >
                       Add one step
                     </Link>
@@ -243,7 +249,8 @@ export function Landing({ checkoutOpen }: { checkoutOpen?: boolean }) {
             <Reveal immediate delay={140}>
               <p className="max-w-sm text-lg text-pretty text-muted lg:pt-4">
                 Open-source, deterministic checks for AI-written pull requests—no LLM guessing. See
-                exact failures, and what still needs human review.
+                exact failures, and what still needs human review. Start with a public GitHub pull
+                request: no sign-in, nothing to install.
               </p>
             </Reveal>
           </div>

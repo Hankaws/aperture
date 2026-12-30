@@ -1069,6 +1069,34 @@ try {
       hrefs.length > 0 && hrefs.every((href) => href === "/app"),
       `"Open the editor" goes straight to /app (${hrefs.join(", ")})`,
     );
+    const primary = page.locator("main .mo-hero-cta");
+    check(
+      (await primary.getAttribute("href")) === "/check" &&
+        (await primary.innerText()) === "Check a pull request",
+      "the home page promotes the public checker as its primary action",
+    );
+    check(
+      (await page
+        .getByRole("navigation", { name: "Sections" })
+        .getByRole("link", { name: "Check", exact: true })
+        .getAttribute("href")) === "/check",
+      "desktop navigation links directly to the public checker",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    check(
+      (await page
+        .getByRole("navigation", { name: "Pages" })
+        .getByRole("link", { name: "Check", exact: true })
+        .getAttribute("href")) === "/check",
+      "mobile navigation links directly to the public checker",
+    );
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("link", { name: "Check", exact: true })
+      .click();
+    await page.waitForURL(`${base}/check`);
+    await page.setViewportSize({ width: 1440, height: 900 });
     for (const [path, title] of [
       ["/app", "Editor · Aperture"],
       ["/benchmark", "Benchmark · Aperture"],
@@ -1695,6 +1723,8 @@ try {
     await tabs
       .locator('[aria-current="true"]', { hasText: "store.ts" })
       .waitFor({ timeout: 60_000 });
+    // Its change first: right after the press there is no Stop yet, which is not the same as done.
+    await page.locator("[data-review-strip]").waitFor({ timeout: 60_000 });
     await page
       .getByRole("button", { name: "Stop", exact: true })
       .waitFor({ state: "detached", timeout: 60_000 });
@@ -2682,10 +2712,11 @@ try {
       await page.goto(`${base}/app`, { waitUntil: "networkidle" });
       return page;
     };
-    let builds = 0;
-    context.on("request", (request) => {
-      if (request.url().endsWith("/api/agent") && request.postData()?.includes("Build it."))
-        builds += 1;
+    const sent = [];
+    let down = true;
+    await context.route("**/api/agent", async (route) => {
+      sent.push(route.request().postDataJSON().instruction);
+      await (down ? route.abort() : route.continue()).catch(() => {});
     });
     const first = await open();
     await openDemo(first);
@@ -2712,11 +2743,21 @@ try {
     const message = first.locator("textarea").first();
     await message.fill("Fix the off-by-one in listTasks");
     await message.press("Enter");
-    await both((page) => page.getByRole("button", { name: /^Build it/ }).first());
+    const retry = (page) => page.getByRole("button", { name: "Retry", exact: true }).first();
+    await retry(second).waitFor({ timeout: 30_000 });
+    down = false;
+    sent.length = 0;
+    await both(retry);
+    const build = (page) => page.getByRole("button", { name: /^Build it/ }).first();
+    await build(second).waitFor({ timeout: 30_000 });
+    await second.waitForTimeout(500);
+    check(sent.length === 1, `Retry pressed in both tabs asks once (${sent.length} sent)`);
+    await both(build);
     const apply = (page) =>
       page.getByRole("button", { name: /^(Apply \d+ files?|Apply)$/ }).first();
     for (const page of [first, second]) await waitForText(page, /Safe to apply/, 60_000);
     const { asked } = await saved();
+    const builds = sent.filter((text) => text.startsWith("Build it.")).length;
     check(
       builds === 1 && asked === 1,
       `Build it pressed in both tabs starts one run (${builds} sent, ${asked} in the chat)`,
@@ -2740,6 +2781,84 @@ try {
       said.length === 0,
       `pressing in both tabs leaves a clean console${said.length ? `: ${said[0]}` : ""}`,
     );
+    await context.close();
+  }
+
+  // 25. A red change in two tabs: each checks it, and one of them sends it back. Last, for the key it saves.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    // The page takes the server for one with a real model, whose red change is fixed without being asked.
+    // The answers are recorded ones all the same: the key goes nowhere.
+    await context.route("**/_serverFn/**", async (route) => {
+      const reply = await route.fetch().catch(() => null);
+      const body = (await reply?.text().catch(() => null))?.replaceAll(
+        '"s":"replay"',
+        '"s":"model"',
+      );
+      if (body !== undefined) await route.fulfill({ response: reply, body }).catch(() => {});
+    });
+    // What the type check of both tabs needs last comes to both at once, so that they end together.
+    const held = [];
+    await context.route(/\/lib\.es5\.d-/, (route) => {
+      held.push(route);
+      if (held.length === 2) for (const one of held) void one.continue();
+    });
+    const sent = [];
+    context.on("request", (request) => {
+      if (request.url().endsWith("/api/agent")) sent.push(request.postDataJSON().instruction);
+    });
+    let slow = false;
+    await context.route("**/api/agent", async (route) => {
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 60_000).unref());
+      await route.continue().catch(() => {});
+    });
+    const open = async (path) => {
+      const page = await context.newPage();
+      await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+      return page;
+    };
+    const first = await open("/settings");
+    await first.getByPlaceholder("xai-…").fill(`xai-${"0".repeat(40)}`);
+    await first.getByRole("button", { name: "Save key" }).click();
+    await first.getByText("Not linked").first().waitFor({ state: "hidden" });
+    await first.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(first);
+    const second = await open("/app");
+    await first.getByText("Make listTasks return a number", { exact: true }).first().click();
+    await first
+      .getByRole("button", { name: /^Build it/ })
+      .first()
+      .click({ timeout: 30_000 });
+    const fixes = () => sent.filter((text) => /TS2322/.test(text)).length;
+    await eventually(second, async () => fixes() > 0, 60_000);
+    await second.waitForTimeout(1_500);
+    check(
+      held.length === 2 && fixes() === 1,
+      `a red change checked in both tabs is sent back once by itself (${fixes()} sent)`,
+    );
+    const back = (page) => page.getByRole("button", { name: /^Send back/ }).first();
+    const places = [back(first), back(second)];
+    for (const place of places) await place.waitFor({ timeout: 30_000 });
+    const buttons = await Promise.all(places.map((place) => place.elementHandle()));
+    sent.length = 0;
+    slow = true;
+    for (const button of buttons) await button.evaluate((el) => el.click());
+    await second.waitForTimeout(1_500);
+    check(fixes() === 1, `Send back pressed in both tabs starts one run (${fixes()} sent)`);
+    // The first tab is still at it. The second one offers the button, and says why it sends nothing.
+    await back(second).click();
+    const said = await waitForText(second, /already working on this in another tab/, 5_000);
+    await second.waitForTimeout(500);
+    check(
+      said && fixes() === 1,
+      `Send back in the second tab waits for the first one's run (${fixes()} sent)`,
+    );
+    await second
+      .getByRole("button", { name: "Make it a check" })
+      .first()
+      .evaluate((el) => el.click());
+    await second.waitForTimeout(1_000);
+    check(sent.length === 1, `and so does Make it a check (${sent.length} sent)`);
     await context.close();
   }
 } finally {

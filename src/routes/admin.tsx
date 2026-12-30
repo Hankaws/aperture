@@ -2,6 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { AdminConsoleView } from "@/components/admin/admin-console";
 import { SiteFooter } from "@/components/site/site-footer";
 import { SiteNav } from "@/components/site/site-nav";
+import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { readAdminPage } from "@/lib/admin/page.api";
 import { pageHead } from "@/lib/page-head";
@@ -46,9 +47,22 @@ function AdminPage() {
                 ? "This page is only for Aperture staff."
                 : "Please try again in a moment."}
             </p>
-            <Link to="/" className={cn(buttonVariants({ variant: "outline" }), "mt-6")}>
-              Go to the home page
-            </Link>
+            {state.state === "denied" && state.unconfirmed && (
+              <p className="mt-3 text-sm text-muted">
+                Staff need a confirmed email address, and the one on this account isn’t. Signing in
+                with Google usually confirms it. X and older password accounts don’t.
+              </p>
+            )}
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              {state.state === "unavailable" && (
+                <Button className="h-11" onClick={() => window.location.reload()}>
+                  Try again
+                </Button>
+              )}
+              <Link to="/" className={cn(buttonVariants({ variant: "outline" }), "h-11")}>
+                Go to the home page
+              </Link>
+            </div>
           </div>
         )}
       </main>

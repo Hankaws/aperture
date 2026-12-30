@@ -73,6 +73,11 @@ async function waitForText(page, pattern, ms) {
   return false;
 }
 
+/** Waits until what the page put off to its next frame is done. */
+async function nextFrame(page) {
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+}
+
 /**
  * Waits until `ready()` holds, up to `ms`, and says whether it did. For waiting on the thing
  * itself (a dialog gone, a scroll moved) instead of a fixed pause that a slow runner outlasts.
@@ -713,6 +718,8 @@ try {
       ),
       "tapping a context suggestion inserts it and returns to Composer",
     );
+    // The caret is put in place in the next frame. Before that, what is typed here would land beside the text.
+    await nextFrame(page);
     await composer.fill("/f");
     const commands = page.getByRole("list", { name: "Command suggestions" });
     await commands.waitFor();
@@ -731,6 +738,7 @@ try {
       ),
       "Enter on a focused command inserts it without sending",
     );
+    await nextFrame(page);
     await composer.fill("");
     const gap = await page.evaluate(() => {
       const select = document.querySelector("form select");

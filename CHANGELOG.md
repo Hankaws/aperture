@@ -27,6 +27,10 @@ release notes are every line from there down to the previous version.
 
 - **Hand a team over.** The owner of a team can make another member its owner on `/team`. The new owner needs a Team plan of their own, because the owner's plan pays for the seats. ([#804](https://github.com/Hankaws/aperture/pull/804))
 
+### Changed
+
+- **Cancel pending photos in Bot chats.** Your draft and text files stay put, even when you pick photos and notes together. On phones, text files also have a larger remove button. ([#811](https://github.com/Hankaws/aperture/pull/811))
+
 ## 0.58.0 - 2026-12-30
 
 ### Added

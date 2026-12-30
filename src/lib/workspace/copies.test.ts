@@ -13,6 +13,7 @@ import {
   runNames,
   shouldForkRun,
   type RunCopy,
+  workOnCopy,
 } from "./copies.ts";
 import { LESSONS_PATH } from "./lessons.ts";
 import type { ChatMessage, ProposedEdit } from "./types.ts";
@@ -318,4 +319,17 @@ test("runs asked for in the same words are told apart, as in the review strip", 
   const long = "Make the header stick to the top of the page while it scrolls ".repeat(3);
   const [first, second] = Object.values(named([run("a", long, 1), run("b", long, 2)]));
   assert.ok(first!.length < 80 && second === `${first} (2)`, `${first} / ${second}`);
+});
+
+test("work on a copy is what the agent does for that change, not for one beside it", () => {
+  const messages = [
+    { id: "a_1", copyId: "copy_1" },
+    { id: "a_2", copyId: "copy_1", atWork: true as const },
+    { id: "a_3", atWork: true as const },
+  ];
+  const at = (edits: Array<{ copyId?: string }>) => workOnCopy(messages, edits).map((m) => m.id);
+  assert.deepEqual(at([{ copyId: "copy_1" }]), ["a_2"]);
+  assert.deepEqual(at([{ copyId: "copy_2" }]), []);
+  assert.deepEqual(at([{}]), ["a_3"], "a change made before there were copies");
+  assert.deepEqual(at([]), [], "nothing waits");
 });

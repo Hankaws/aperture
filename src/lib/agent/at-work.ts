@@ -1,5 +1,6 @@
 import { flushWorkspacePersist, useWorkspace } from "../workspace/store.ts";
-import type { ChatMessage, RetrySend } from "../workspace/types.ts";
+import { workOnCopy } from "../workspace/copies.ts";
+import type { ChatMessage, ProposedEdit, RetrySend } from "../workspace/types.ts";
 import { closedLine } from "./send-error.ts";
 
 /**
@@ -26,6 +27,10 @@ const leftBlank = (m: ChatMessage) =>
   m.role === "assistant" && m.status !== undefined && !m.content.trim() && !m.plan?.length;
 
 export const workingHere = (id: string) => own.has(id);
+
+/** Whether another tab has the agent at work on the change these waiting edits are of. */
+export const workedOnElsewhere = (messages: ChatMessage[], edits: ProposedEdit[]) =>
+  workOnCopy(messages, edits).some((m) => !workingHere(m.id));
 
 /** A failed turn keeps whatever already arrived, then says why it stopped, and offers Retry when it can. */
 export function keepReply(id: string, why: string, retry: RetrySend | undefined) {

@@ -419,3 +419,36 @@ describe("request origin checks", () => {
     assert.equal(post({ origin: "https://sibling.grok.me", "sec-fetch-site": "same-site" }), false);
   });
 });
+
+describe("the address in the audit log", () => {
+  const key = Buffer.alloc(32, 7);
+  const code = (headers: Record<string, string>, of = key) =>
+    AdminConsole.ipHash(new Request("https://aperture.test/api/admin/roles", { headers }), of);
+
+  it("is a code that only this server's key leads to", () => {
+    const own = code({ "x-forwarded-for": "203.0.113.9" });
+    assert.match(own!, /^[0-9a-f]{32}$/);
+    assert.equal(code({ "x-forwarded-for": "203.0.113.9:51234" }), own);
+    assert.notEqual(code({ "x-forwarded-for": "203.0.113.10" }), own);
+    assert.notEqual(code({ "x-forwarded-for": "203.0.113.9" }, Buffer.alloc(32, 8)), own);
+  });
+
+  it("is read from the header the site's setting names, as the limits do", () => {
+    const before = process.env.APERTURE_ADDRESS_HEADER;
+    process.env.APERTURE_ADDRESS_HEADER = "cf-connecting-ip";
+    try {
+      assert.equal(
+        code({ "x-forwarded-for": "198.51.100.1", "cf-connecting-ip": "203.0.113.9" }),
+        code({ "x-forwarded-for": "203.0.113.9" }),
+      );
+    } finally {
+      if (before === undefined) delete process.env.APERTURE_ADDRESS_HEADER;
+      else process.env.APERTURE_ADDRESS_HEADER = before;
+    }
+  });
+
+  it("is left empty when no header holds an address", () => {
+    assert.equal(code({}), null);
+    assert.equal(code({ "x-forwarded-for": "unknown" }), null);
+  });
+});

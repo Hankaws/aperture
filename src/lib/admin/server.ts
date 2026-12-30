@@ -18,8 +18,10 @@
  *
  * Never import this from client code.
  */
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import type { Sql, TransactionRunner } from "../db.ts";
+import { hashKey } from "../security/secrets.server.ts";
+import { visitorAddress } from "../security/visitor-address.ts";
 import { AdminPolicy, STAFF_ROLES, type AdminPermission, type StaffRole } from "./rbac.ts";
 
 export const OWNER_EMAILS_ENV = "APERTURE_ADMIN_OWNER_EMAILS";
@@ -519,12 +521,17 @@ export class AdminConsole {
     return row?.n ?? 0;
   }
 
-  /** One-way digest of the caller's address, so the audit log keeps no raw IP. */
-  static ipHash(request: Request): string | null {
-    const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    const address = forwarded || request.headers.get("x-real-ip")?.trim();
-    if (!address) return null;
-    return createHash("sha256").update(`admin-audit:${address}`).digest("hex").slice(0, 32);
+  /**
+   * A keyed code of the caller's address, as the limits read it, so the audit log keeps no address.
+   * It tells whether two changes came from one place. The key is this server's own.
+   */
+  static ipHash(request: Request, key: Buffer = hashKey()): string | null {
+    const visitor = visitorAddress(request.headers);
+    if (!visitor) return null;
+    return createHmac("sha256", key)
+      .update(`admin-audit ${visitor.address}`)
+      .digest("hex")
+      .slice(0, 32);
   }
 
   // ---------------------------------------------------------------- plumbing

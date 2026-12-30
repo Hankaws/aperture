@@ -16,7 +16,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Dismiss Composer suggestions on a phone.** Tap the close button to hide @ mentions or slash commands without losing your draft or cursor position. Keep typing to see matches again.
+- **Dismiss Composer suggestions on a phone.** Tap the close button to hide @ mentions or slash commands without losing your draft or cursor position. Keep typing to see matches again. ([#798](https://github.com/Hankaws/aperture/pull/798))
 - **Keep highlighted suggestions in view.** Arrow keys scroll through long lists of @ mentions and slash commands while the cursor stays in Composer. ([#796](https://github.com/Hankaws/aperture/pull/796))
 - **Choose Composer suggestions with a tap or the keyboard.** Press Enter on a focused @ mention or slash command to insert it. Pressing down alone leaves your draft unchanged. ([#794](https://github.com/Hankaws/aperture/pull/794))
 - **Easier image removal on phones.** The close button on each Composer attachment has a larger touch area without taking up more space in the preview row. ([#791](https://github.com/Hankaws/aperture/pull/791))

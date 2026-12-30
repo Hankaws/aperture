@@ -39,7 +39,7 @@ import {
 import { parseDiff } from "./pull-diff.ts";
 import { changeMap, type MappedFolder } from "./change-map.ts";
 import { pullFileLink } from "./diff-link.ts";
-import { pullPageFacts, type PullLink } from "./pull-link.ts";
+import { pullPageFacts, type PullFacts, type PullLink } from "./pull-link.ts";
 import { tsParseCheck } from "../workspace/ts-parse.ts";
 import { serverTs } from "../workspace/typescript.server.ts";
 import {
@@ -133,7 +133,10 @@ function limitKey(): Buffer {
   }
 }
 
-async function get(url: string, headers: Record<string, string> = {}): Promise<Response | null> {
+export async function get(
+  url: string,
+  headers: Record<string, string> = {},
+): Promise<Response | null> {
   try {
     return await fetch(url, {
       headers: { "User-Agent": AGENT, ...headers },
@@ -148,7 +151,7 @@ async function get(url: string, headers: Record<string, string> = {}): Promise<R
  * A body as text when it is no bigger than `max`, else null. It is read piece by piece up to there,
  * since a `content-length` is the length as sent, which is not that of the text when it came packed.
  */
-async function textOf(res: Response | null, max: number): Promise<string | null> {
+export async function textOf(res: Response | null, max: number): Promise<string | null> {
   if (!res || res.status !== 200) return null;
   const pieces: Uint8Array[] = [];
   let size = Number(res.headers.get("content-length") ?? 0) > max ? Infinity : 0;
@@ -170,7 +173,7 @@ async function textOf(res: Response | null, max: number): Promise<string | null>
 }
 
 /** What a request to GitHub's API says of itself; `accept` is the form of the answer. */
-function apiHeaders(token: string | null, accept = "application/vnd.github+json") {
+export function apiHeaders(token: string | null, accept = "application/vnd.github+json") {
   return {
     Accept: accept,
     "X-GitHub-Api-Version": "2022-11-28",
@@ -185,7 +188,26 @@ function isLimited(res: Response | null): boolean {
   );
 }
 
-type DiffGot = { text: string } | { error: "missing" | "limited" | "large" | "failed" };
+export type DiffGot = { text: string } | { error: "missing" | "limited" | "large" | "failed" };
+
+/**
+ * Where a pull request is read from: what GitHub shows everyone, or its API as an account that
+ * may see it (`hosted-check.server.ts`). The checks are the same.
+ */
+export type PullSource = {
+  /** The diff, and what GitHub says of the pull request where it could be read. */
+  pull(work: <T>(step: () => T) => T): Promise<{
+    diff: DiffGot;
+    facts: PullFacts | null;
+    headSha: string | null;
+  }>;
+  /** A file at the pull request's head, or at the tip of `branch`. */
+  file(link: PullLink, path: string, branch?: string): Promise<Response | null>;
+  /** What to say when there is no such pull request to read. */
+  missing: string;
+  /** Leave the pull request's own CI unread: it has only just begun. */
+  withoutCi?: true;
+};
 
 async function readDiff(link: PullLink, token: string | null): Promise<DiffGot> {
   const { owner, repo, number } = link;
@@ -219,28 +241,33 @@ async function readDiff(link: PullLink, token: string | null): Promise<DiffGot> 
   return { error: "failed" };
 }
 
-function rawUrl(link: PullLink, path: string): string {
-  const file = path.split("/").map(encodeURIComponent).join("/");
-  return `${RAW}/${link.owner}/${link.repo}/refs/pull/${link.number}/head/${file}`;
-}
-
-function readOne(link: PullLink, path: string): Promise<string | null> {
-  return get(rawUrl(link, path)).then((res) => textOf(res, PUBLIC_LIMITS.fileBytes));
-}
-
-/** A policy file from the default branch, so a pull request cannot remove the rule to get past it. */
-function policyUrl(link: PullLink, branch: string | null, path: string): string {
-  if (!branch) return rawUrl(link, path);
-  const file = path.split("/").map(encodeURIComponent).join("/");
-  return `${RAW}/${link.owner}/${link.repo}/${encodeURIComponent(branch)}/${file}`;
+/** What GitHub shows everyone; `token` is only for the diff, when the page does not serve it. */
+function publicSource(asked: PullLink, token: string | null): PullSource {
+  return {
+    async pull(work) {
+      const pageUrl = `https://github.com/${asked.owner}/${asked.repo}/pull/${asked.number}`;
+      const readPage = () => get(pageUrl).then((res) => textOf(res, 5_000_000));
+      const [first, diff] = await Promise.all([readPage(), readDiff(asked, token)]);
+      // The page is only for the title, author and state: one more try when GitHub did not serve it.
+      const page = first ?? (await readPage());
+      const facts = page ? work(() => pullPageFacts(page, asked.number)) : null;
+      return { diff, facts, headSha: facts?.headSha ?? work(() => headShaFromPage(page ?? "")) };
+    },
+    file(link, path, branch) {
+      const file = path.split("/").map(encodeURIComponent).join("/");
+      const ref = branch ? encodeURIComponent(branch) : `refs/pull/${link.number}/head`;
+      return get(`${RAW}/${link.owner}/${link.repo}/${ref}/${file}`);
+    },
+    missing: `GitHub shows no public pull request #${asked.number} in ${asked.owner}/${asked.repo}. Private repositories cannot be checked here: add Agent Check to them instead.`,
+  };
 }
 
 /** A script's text to judge it by; any other file only needs to be there (an image is imported, not read). */
 const SCRIPT_PATH = /\.(?:[cm]?[jt]sx?|json)$/i;
 
 /** What an import finds at `path`: the text, "" for a file that is there but not text (an image), or null. */
-async function lookFor(link: PullLink, path: string): Promise<string | null> {
-  const res = await get(rawUrl(link, path));
+async function lookFor(from: PullSource, link: PullLink, path: string): Promise<string | null> {
+  const res = await from.file(link, path);
   if (!res || res.status !== 200) return null;
   if (SCRIPT_PATH.test(path)) return textOf(res, PUBLIC_LIMITS.fileBytes);
   await res.body?.cancel();
@@ -248,20 +275,24 @@ async function lookFor(link: PullLink, path: string): Promise<string | null> {
 }
 
 /** Whether a file is at the pull request's head, without reading it (a lockfile can be megabytes). */
-async function isThere(link: PullLink, path: string): Promise<boolean> {
-  const res = await get(rawUrl(link, path));
+async function isThere(from: PullSource, link: PullLink, path: string): Promise<boolean> {
+  const res = await from.file(link, path);
   await res?.body?.cancel();
   return res?.status === 200;
 }
 
 /** Each path's text at the pull request's head; a path that is not there, or not text, is left out. */
-async function readAll(link: PullLink, paths: string[]): Promise<Record<string, string>> {
+async function readAll(
+  from: PullSource,
+  link: PullLink,
+  paths: string[],
+): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   let next = 0;
   async function worker() {
     while (next < paths.length) {
       const path = paths[next++]!;
-      const text = await readOne(link, path);
+      const text = await textOf(await from.file(link, path), PUBLIC_LIMITS.fileBytes);
       if (text !== null) out[path] = text;
     }
   }
@@ -270,10 +301,14 @@ async function readAll(link: PullLink, paths: string[]): Promise<Record<string, 
 }
 
 /** The first of `candidates` that is there, in order: where resolution would find the import. */
-async function firstThere(link: PullLink, candidates: string[]): Promise<[string, string] | null> {
+async function firstThere(
+  from: PullSource,
+  link: PullLink,
+  candidates: string[],
+): Promise<[string, string] | null> {
   for (let i = 0; i < candidates.length; i += 4) {
     const batch = candidates.slice(i, i + 4);
-    const texts = await Promise.all(batch.map((path) => lookFor(link, path)));
+    const texts = await Promise.all(batch.map((path) => lookFor(from, link, path)));
     const at = texts.findIndex((text) => text !== null);
     if (at !== -1) return [batch[at]!, texts[at]!];
   }
@@ -313,8 +348,10 @@ const PULL_MS = 8_000;
 const MINUTE_MS = 20_000;
 
 /** Work that was not done, or not to its end; the message is for the person. */
-class NotDone extends Error {}
+export class NotDone extends Error {}
 class TooLong extends NotDone {}
+/** Others have the server's time right now: the same check may do a moment later. */
+export class Busy extends NotDone {}
 
 let lately: Array<{ at: number; ms: number }> = [];
 
@@ -325,9 +362,7 @@ export function workOn(pullMs = PULL_MS, minuteMs = MINUTE_MS): <T>(step: () => 
     const at = performance.now();
     lately = lately.filter((work) => at - work.at < 60_000);
     if (lately.reduce((ms, work) => ms + work.ms, 0) >= minuteMs)
-      throw new NotDone(
-        "Many pull requests are being checked here right now. Try again in a minute.",
-      );
+      throw new Busy("Many pull requests are being checked here right now. Try again in a minute.");
     try {
       const done = within(stretch(left), step);
       if (done) return done.value;
@@ -385,7 +420,7 @@ export async function readAndCheck(
     return result;
   };
   try {
-    const result = await check(asked, token, now);
+    const result = await checkFrom(publicSource(asked, token), asked, token, now);
     return result.ok ? keep(result) : result;
   } catch (error) {
     if (!(error instanceof NotDone)) throw error;
@@ -394,22 +429,19 @@ export async function readAndCheck(
   }
 }
 
-async function check(
+/** Checks a pull request read from `from`. Nothing is kept. Throws `NotDone` when it could not be finished. */
+export async function checkFrom(
+  from: PullSource,
   asked: PullLink,
   token: string | null,
   now: number,
+  work = workOn(),
 ): Promise<PublicCheckResult> {
-  const work = workOn();
-  const pageUrl = `https://github.com/${asked.owner}/${asked.repo}/pull/${asked.number}`;
-  const readPage = () => get(pageUrl).then((res) => textOf(res, 5_000_000));
-  const [first, diffGot] = await Promise.all([readPage(), readDiff(asked, token)]);
-  // The page is only for the title, author and state: one more try when GitHub did not serve it.
-  const page = first ?? (await readPage());
-  const facts = page ? work(() => pullPageFacts(page, asked.number)) : null;
+  const { diff: diffGot, facts, headSha: sha } = await from.pull(work);
   if ("error" in diffGot) {
     const error =
       diffGot.error === "missing"
-        ? `GitHub shows no public pull request #${asked.number} in ${asked.owner}/${asked.repo}. Private repositories cannot be checked here: add Agent Check to them instead.`
+        ? from.missing
         : diffGot.error === "large"
           ? "This pull request's diff is too big to read here. Agent Check reads any size in the repository's own CI."
           : "Could not read that pull request from GitHub. Try again in a moment.";
@@ -425,7 +457,7 @@ async function check(
     const files = parseDiff(diffGot.text);
     return { diff: files, reads: firstReads(files) };
   });
-  const read = await readAll(link, reads);
+  const read = await readAll(from, link, reads);
   const { assembled, files, edits, added, npmrc, toCheck, probes } = work(() => {
     const assembled = assemble(diff, read);
     const { files, edits } = publicChange(diff, assembled);
@@ -435,8 +467,7 @@ async function check(
     return { assembled, files, edits, added, npmrc, toCheck, probes: importProbes(assembled) };
   });
   const registryPromise = toCheck.length > 0 ? lookupPackages(toCheck) : Promise.resolve(new Map());
-  const sha = facts?.headSha ?? work(() => headShaFromPage(page ?? ""));
-  const ciPromise = readPrCi(link, sha, token);
+  const ciPromise = from.withoutCi ? null : readPrCi(link, sha, token);
   const looked = probes.slice(0, PUBLIC_LIMITS.importProbes);
   // The root package.json as the pull request leaves it; its lockfile says how to install.
   const packageJson = assembled.head["package.json"] ?? assembled.known["package.json"];
@@ -444,9 +475,9 @@ async function check(
     packageJson === undefined
       ? Promise.resolve([])
       : Promise.all(
-          LOCKFILES.map(([path]) => isThere(link, path).then((yes) => (yes ? [path] : []))),
+          LOCKFILES.map(([path]) => isThere(from, link, path).then((yes) => (yes ? [path] : []))),
         );
-  const found = await Promise.all(looked.map((probe) => firstThere(link, probe.candidates)));
+  const found = await Promise.all(looked.map((probe) => firstThere(from, link, probe.candidates)));
   for (const hit of found) if (hit) assembled.known[hit[0]] = hit[1];
   // A JavaScript module's types may be declared beside it (`server.js`, `server.d.ts`): read those too.
   const typings = found
@@ -458,7 +489,7 @@ async function check(
   const [lookups, ci] = await Promise.all([
     registryPromise,
     ciPromise,
-    readAll(link, typings).then((texts) => Object.assign(assembled.known, texts)),
+    readAll(from, link, typings).then((texts) => Object.assign(assembled.known, texts)),
   ]);
   const partial = probes.length > looked.length;
   const maintainer = work(() =>
@@ -471,8 +502,9 @@ async function check(
     const branch = facts?.defaultBranch ?? null;
     await Promise.all(
       POLICY_PATHS.map(async (path) => {
+        // From the default branch, so a pull request cannot remove the rule to get past it.
         const text = await textOf(
-          await get(policyUrl(link, branch, path)),
+          await from.file(link, path, branch ?? undefined),
           PUBLIC_LIMITS.fileBytes,
         );
         if (text !== null) policies[path] = text;
@@ -515,7 +547,7 @@ async function check(
             applyLookupsToSafety(safetyFindings(files, edits), files, edits, lookups, npmrc),
           )
         : rows;
-    const claims = facts ? claimsVsCi(facts.body, ci) : null;
+    const claims = facts && ci ? claimsVsCi(facts.body, ci) : null;
     return claims ? [...judged, claims] : judged;
   });
 
@@ -549,7 +581,7 @@ async function check(
     verdict: verdictOf(rows),
     notChecked: assembled.notChecked,
     notes,
-    ci: ci.line,
+    ci: ci?.line ?? "",
     checkedAt: new Date(now).toISOString(),
     // Each file opens its change on the pull request's Files tab.
     map: changeMap(diff.slice(0, PUBLIC_LIMITS.changedFiles), rows).map((folder) => ({

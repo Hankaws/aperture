@@ -51,6 +51,8 @@ export const LIMITS = {
   publicCheckAddress: 20,
   /** The same from everyone signed out, together: they share one GitHub allowance. */
   publicCheckAll: 40,
+  /** Pull requests the hosted check looks at for one account, from all its repositories. */
+  hostedCheck: 30,
   /** Counts of what visitors do (event-counts.ts), from everyone together: no address is kept. */
   count: 300,
 } as const;
@@ -84,6 +86,7 @@ const WHAT: Record<LimitName, string> = {
   publicCheck: "pull request checks",
   publicCheckAddress: "pull request checks",
   publicCheckAll: "pull request checks from signed-out visitors",
+  hostedCheck: "pushes to check",
   count: "counts",
 };
 

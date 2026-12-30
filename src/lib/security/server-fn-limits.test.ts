@@ -36,10 +36,11 @@ const NO_LIMIT_OF_ITS_OWN = [
   ...named(`getAccount getProjectAutonomyMode getProjectBudget getProjectExecutionPolicy
     getProjectMemory getProjectSecondModel githubStatus listAgentNotifications listAgents
     listAgentTokens listBots listJobEvents listJobs listProjectExecutionPolicyEvents
-    listProjectTeams listSchedules mcpStatus`),
+    listProjectTeams listSchedules mcpStatus listHostedChecks`),
   // They remove, and must work whenever a person asks.
   ...named(`cancelJob clearGithubAccount clearProjectAutonomyOverride deleteAccount deleteAgent
-    deleteBot deleteProject deleteProjectTeam pauseJob removeMcpServer revokeAgentToken`),
+    deleteBot deleteProject deleteProjectTeam pauseJob removeMcpServer revokeAgentToken
+    turnOffHostedCheck`),
   // They write over one small row that is there already, or one for each task that is.
   ...named(`changeSchedule confirmRestoredSettings markJobNotificationsRead renameProject
     resetSession saveProjectBudget setAutonomyMode setModelSource setPlan setPreferredProvider

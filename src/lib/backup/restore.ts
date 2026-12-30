@@ -21,6 +21,7 @@ export const LEAVES_ROWS: readonly string[] = [
   "0058_billing_seats.sql",
   "0059_staff_admin_rbac.sql",
   "0060_team_console.sql",
+  "0061_hosted_pr_checks.sql",
 ];
 
 /** Said to the owner as it is. Nothing was changed when one of these is thrown. */

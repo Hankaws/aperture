@@ -32,6 +32,7 @@ export const SECRET_COLUMNS = [
   { table: "user_settings", id: "user_id", column: "github_token", showsEnd: true },
   { table: "user_settings", id: "user_id", column: "mcp_json" },
   { table: "user_agents", id: "id", column: "token_enc" },
+  { table: "hosted_check_repos", id: "id", column: "hook_secret" },
 ] as const satisfies readonly Column[];
 
 /** Every persisted field written with sealText/sealFiles. SQL identifiers are constants. */

@@ -141,14 +141,20 @@ function attempt(run: BackgroundRun): string {
   return `Attempt ${(run.group?.index ?? 0) + 1}`;
 }
 
+/** One is in Composer already: what is said of the rest is not said of the task. */
+export function someOpened(group: BackgroundRun[]): boolean {
+  return group.length < (group[0]?.group?.of ?? 0);
+}
+
 /** The group's one line: who won and why, or what it is still waiting for. */
-export function bestLine(attempts: Attempts): string {
+export function bestLine(attempts: Attempts, opened = false): string {
   const { ranked, live, unfinished } = attempts;
   if (live.length > 0) {
     const done = ranked.length + unfinished.length;
     return `${done} of ${done + live.length} attempts finished. The checks pick the best when all are in.`;
   }
   const best = ranked[0];
+  if (opened) return restLine(ranked.filter((a) => a.files > 0));
   if (!best || best.files === 0) {
     return ranked.length > 0
       ? "No attempt changed anything."
@@ -160,18 +166,30 @@ export function bestLine(attempts: Attempts): string {
   if (clear.length === 1) return `${attempt(best.run)} is the only one with every check clear.`;
   if (clear.length === ranked.length && clear.slice(1).every((a) => a.sameAs === attempt(best.run)))
     return `${clear.length} attempts are clear, and they made the same change. Open ${attempt(best.run)}.`;
-  const next = ranked[1]!;
-  const why =
-    Number(best.run.fixed) < Number(next.run.fixed)
-      ? "it was clear on the first try"
-      : best.amber < next.amber
-        ? "it has the fewest amber checks"
-        : best.passed > next.passed
-          ? "more checks earned a pass"
-          : best.added + best.removed < next.added + next.removed
-            ? "it is the smallest change"
-            : "it finished first among equals";
-  return `${clear.length} attempts are clear. ${attempt(best.run)} is best: ${why}.`;
+  return `${clear.length} attempts are clear. ${attempt(best.run)} is best: ${whyBest(best, ranked[1]!)}.`;
+}
+
+/** The same line once one is opened, about the others that changed something. */
+function restLine(rest: RankedAttempt[]): string {
+  const [best, next] = rest;
+  if (!best) return "There is nothing else to open.";
+  if (!next)
+    return `1 more to open: ${attempt(best.run)}, with ${best.red > 0 ? plural(best.red, "red check") : "every check clear"}.`;
+  const more = `${rest.length} more to open`;
+  if (rest.slice(1).every((a) => a.sameAs === attempt(best.run)))
+    return `${more}, and they made the same change.`;
+  if (best.red > 0)
+    return `${more}, and none is clear. ${attempt(best.run)} has the fewest red checks (${best.red}).`;
+  const why = next.red > 0 ? "it is the only one with every check clear" : whyBest(best, next);
+  return `${more}. ${attempt(best.run)} is best of these: ${why}.`;
+}
+
+function whyBest(best: RankedAttempt, next: RankedAttempt): string {
+  if (Number(best.run.fixed) < Number(next.run.fixed)) return "it was clear on the first try";
+  if (best.amber < next.amber) return "it has the fewest amber checks";
+  if (best.passed > next.passed) return "more checks earned a pass";
+  if (best.added + best.removed < next.added + next.removed) return "it is the smallest change";
+  return "it finished first among equals";
 }
 
 /** Why a Best of 3 cannot start now, or null. Every attempt needs a free slot. */

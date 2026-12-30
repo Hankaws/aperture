@@ -17,7 +17,7 @@ import {
 import { useVisibleBackgroundRuns } from "@/lib/agent/use-background-runs";
 import type { CheckRow } from "@/lib/workspace/checks";
 import { openRun } from "./open-background-run";
-import { bestLine, groupsOf, groupStage, rankAttempts } from "@/lib/agent/best-of";
+import { bestLine, groupsOf, groupStage, rankAttempts, someOpened } from "@/lib/agent/best-of";
 
 function rerun(run: BackgroundRun) {
   const why = rerunBackgroundRun(run.id);
@@ -58,40 +58,29 @@ export function CheckDots({ rows }: { rows: CheckRow[] }) {
   );
 }
 
-function Actions({ run, compact }: { run: BackgroundRun; compact?: boolean }) {
+function Actions({ run }: { run: BackgroundRun }) {
   const stage = boardStage(run);
-  const size = compact ? "h-6 px-2 text-xs" : undefined;
   return (
     <div className="flex flex-wrap items-center gap-1">
       {isLive(run) && !run.elsewhere && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className={size}
-          onClick={() => stopBackgroundRun(run.id)}
-        >
+        <Button size="xs" variant="ghost" onClick={() => stopBackgroundRun(run.id)}>
           <Square className="size-3 fill-current" />
           Stop
         </Button>
       )}
       {(stage === "review" ||
         (stage === "done" && run.state === "ready" && !!run.memoryReceipts?.length)) && (
-        <Button size="sm" className={size} onClick={() => openRun(run)}>
+        <Button size="xs" onClick={() => openRun(run)}>
           Open
         </Button>
       )}
       {(run.state === "failed" || run.state === "stopped") && (
-        <Button size="sm" variant="outline" className={size} onClick={() => rerun(run)}>
+        <Button size="xs" variant="outline" onClick={() => rerun(run)}>
           Run again
         </Button>
       )}
       {!isLive(run) && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className={size}
-          onClick={() => discardBackgroundRun(run.id)}
-        >
+        <Button size="xs" variant="ghost" onClick={() => discardBackgroundRun(run.id)}>
           Discard
         </Button>
       )}
@@ -104,9 +93,8 @@ function GroupAgain({ id }: { id: string }) {
   return (
     <div className="flex items-center gap-1">
       <Button
-        size="sm"
+        size="xs"
         variant="outline"
-        className="h-6 px-2 text-xs"
         onClick={() => {
           const why = rerunGroup(id);
           if (why) toast.error(why);
@@ -114,12 +102,7 @@ function GroupAgain({ id }: { id: string }) {
       >
         Run again
       </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-6 px-2 text-xs"
-        onClick={() => discardGroup(id)}
-      >
+      <Button size="xs" variant="ghost" onClick={() => discardGroup(id)}>
         Discard
       </Button>
     </div>
@@ -177,7 +160,7 @@ export function BackgroundCard({ run }: { run: BackgroundRun }) {
         <BackgroundMemoryReceipts receipts={run.memoryReceipts} projectId={projectId} />
       )}
       <div className="mt-2">
-        <Actions run={run} compact />
+        <Actions run={run} />
       </div>
     </li>
   );
@@ -205,7 +188,7 @@ export function BackgroundTray() {
         </p>
         <button
           type="button"
-          className="text-xs text-muted hover:text-fg"
+          className="text-xs text-muted hover:text-fg pointer-coarse:-my-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           onClick={() => useIdeUi.getState().setBoardOpen(true)}
         >
           Board
@@ -232,16 +215,15 @@ export function BackgroundTray() {
                   Best of {group[0]!.group!.of} · {group[0]!.instruction}
                 </span>
                 <span className="block truncate text-xs text-subtle">
-                  {cut ? cut.status : bestLine(rankAttempts(group))}
+                  {cut ? cut.status : bestLine(rankAttempts(group), someOpened(group))}
                 </span>
               </span>
               {cut ? (
                 <GroupAgain id={group[0]!.group!.id} />
               ) : (
                 <Button
-                  size="sm"
+                  size="xs"
                   variant={live ? "ghost" : "default"}
-                  className="h-6 px-2 text-xs"
                   onClick={() => useIdeUi.getState().setBoardOpen(true)}
                 >
                   {live ? "Board" : "Pick"}
@@ -263,7 +245,7 @@ export function BackgroundTray() {
               <span className="block truncate text-xs text-fg">{run.instruction}</span>
               <span className="block truncate text-xs text-subtle">{run.status}</span>
             </span>
-            <Actions run={run} compact />
+            <Actions run={run} />
           </li>
         ))}
       </ul>

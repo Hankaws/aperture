@@ -1934,3 +1934,24 @@ test("a change in a tab of its own is named by a request whose change still wait
   assert.deepEqual(strip(), ["Raise other", "Add more", "Add more (2)"]);
   assert.deepEqual(board(), ["Add more", "Add more (2)", "Raise other"]);
 });
+
+test("Undo says what was asked for, not that it was built", async () => {
+  const typed = { phase: "skip", typed: true };
+  const steps = () => ws().checkpoints.map((step) => step.label);
+  await planAndBuild("Raise one", [[edit("notes.txt", "one", "ONE")]]);
+  applyAll();
+  // A question in between, and a typed go-ahead, are not what was asked for either.
+  await say("Raise other", [], { typed: true });
+  ws().patchMessage(ws().messages.at(-1).id, { plan: build.approvedPlan });
+  await say("Is that all?", [], { typed: true }, "chat");
+  await say("Go ahead", [[edit("other.txt", "other", "OTHER")]], { ...build, typed: true });
+  applyAll();
+  // It goes on with the newest request, not with the newest plan.
+  await say("Raise two", [[edit("notes.txt", "two", "TWO")]], typed);
+  applyAll();
+  await say("continue", [[edit("notes.txt", "three", "THREE")]], typed);
+  applyAll();
+  assert.deepEqual(steps(), ["Raise one", "Raise other", "Raise two", "Raise two"]);
+  assert.equal(undoLast().label, "Raise two");
+  assert.equal(text("notes.txt"), "ONE\nTWO\nthree\n");
+});

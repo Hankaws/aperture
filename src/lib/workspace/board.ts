@@ -5,6 +5,7 @@
  *
  * Everything here is read off the chat; the board stores nothing of its own.
  */
+import { isBuildIntent } from "../agent/phase.ts";
 import { diffStats, lineDiff } from "../agent/apply-edit.ts";
 import { together, type RunFigures } from "../agent/figures.ts";
 import type { ChatMessage, ProposedEdit } from "./types";
@@ -167,15 +168,19 @@ export function requestsOf(
   return parts.filter((part) => part.some((m) => m.edits?.some(counts))).map(runTitle);
 }
 
-/** What the plan that Build it builds was made for. */
-export function plannedFor(messages: ChatMessage[]): string | null {
-  const back = [...messages].reverse();
-  const plan = back.findIndex((m) => m.role === "assistant" && (m.plan?.length ?? 0) > 0);
-  if (plan < 0) return null;
-  const asked = back
-    .slice(plan)
-    .find((m) => m.role === "user" && !m.automatic && !BUILD_IT.test(m.content.trim()));
-  return asked ? oneLine(asked.title || asked.content) : null;
+/**
+ * What a message asks for, given those before it. "Build it.", and a go-ahead like it, names nothing: it
+ * goes on with the last request that was answered with a plan or a change.
+ */
+export function askedFor(text: string, before: ChatMessage[]): string {
+  if (!isBuildIntent(text)) return text;
+  let asked: ChatMessage | undefined;
+  before.forEach((message, at) => {
+    if (message.role !== "assistant" || !(message.plan?.length || message.edits?.length)) return;
+    const by = before[at - 1];
+    if (by?.role === "user" && !by.automatic && !isBuildIntent(by.content)) asked = by;
+  });
+  return asked ? oneLine(asked.title || asked.content) : text;
 }
 
 function summarize(id: string, messages: ChatMessage[], liveId: string | null): BoardRun | null {

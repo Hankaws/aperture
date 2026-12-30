@@ -1869,6 +1869,13 @@ try {
       `the board tells two of the same name apart, and never compares a run with itself (${changed.join(" | ")})`,
     );
     await page.getByRole("button", { name: "Close the board" }).click();
+    await page.getByRole("button", { name: "Agent board" }).first().click();
+    const board = page.getByRole("dialog", { name: /^Agent board/ });
+    check(
+      (await board.count()) === 1 && (await board.getByText(/^Pasted patch/).count()) === 3,
+      "opened again, the board is the board and not the last comparison, and says who made each change",
+    );
+    await page.getByRole("button", { name: "Close the board" }).click();
     await strip.getByText(/^Safe to apply/).waitFor({ timeout: 30_000 });
     check(
       (await page.locator("[data-staged-verdict]").count()) === 1 &&

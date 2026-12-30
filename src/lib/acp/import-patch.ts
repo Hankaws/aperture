@@ -17,9 +17,9 @@ export function importPatch(patch: string): boolean {
   return bringIn(
     {
       id,
-      content: "Imported a patch into the same diff UI.",
+      content: "The patch you pasted is ready to review.",
       edits: ownEditIds(id)(edits),
-      agentLabel: "ACP patch",
+      agentLabel: "Pasted patch",
       createdAt: Date.now(),
     },
     `Patch to ${basename(edits[0]!.path)}${more}`,

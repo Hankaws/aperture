@@ -35,7 +35,8 @@ export type AgentSelection = {
 export type AgentInput = {
   mode: AgentMode;
   instruction: string;
-  history: Array<{ role: "user" | "assistant"; content: string }>;
+  /** `typed`: the person typed all of it. The editor also sends messages of its own. */
+  history: Array<{ role: "user" | "assistant"; content: string; typed?: true }>;
   files: AgentFile[];
   /** Server-owned project context for project-scoped jobs and saved-file expansion. */
   projectId?: string;
@@ -81,6 +82,11 @@ export type AgentInput = {
    * A deployment locked to Enterprise stays there whatever the request says (`privacy-mode.ts`).
    */
   privacyMode?: "standard" | "enterprise_spec_only";
+  /**
+   * The part of `instruction` that the person typed. The editor adds to it what it knows of the
+   * project, or writes the whole itself (a red check, a page's element): Enterprise sends this alone.
+   */
+  typed?: string;
   /** Skills an earlier turn of this change loaded, by path: their checks still have to pass (`skill-checks.ts`). */
   skillsInRun?: string[];
   /**

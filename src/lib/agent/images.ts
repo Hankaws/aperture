@@ -81,6 +81,7 @@ export function imagesNote(images: Array<Pick<AgentImage, "name">>): string {
 
 type Message = {
   role: string;
+  spec?: unknown;
   content?: string | null;
   images?: AgentImage[];
   cache?: boolean;
@@ -90,11 +91,11 @@ type Message = {
 /**
  * Messages as OpenAI-compatible APIs take them (OpenAI, Grok, Gemini, a custom
  * or local endpoint): a message with images becomes text and `image_url`
- * parts. `cache` and `blocks` are for Anthropic alone: the others cache by
+ * parts. `spec` is Aperture's own. `cache` and `blocks` are for Anthropic alone: the others cache by
  * themselves, and OpenAI refuses a message with a field it does not know.
  */
 export function toOpenAiMessages<T extends Message>(messages: T[]): Array<Record<string, unknown>> {
-  return messages.map(({ images, cache: _cache, blocks: _blocks, ...message }) => {
+  return messages.map(({ images, cache: _cache, blocks: _blocks, spec: _spec, ...message }) => {
     if (!images?.length) return message;
     return {
       ...message,

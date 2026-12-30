@@ -582,6 +582,96 @@ try {
     }
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
+    // Tap outside the visible close icon, inside its larger touch target.
+    const buffer = await page.screenshot({ clip: { x: 0, y: 0, width: 16, height: 16 } });
+    await page
+      .getByLabel("Files or screenshots to attach")
+      .setInputFiles(
+        ["first.png", "second.png"].map((name) => ({ name, mimeType: "image/png", buffer })),
+      );
+    const tray = page.getByRole("list", { name: "Images to send" });
+    const first = tray.getByRole("button", { name: "Remove first.png" });
+    const second = tray.getByRole("button", { name: "Remove second.png" });
+    await second.waitFor();
+    const target = await second.boundingBox();
+    check(
+      target && target.width >= 44 && target.height >= 44,
+      "on a phone each attached image has a 44px removal target",
+    );
+    await second.tap({ position: { x: 4, y: 38 } });
+    await second.waitFor({ state: "detached" });
+    check(await first.isVisible(), "removing the second image keeps the first attachment");
+    await first.tap();
+    await tray.waitFor({ state: "detached" });
+    // Pressing a suggestion keeps the draft intact until the user activates it.
+    const composer = page.getByPlaceholder(/^Describe the change/);
+    await composer.fill("@");
+    const suggestions = page.getByRole("list", { name: "Context suggestions" });
+    await suggestions.waitFor();
+    const rowVisible = (index) =>
+      suggestions.evaluate((list, i) => {
+        const row = [...list.children].at(i).getBoundingClientRect();
+        const top = list.getBoundingClientRect().top + list.clientTop;
+        return row.top >= top - 1 && row.bottom <= top + list.clientHeight + 1;
+      }, index);
+    check(
+      await suggestions.evaluate((list) => list.scrollHeight > list.clientHeight),
+      "the phone demo has more suggestions than fit at once",
+    );
+    await composer.press("ArrowUp");
+    check(await eventually(page, () => rowVisible(-1)), "wrapping up reveals the last suggestion");
+    await composer.press("ArrowDown");
+    check(await eventually(page, () => rowVisible(0)), "wrapping down shows the first suggestion");
+    check(
+      await composer.evaluate((el) => document.activeElement === el && el.value === "@"),
+      "browsing suggestions keeps focus and the draft in Composer",
+    );
+    const dismiss = page.getByRole("button", { name: "Dismiss suggestions", exact: true });
+    const closeSize = await dismiss.boundingBox();
+    check(
+      closeSize && closeSize.width >= 44 && closeSize.height >= 44,
+      "phone suggestions have a 44px dismiss button",
+    );
+    await dismiss.tap();
+    await suggestions.waitFor({ state: "detached" });
+    check(
+      await composer.evaluate(
+        (el) => document.activeElement === el && el.value === "@" && el.selectionStart === 1,
+      ),
+      "dismissing context suggestions keeps the caret and draft",
+    );
+    await composer.fill("Review @codeb");
+    const source = page.getByRole("button", { name: /^codebase Search the indexed repo/i });
+    await source.dispatchEvent("mousedown", { button: 0 });
+    check((await composer.inputValue()) === "Review @codeb", "a press alone keeps the draft");
+    await source.tap();
+    check(
+      await eventually(page, () =>
+        composer.evaluate(
+          (el) => el.value === "Review @codebase " && document.activeElement === el,
+        ),
+      ),
+      "tapping a context suggestion inserts it and returns to Composer",
+    );
+    await composer.fill("/f");
+    const commands = page.getByRole("list", { name: "Command suggestions" });
+    await commands.waitFor();
+    await dismiss.tap();
+    await commands.waitFor({ state: "detached" });
+    check(
+      await composer.evaluate((el) => document.activeElement === el && el.value === "/f"),
+      "dismissing commands keeps the draft and focus",
+    );
+    await composer.press("i");
+    await commands.waitFor();
+    await page.getByRole("button", { name: /^\/fix Fix the selection/i }).press("Enter");
+    check(
+      await eventually(page, () =>
+        composer.evaluate((el) => el.value === "/fix " && document.activeElement === el),
+      ),
+      "Enter on a focused command inserts it without sending",
+    );
+    await composer.fill("");
     const gap = await page.evaluate(() => {
       const select = document.querySelector("form select");
       const send = [...document.querySelectorAll("form button[type=submit]")].pop();

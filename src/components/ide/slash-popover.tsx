@@ -1,4 +1,5 @@
 import { BookOpen, Search, Sparkles, Wrench } from "lucide-react";
+import { ComposerSuggestions } from "./composer-suggestions";
 import { cn } from "@/lib/utils";
 import type { SlashHit } from "@/lib/agent/slash";
 
@@ -13,24 +14,25 @@ export function SlashPopover({
   items,
   active,
   onPick,
+  onDismiss,
 }: {
   items: SlashHit[];
   active: number;
+  onDismiss: () => void;
   onPick: (item: SlashHit) => void;
 }) {
   if (items.length === 0) return null;
   return (
-    <ul className="mb-2 max-h-56 overflow-y-auto rounded-lg border border-border bg-elevated py-1">
+    <ComposerSuggestions active={active} onDismiss={onDismiss} label="Command suggestions">
       {items.map((item, index) => {
         const Icon = iconFor(item);
         return (
           <li key={`${item.skill ? "skill" : "command"}:${item.name}`}>
             <button
               type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onPick(item);
-              }}
+              // Keep the caret in Composer on press. Commit only on activation.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onPick(item)}
               className={cn(
                 "flex w-full items-start gap-2 px-2.5 py-1.5 text-left",
                 index === active
@@ -52,6 +54,6 @@ export function SlashPopover({
           </li>
         );
       })}
-    </ul>
+    </ComposerSuggestions>
   );
 }

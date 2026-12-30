@@ -6,9 +6,12 @@ import { PrivacyModePolicy, type PrivacyMode } from "./privacy-mode.ts";
  * and can lock Enterprise for the whole deployment.
  */
 const KEY = "aperture.privacyMode";
+/** What was picked on this page, for a browser that keeps nothing: sends have to follow the picker. */
+let picked: PrivacyMode | null = null;
 
 export class PrivacyChoice {
   static read(): PrivacyMode {
+    if (picked) return picked;
     try {
       if (typeof localStorage === "undefined") return PrivacyModePolicy.STANDARD;
       return PrivacyModePolicy.parse(localStorage.getItem(KEY)) ?? PrivacyModePolicy.STANDARD;
@@ -19,9 +22,12 @@ export class PrivacyChoice {
 
   static write(mode: PrivacyMode): void {
     try {
-      if (typeof localStorage !== "undefined") localStorage.setItem(KEY, mode);
+      localStorage.setItem(KEY, mode);
+      // Another tab may change it later.
+      picked = null;
     } catch {
-      // Storage blocked: the choice lasts for this page only.
+      // Storage blocked: the choice lasts until this page is loaded again.
+      picked = mode;
     }
   }
 

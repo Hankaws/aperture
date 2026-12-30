@@ -18,20 +18,33 @@ The whole project is not dumped into the prompt.
 
 ## Mode 2: Enterprise (spec-only)
 
-The model only ever sees specs and instructions written by you, your earlier
-messages, and Aperture's own system prompt. Before a request leaves for an
-external model provider, the server withholds:
+The model gets three things: what the person typed, in this message and in the
+recent ones; Aperture's own rules; and what the model itself wrote in the same
+turn. In a chat with a team bot the rules name the repository and hold what the
+person told their bots to do.
 
-- project files and snippets, the file tree and the symbol map;
+Each message of a request says of itself what of it may go (`spec` on
+`ChatMessage`). One that says nothing is withheld and replaced with a note, so a
+part that is added to the prompt later stays on the server until somebody marks
+it. That covers:
+
+- project files and their names, snippets, the file tree and the symbol map;
 - diffs, selections, and the code around the cursor;
-- results of the agent's tools, including files it read and script output;
+- the project's rules, skills, lessons and saved memory;
+- errors, red checks, script output and every other tool result;
+- messages the editor writes itself, such as an automatic fix;
+- earlier answers, which may come from a turn in Standard;
 - text files attached to a chat, and pictures;
 - what a bot read on GitHub to answer.
 
-Each withheld part is replaced with a note saying so. 0% of raw company data
-reaches an external model provider. Tab is off, because it sends the code
-around the cursor. External agents are refused, because they are handed the
-project's files.
+0% of raw company data reaches an external model provider.
+
+What follows from it: Enterprise writes new files from a specification and
+answers questions about it. It cannot change code it has not seen. Say what a
+request needs in the message itself, because earlier answers do not go along.
+Tab and inline edit are off, because they send code. A review is skipped, and
+the change stays as it was. External agents are refused, because they are handed
+the project's files.
 
 What Enterprise does not change:
 
@@ -40,7 +53,9 @@ What Enterprise does not change:
 - A model on this computer (Ollama or LM Studio on localhost) is called by the
   browser tab and does not pass through Aperture's server or an outside provider.
 - Replay calls no provider.
-- Text you paste into your own instruction is something you wrote, and is sent.
+- What you paste into your own message counts as typed, and is sent. As a second
+  lock, lines of 12 characters or more that are in the files of the turn are cut
+  out of it, but shorter ones and text from elsewhere are not.
 
 ## Choosing a mode
 

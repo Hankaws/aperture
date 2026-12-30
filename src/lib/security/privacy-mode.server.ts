@@ -1,6 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ChatMessage } from "@/lib/agent/complete.server";
-import { PrivacyModePolicy, type PrivacyMode, type PrivacyScopeState } from "./privacy-mode.ts";
+import {
+  PrivacyModePolicy,
+  type CompanyIndex,
+  type PrivacyMode,
+  type PrivacyScopeState,
+} from "./privacy-mode.ts";
 
 /**
  * The privacy mode of the model calls made while a server turn runs.
@@ -59,79 +64,60 @@ export class PrivacyScope {
   }
 }
 
-/** Markers of context Aperture builds from the project, dropped whole in Enterprise. */
-const PROJECT_CONTEXT = [
-  "Workspace files:",
-  "Repo map:",
-  "Auto-context (open tabs",
-  "Attached with @:",
-  "Attached @codebase:",
-  "Selected code:",
-  "Surrounding file (for context",
-  "PREFIX:",
-];
-
-function redactDeep(value: unknown, pieces: readonly string[]): unknown {
-  if (typeof value === "string") return PrivacyModePolicy.redactText(value, pieces).text;
-  if (Array.isArray(value)) return value.map((item) => redactDeep(item, pieces));
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) out[key] = redactDeep(item, pieces);
-    return out;
-  }
-  return value;
+/** One turn asks many times about the same files: they are cut up once. */
+const indexes = new WeakMap<readonly string[], CompanyIndex>();
+function indexFor(company: readonly string[]): CompanyIndex {
+  let index = indexes.get(company);
+  if (!index) indexes.set(company, (index = PrivacyModePolicy.indexOf(company)));
+  return index;
 }
 
 export class EnterpriseBoundary {
   /**
    * The conversation as an external provider may receive it in Enterprise
-   * spec-only mode. Standard returns it unchanged.
+   * spec-only mode: of each message what its `spec` allows, and else the notice.
+   * Standard returns it unchanged.
    */
   static outbound(messages: ChatMessage[], state: PrivacyScopeState): ChatMessage[] {
     if (!PrivacyModePolicy.isEnterprise(state.mode)) return messages;
-    const pieces = PrivacyModePolicy.pieces(state.company);
-    return messages.map((message) => EnterpriseBoundary.one(message, pieces));
+    return messages.map((message) => EnterpriseBoundary.one(message, state.company));
   }
 
-  static outboundText(text: string, state: PrivacyScopeState): string {
-    if (!PrivacyModePolicy.isEnterprise(state.mode)) return text;
-    return EnterpriseBoundary.text(text, PrivacyModePolicy.pieces(state.company));
-  }
-
-  private static text(text: string, pieces: readonly string[]): string {
-    if (PROJECT_CONTEXT.some((marker) => text.includes(marker))) return PrivacyModePolicy.NOTICE;
-    return PrivacyModePolicy.redactText(text, pieces).text;
-  }
-
-  private static one(message: ChatMessage, pieces: readonly string[]): ChatMessage {
-    const next: ChatMessage = { ...message };
-    if (message.role === "tool") {
-      next.content = PrivacyModePolicy.NOTICE;
-    } else if (typeof message.content === "string") {
-      next.content = EnterpriseBoundary.text(message.content, pieces);
+  private static one(message: ChatMessage, company: readonly string[]): ChatMessage {
+    const { role, spec } = message;
+    // A new object, field by field: one that is added to messages later does not go along by itself.
+    const next: ChatMessage = {
+      role,
+      ...(message.cache ? { cache: true } : {}),
+      ...(message.tool_call_id ? { tool_call_id: message.tool_call_id } : {}),
+    };
+    if (role === "assistant") {
+      // The model wrote it in this turn, from what this boundary let through: it goes back whole,
+      // because Claude wants its signed thoughts and its calls as they were.
+      if (spec === true) return { ...next, ...pick(message) };
+      if (message.tool_calls?.length)
+        next.tool_calls = message.tool_calls.map(({ id, type, function: { name } }) => ({
+          id,
+          type,
+          function: { name, arguments: "{}" },
+        }));
     }
+    const words =
+      role === "tool" || spec === undefined ? null : spec === true ? message.content : spec;
+    if (!words) next.content = PrivacyModePolicy.NOTICE;
+    else if (role === "user")
+      next.content = PrivacyModePolicy.redactText(words, indexFor(company)).text;
+    else next.content = words;
     // A picture can show company screens, data or code.
-    if (message.images?.length) {
-      delete next.images;
-      next.content = [next.content ?? "", PrivacyModePolicy.NOTICE].filter(Boolean).join("\n\n");
-    }
-    if (message.tool_calls?.length) {
-      next.tool_calls = message.tool_calls.map((call) => ({
-        ...call,
-        function: {
-          ...call.function,
-          arguments: PrivacyModePolicy.redactText(call.function.arguments, pieces).text,
-        },
-      }));
-    }
-    if (message.blocks?.length) {
-      next.blocks = message.blocks.map((block) =>
-        // The provider checks its signature on a thought; a changed thought is dropped instead.
-        block.type === "thinking" || block.type === "redacted_thinking"
-          ? block
-          : (redactDeep(block, pieces) as typeof block),
-      );
-    }
+    if (words && message.images?.length)
+      next.content = `${next.content}\n\n${PrivacyModePolicy.NOTICE}`;
     return next;
   }
 }
+
+/** What a reply of the model's is made of. */
+const pick = ({ content, tool_calls, blocks }: ChatMessage): Partial<ChatMessage> => ({
+  content,
+  ...(tool_calls ? { tool_calls } : {}),
+  ...(blocks ? { blocks } : {}),
+});

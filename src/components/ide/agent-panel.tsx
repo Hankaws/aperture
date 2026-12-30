@@ -479,7 +479,7 @@ export function AgentPanel({
       mode === "inline" ? "composer" : mode,
       source,
       target.kind === "acp" ? target.id : null,
-      { phase: "skip" },
+      { phase: "skip", typed: text },
     );
     try {
       const agentId = target.kind === "acp" ? target.id : null;
@@ -636,6 +636,7 @@ export function AgentPanel({
             ? debugInstruction(trimmed)
             : undefined),
       ...(skillUse ? { withSkills: [skillUse.skill.path] } : {}),
+      typed: true,
       ...(images.length ? { images } : {}),
     });
     useIdeUi.getState().clearCaptures();
@@ -662,6 +663,7 @@ export function AgentPanel({
       agentLabel: message.agentLabel || (target.kind === "acp" ? target.name : "Aperture"),
       phase: "build",
       approvedPlan: message.plan,
+      typed: true,
       workers,
     });
     void refresh();
@@ -692,6 +694,11 @@ export function AgentPanel({
     });
   }
 
+  function dismissSuggestions() {
+    setDismissMention(true);
+    composerRef.current?.focus({ preventScroll: true });
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // Let the input method handle candidate selection and confirmation, including
     // the final keydown on browsers that end composition before Enter.
@@ -715,7 +722,7 @@ export function AgentPanel({
       }
       if (e.key === "Escape") {
         e.preventDefault();
-        setDismissMention(true);
+        dismissSuggestions();
         return;
       }
     }
@@ -738,7 +745,7 @@ export function AgentPanel({
       }
       if (e.key === "Escape") {
         e.preventDefault();
-        setDismissMention(true);
+        dismissSuggestions();
         return;
       }
     }
@@ -1071,8 +1078,18 @@ export function AgentPanel({
               void send(draft);
             }}
           >
-            <SlashPopover items={slashHits} active={mentionHi} onPick={insertSlash} />
-            <MentionPopover items={mentionHits} active={mentionHi} onPick={insertMention} />
+            <SlashPopover
+              items={slashHits}
+              active={mentionHi}
+              onPick={insertSlash}
+              onDismiss={dismissSuggestions}
+            />
+            <MentionPopover
+              items={mentionHits}
+              active={mentionHi}
+              onPick={insertMention}
+              onDismiss={dismissSuggestions}
+            />
             <p className="sr-only" role="status" aria-live="polite">
               {steerQueue.length > 0
                 ? `${steerQueue.length} ${steerQueue.length === 1 ? "message" : "messages"} queued. ${QUEUED_NOTE}.`

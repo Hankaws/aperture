@@ -1,4 +1,5 @@
 import { FileCode, Folder, Library, ListTree } from "lucide-react";
+import { ComposerSuggestions } from "./composer-suggestions";
 import { cn } from "@/lib/utils";
 import type { MentionItem } from "@/lib/workspace/mentions";
 
@@ -13,24 +14,25 @@ export function MentionPopover({
   items,
   active,
   onPick,
+  onDismiss,
 }: {
   items: MentionItem[];
   active: number;
+  onDismiss: () => void;
   onPick: (item: MentionItem) => void;
 }) {
   if (items.length === 0) return null;
   return (
-    <ul className="mb-2 max-h-56 overflow-y-auto rounded-lg border border-border bg-elevated py-1">
+    <ComposerSuggestions active={active} onDismiss={onDismiss} label="Context suggestions">
       {items.map((item, index) => {
         const Icon = mentionIcon(item);
         return (
           <li key={`${item.kind}:${item.path}`}>
             <button
               type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onPick(item);
-              }}
+              // Keep the caret in Composer on press. Commit only on activation.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onPick(item)}
               className={cn(
                 "flex w-full items-start gap-2 px-2.5 py-1.5 text-left",
                 index === active
@@ -54,6 +56,6 @@ export function MentionPopover({
           </li>
         );
       })}
-    </ul>
+    </ComposerSuggestions>
   );
 }

@@ -24,6 +24,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Tell similar filenames apart in Bot chats.** Long attachment names wrap before and after sending so you can see the version and extension on a phone.
 - **Cancel pending photos in Bot chats.** Your draft and text files stay put, even when you pick photos and notes together. On phones, text files also have a larger remove button. ([#811](https://github.com/Hankaws/aperture/pull/811))
 
 ## 0.58.0 - 2026-12-30

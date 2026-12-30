@@ -41,7 +41,9 @@ export function AttachTray({ att }: { att: Attachments }) {
               className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-surface py-1 pr-1 pl-2 text-xs"
             >
               <FileText className="size-3.5 shrink-0 text-subtle" aria-hidden />
-              <span className="truncate">{file.name}</span>
+              <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
+                {file.name}
+              </span>
               <button
                 type="button"
                 onClick={() => att.removeFile(i)}
@@ -393,7 +395,7 @@ export function SentAttachments({
               className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-xs text-muted"
             >
               <Paperclip className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{f}</span>
+              <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{f}</span>
             </li>
           ))}
         </ul>

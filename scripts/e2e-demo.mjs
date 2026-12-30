@@ -626,6 +626,20 @@ try {
       await composer.evaluate((el) => document.activeElement === el && el.value === "@"),
       "browsing suggestions keeps focus and the draft in Composer",
     );
+    const dismiss = page.getByRole("button", { name: "Dismiss suggestions", exact: true });
+    const closeSize = await dismiss.boundingBox();
+    check(
+      closeSize && closeSize.width >= 44 && closeSize.height >= 44,
+      "phone suggestions have a 44px dismiss button",
+    );
+    await dismiss.tap();
+    await suggestions.waitFor({ state: "detached" });
+    check(
+      await composer.evaluate(
+        (el) => document.activeElement === el && el.value === "@" && el.selectionStart === 1,
+      ),
+      "dismissing context suggestions keeps the caret and draft",
+    );
     await composer.fill("Review @codeb");
     const source = page.getByRole("button", { name: /^codebase Search the indexed repo/i });
     await source.dispatchEvent("mousedown", { button: 0 });
@@ -639,7 +653,17 @@ try {
       ),
       "tapping a context suggestion inserts it and returns to Composer",
     );
-    await composer.fill("/fi");
+    await composer.fill("/f");
+    const commands = page.getByRole("list", { name: "Command suggestions" });
+    await commands.waitFor();
+    await dismiss.tap();
+    await commands.waitFor({ state: "detached" });
+    check(
+      await composer.evaluate((el) => document.activeElement === el && el.value === "/f"),
+      "dismissing commands keeps the draft and focus",
+    );
+    await composer.press("i");
+    await commands.waitFor();
     await page.getByRole("button", { name: /^\/fix Fix the selection/i }).press("Enter");
     check(
       await eventually(page, () =>

@@ -14,14 +14,16 @@ export function MentionPopover({
   items,
   active,
   onPick,
+  onDismiss,
 }: {
   items: MentionItem[];
   active: number;
+  onDismiss: () => void;
   onPick: (item: MentionItem) => void;
 }) {
   if (items.length === 0) return null;
   return (
-    <ComposerSuggestions active={active} label="Context suggestions">
+    <ComposerSuggestions active={active} onDismiss={onDismiss} label="Context suggestions">
       {items.map((item, index) => {
         const Icon = mentionIcon(item);
         return (

@@ -24,6 +24,8 @@ export type RunFile = {
 export type BoardRun = {
   id: string;
   title: string;
+  /** How many later requests have a change in it too. */
+  more: number;
   agent: string;
   startedAt: number;
   stage: RunStage;
@@ -148,6 +150,23 @@ export function runTitle(messages: ChatMessage[]): string {
   return oneLine(last?.content.split("\n")[0] ?? "") || last?.agentLabel || "Run";
 }
 
+/**
+ * The requests of a run whose change `counts`, by name, oldest first. What is typed in Edit mode while a
+ * change waits joins the run it waits in. Build it, and what the editor sends, belong to the request before.
+ */
+export function requestsOf(
+  messages: ChatMessage[],
+  counts: (edit: ProposedEdit) => boolean,
+): string[] {
+  const parts: ChatMessage[][] = [[]];
+  for (const message of messages) {
+    const asks = message.role === "user" && message.typed && !message.automatic;
+    if (asks && parts.at(-1)!.length > 0 && !BUILD_IT.test(message.content.trim())) parts.push([]);
+    parts.at(-1)!.push(message);
+  }
+  return parts.filter((part) => part.some((m) => m.edits?.some(counts))).map(runTitle);
+}
+
 function summarize(id: string, messages: ChatMessage[], liveId: string | null): BoardRun | null {
   const replies = messages.filter((m) => m.role === "assistant");
   const last = replies.at(-1);
@@ -157,6 +176,8 @@ function summarize(id: string, messages: ChatMessage[], liveId: string | null): 
   const working = liveId !== null && messages.some((m) => m.id === liveId);
   const awaiting = Boolean(last.awaitingBuild && (last.plan?.length ?? 0) > 0);
   const pending = files.filter((file) => file.status === "pending");
+  const status = pending.length > 0 ? "pending" : "applied";
+  const requests = requestsOf(messages, (edit) => edit.status === status);
   // A question answered in Ask, with no plan and no change, is a chat, not a run.
   if (!working && !awaiting && files.length === 0 && planned.length === 0) return null;
 
@@ -164,7 +185,8 @@ function summarize(id: string, messages: ChatMessage[], liveId: string | null): 
     planned.find((e) => e.status === "in_progress") ?? planned.find((e) => e.status === "pending");
   const base = {
     id,
-    title: runTitle(messages),
+    title: requests[0] ?? runTitle(messages),
+    more: Math.max(0, requests.length - 1),
     agent: last.agentLabel || "Aperture",
     startedAt: messages[0]!.createdAt,
     plan: {

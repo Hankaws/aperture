@@ -92,7 +92,7 @@ export function JobsTray({
                         : "bg-danger",
                 )}
               />
-              <span className="min-w-0 flex-1 truncate text-xs text-muted">
+              <span className="min-w-0 flex-1 truncate text-xs text-muted" title={job.instruction}>
                 {job.agentName ? `${job.agentName} · ` : ""}
                 {job.instruction}
               </span>
@@ -165,7 +165,9 @@ export function JobsTray({
                     >
                       {job.status}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-muted">{job.instruction}</span>
+                    <span className="min-w-0 flex-1 truncate text-muted" title={job.instruction}>
+                      {job.instruction}
+                    </span>
                     {job.status === "done" && (
                       <Button
                         size="sm"

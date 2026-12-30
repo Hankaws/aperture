@@ -153,13 +153,13 @@ test("Hobby can be had whether or not the paid plans are for sale", () => {
   }
 });
 
-test("paid plans are not for sale now: no page names a price or offers a list to join", () => {
-  assert.equal(paidPlansForSale, false);
-  assert.equal(PRICING_INTRO, pricingIntro(false));
-  assert.match(PRICING_INTRO, /Pro and Team are coming soon/);
-  assert.doesNotMatch(PRICING_INTRO, /\$\d|hosted Agent Check|sandbox/);
+test("paid plans are on sale now and paused mode hides prices without a waitlist", () => {
+  assert.equal(paidPlansForSale, true);
+  assert.equal(PRICING_INTRO, pricingIntro(true));
+  assert.match(pricingIntro(false), /Pro and Team are coming soon/);
+  assert.doesNotMatch(pricingIntro(false), /\$\d|hosted Agent Check|sandbox/);
   for (const id of ["pro", "team"] as const) {
-    const card = publicPlanCard(planById(id));
+    const card = publicPlanCard(planById(id), false);
     assert.equal(card.comingSoon, true, id);
     assert.equal(card.showPrice, false, id);
     // Nothing keeps a list of who asked, so nothing says there is one.

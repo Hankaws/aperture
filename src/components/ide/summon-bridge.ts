@@ -173,17 +173,17 @@ function openRef(ref: CodeRef): (() => void) | null {
   };
 }
 
-/**
- * Lends the summoned bot (Ctrl/⌘+J) the editor while it is open: what it
- * shows, and Composer, which takes the changes the bot proposes.
- */
-/** The copy with the change Composer was asked for in these words. Undefined when nothing of it waits. */
-function copyFor(task: string | null, messages: Workspace["messages"]): string | null | undefined {
+/** The change Composer was asked for in these words, with what the editor sent itself about it. */
+function changeFor(task: string | null, messages: Workspace["messages"]) {
   const asked = messages.map((m) => m.role === "user" && m.content === task).lastIndexOf(true);
-  if (asked < 0) return undefined;
+  if (asked < 0) return [];
   const after = messages.slice(asked + 1);
   const next = after.findIndex((m) => m.role === "user" && !m.automatic);
-  const edits = after.slice(0, next < 0 ? undefined : next).flatMap((m) => m.edits ?? []);
+  return after.slice(0, next < 0 ? undefined : next).flatMap((m) => m.edits ?? []);
+}
+
+/** The copy that change waits on. Undefined when nothing of it waits. */
+function copyFor(edits: ReturnType<typeof changeFor>): string | null | undefined {
   const waits = edits.find((edit) => edit.status === "pending");
   return waits && (waits.copyId ?? null);
 }
@@ -194,7 +194,8 @@ export function composerOf(
   ui: ReturnType<typeof useIdeUi.getState>,
   handed: string | null,
 ): ComposerStatus {
-  const on = copyFor(handed, ws.messages);
+  const change = changeFor(handed, ws.messages);
+  const on = copyFor(change);
   const shown = activeCopyOf(openCopyIds(listPendingEdits(ws.messages)), ws.activeCopyId);
   const staged = on !== undefined && on === shown ? editsUnderCheck(ws) : [];
   const reply = [...ws.messages].reverse().find((m) => m.role === "assistant" && m.content.trim());
@@ -208,6 +209,12 @@ export function composerOf(
     replies: ws.messages.filter((m) => m.role === "assistant").length,
     staged: staged.map((edit) => edit.path),
     aside: on !== undefined && on !== shown,
+    ended:
+      change.length === 0 || on !== undefined
+        ? null
+        : change.some((edit) => edit.status === "applied")
+          ? "applied"
+          : "discarded",
     drops: staged.length > 0 ? dropNote(ws) : null,
     notes: staged.filter((edit) => (edit.notes?.length ?? 0) > 0).length,
     choices: staged.filter((edit) => edit.clash).length,
@@ -222,7 +229,7 @@ export function composerOf(
 /** Composer, in front, with the change the bot handed it: on a phone the bot steps aside for it. */
 function showComposer() {
   const ws = useWorkspace.getState();
-  const on = copyFor(useSummon.getState().handed, ws.messages);
+  const on = copyFor(changeFor(useSummon.getState().handed, ws.messages));
   if (on !== undefined) ws.setActiveCopy(on);
   useIdeUi.setState({ chatOpen: true, mobilePane: "agent" });
   if (window.matchMedia("(max-width: 639px)").matches) useSummon.getState().setOpen(false);

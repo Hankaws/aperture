@@ -6,6 +6,7 @@ import { parseBackgroundMemoryReceipts, parseMemoryReceipt } from "../agent/memo
 import { safeRelPath } from "../security/redact.ts";
 import { diffStats } from "../agent/apply-edit.ts";
 import { savedChat } from "./board.ts";
+import { MAX_CHECKPOINTS } from "./checkpoint.ts";
 import { editsAfterRevert } from "./commits.ts";
 import { changesIn, withChanges, type Hunk } from "./merge3.ts";
 import type { Step } from "./take-back.ts";
@@ -328,5 +329,5 @@ export function validCheckpoints(value: unknown, files: Record<string, string>):
       ...(moved ? { moved } : {}),
     });
   }
-  return out.slice(-6);
+  return out.slice(-MAX_CHECKPOINTS);
 }

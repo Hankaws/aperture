@@ -11,6 +11,7 @@ import {
   validMessages,
   withoutOldImages,
 } from "./persist.ts";
+import { MAX_CHECKPOINTS } from "./checkpoint.ts";
 import { editsAfterRevert } from "./commits.ts";
 import type { ChatMessage, Checkpoint, ProposedEdit } from "./types.ts";
 
@@ -64,6 +65,16 @@ test("a checkpoint with a broken before-map keeps the paths that are real", () =
   );
   assert.equal(checkpoints.length, 1);
   assert.deepEqual(checkpoints[0]?.before, { "src/a.ts": "old" });
+});
+
+test("every run that can be undone still can after a reload", () => {
+  const steps = Array.from({ length: MAX_CHECKPOINTS + 1 }, (_, i) => ({
+    ...{ id: `ck_${i}`, label: `Run ${i}`, createdAt: i, messageId: null },
+    before: { "a.ts": String(i) },
+  }));
+  const back = validCheckpoints(steps, {}).map((step) => step.id);
+  assert.equal(back.length, MAX_CHECKPOINTS);
+  assert.equal(back[0], "ck_1", "the oldest goes first");
 });
 
 test("a saved checkpoint knows what its change left, without a second copy of each file", () => {

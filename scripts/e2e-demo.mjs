@@ -2269,8 +2269,11 @@ try {
       .waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Agent board" }).first().click();
     check(
-      (await card.locator("[data-attempt]").count()) === 2,
-      "the one you open waits for review, and the others stay on the board",
+      (await card.locator("[data-attempt]").count()) === 2 &&
+        (await card.locator("[data-best-line]").innerText()) ===
+          "2 more to open, and they made the same change." &&
+        (await card.getByText("Best of 3 · 2 left").count()) === 1,
+      "the one you open waits for review, and the card is about the two that are left",
     );
     check(
       errors.length === 0,
@@ -2350,6 +2353,162 @@ try {
     );
     const said = errors.flat();
     check(said.length === 0, `two tabs console is clean${said.length ? `: ${said[0]}` : ""}`);
+    await context.close();
+  }
+
+  // 21. Background work on a phone: every button is big enough for a finger, and the page stays as wide as the screen.
+  {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    const message = page.locator("textarea").first();
+    if (!(await message.isVisible()))
+      await page.getByRole("button", { name: "Composer" }).last().click();
+    await message.fill("Fix the off-by-one in listTasks");
+    await page.getByRole("button", { name: "Add context, files and more" }).click();
+    await page.getByRole("menuitem", { name: /Best of 3/ }).click();
+    const confirm = page.getByRole("group", { name: "Start Best of 3" });
+    await confirm.getByRole("button", { name: "Start" }).click();
+    const small = (area) =>
+      area.locator("button:visible, select:visible").evaluateAll((all) =>
+        all
+          .filter((el) => el.tabIndex >= 0)
+          .map((el) => [el.getAttribute("aria-label") || el.textContent.trim(), el.offsetHeight])
+          .filter(([, height]) => height < 44)
+          .map(([name, height]) => `${name} ${height}px`),
+      );
+    const tray = page.getByLabel("Background runs");
+    const board = page.getByRole("dialog");
+    const pick = tray.getByRole("button", { name: "Pick" });
+    await pick.waitFor({ timeout: 90_000 });
+    const found = await small(tray);
+    await pick.click();
+    await board.locator("[data-best-of]").waitFor();
+    found.push(...(await small(board)));
+    const title = await board
+      .getByRole("heading", { name: /^Agent board/ })
+      .evaluate((el) => el.scrollWidth <= el.clientWidth);
+    await board.locator("[data-best-of]").getByRole("button", { name: "Compare" }).click();
+    await board.getByLabel("Left attempt").waitFor();
+    found.push(...(await small(board)));
+    check(
+      found.length === 0,
+      `background work has buttons for a finger${found.length ? `: ${found.join(", ")}` : ""}`,
+    );
+    check(
+      title && (await page.evaluate(() => document.documentElement.scrollWidth)) <= 390,
+      "and the board fits on a phone, its title too",
+    );
+    check(
+      errors.length === 0,
+      `background work on a phone has a clean console${errors.length ? `: ${errors[0]}` : ""}`,
+    );
+    await context.close();
+  }
+
+  // 22. The same project in two tabs: each shows what the other does, and neither takes it back.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const open = async (waitUntil = "load") => {
+      const page = await context.newPage();
+      errors.push(watch(page));
+      await page.goto(`${base}/app`, { waitUntil });
+      return page;
+    };
+    const code = (page) => page.locator(".cm-content").first();
+    const shows = (page, text) =>
+      eventually(page, async () => (await code(page).innerText()).includes(text), 5_000);
+    const typeAt = async (page, key, text) => {
+      await page.bringToFront();
+      await code(page).click();
+      await page.keyboard.press(key);
+      await page.keyboard.type(text);
+    };
+    const first = await open("networkidle");
+    await openDemo(first);
+    const second = await open();
+    await code(second).waitFor();
+    await typeAt(first, "Control+Home", "// from the first tab\n");
+    check(
+      await shows(second, "// from the first tab"),
+      "what is typed in one tab shows in the other",
+    );
+    const message = first.locator("textarea").first();
+    await message.fill("Fix the off-by-one in listTasks");
+    await message.press("Enter");
+    await first
+      .getByRole("button", { name: /^Build it/ })
+      .first()
+      .click({ timeout: 30_000 });
+    const strip = (page) => page.locator("[data-review-strip]").getByText("1 file staged").first();
+    await strip(first).waitFor({ timeout: 30_000 });
+    check(
+      await strip(second)
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "a change made in one tab waits for review in both",
+    );
+    // The first tab is closed for good, and a click in the second takes nothing back.
+    await first.close();
+    await second.bringToFront();
+    await second.getByText("index.ts").first().click();
+    await second.waitForTimeout(400);
+    await second.reload();
+    await strip(second)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {});
+    const kept = await second.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+      return [
+        saved.files["src/store.ts"].startsWith("// from the first tab"),
+        saved.messages.some((m) => m.content === "Fix the off-by-one in listTasks"),
+      ];
+    });
+    check(
+      kept.every(Boolean) && (await strip(second).count()) === 1,
+      "after the first tab is closed, a click in the second keeps its files, chat and waiting change",
+    );
+    // A tab with another project, and nothing done in it, does not put it in this one's place.
+    const saved = () =>
+      second.evaluate(() => JSON.parse(localStorage.getItem("aperture-workspace-v2")).name);
+    const third = await open();
+    await code(third).waitFor();
+    const folder = mkdtempSync(join(tmpdir(), "other-project-"));
+    writeFileSync(join(folder, "OTHER.md"), "# Another project\n");
+    await third.locator("input[webkitdirectory]").setInputFiles(folder);
+    await third
+      .getByRole("dialog")
+      .getByRole("button", { name: "Replace it", exact: true })
+      .click();
+    const opened = await eventually(third, async () => (await saved()) !== "harbor-api", 5_000);
+    rmSync(folder, { recursive: true, force: true });
+    await second.bringToFront();
+    await second.getByText("store.ts").first().click();
+    await second.waitForTimeout(400);
+    await second.close({ runBeforeUnload: true });
+    await third.waitForTimeout(300);
+    const left = await third.evaluate(() =>
+      Object.keys(JSON.parse(localStorage.getItem("aperture-workspace-v2")).files),
+    );
+    check(
+      opened && left.join() === "OTHER.md",
+      "a project opened in one tab stays the open one after a click in a tab with the last one",
+    );
+    const said = errors.flat();
+    check(
+      said.length === 0,
+      `one project in two tabs has a clean console${said.length ? `: ${said[0]}` : ""}`,
+    );
     await context.close();
   }
 } finally {

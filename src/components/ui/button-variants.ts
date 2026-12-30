@@ -12,6 +12,8 @@ export const buttonVariants = cva(
         danger: "bg-danger/15 text-danger hover:bg-danger/25",
       },
       size: {
+        /** On a card or in a row of a tray. A finger gets the full 44 px. */
+        xs: "h-6 rounded-md px-2 text-xs pointer-coarse:h-11 pointer-coarse:px-3",
         sm: "h-8 rounded-md px-3 text-sm",
         md: "h-10 rounded-lg px-4 text-sm",
         lg: "h-12 rounded-xl px-5 text-[15px]",

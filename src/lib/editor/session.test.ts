@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clampSession, fileKey, loadSession, moveFileKey, saveSession } from "./session.ts";
+import {
+  clampSession,
+  fileKey,
+  loadSession,
+  moveFileKey,
+  replacedStretch,
+  saveSession,
+} from "./session.ts";
 
 /** Every test in a project of its own, as `opened` in the store counts them. */
 let opened = 0;
@@ -80,4 +87,19 @@ test("the files left last keep theirs, the oldest go", () => {
   assert.equal(loadSession(keys[29]!), undefined);
   assert.deepEqual(loadSession(keys[30]!), session);
   assert.deepEqual(loadSession(keys[79]!), session);
+});
+
+test("a caret stays at its words when the text above it changes", () => {
+  const swap = (was: string, now: string, at: number) => {
+    const { change, place } = replacedStretch(was, now);
+    assert.equal(was.slice(0, change.from) + change.insert + was.slice(change.to), now);
+    return now.slice(0, place(at)) + "|" + now.slice(place(at));
+  };
+  assert.equal(swap("a\nb\nc", "a\nnew\nb\nc", 3), "a\nnew\nb|\nc");
+  assert.equal(swap("a\nb\nc", "a\nb\nc\nd", 1), "a|\nb\nc\nd");
+  assert.equal(swap("one\nb\nc", "b\nc", 5), "b|\nc");
+  assert.equal(swap("aaa", "aaaa", 3), "aaa|a");
+  assert.equal(swap("abc", "", 3), "|");
+  assert.equal(swap("", "abc", 0), "|abc");
+  assert.equal(swap("a1b2c", "a9b8c", 3), "a9b|8c");
 });

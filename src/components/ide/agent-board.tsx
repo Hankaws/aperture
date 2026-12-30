@@ -27,7 +27,7 @@ import {
 import { activeCopyOf, keepSet, namedCopies, openCopyIds, runNames } from "@/lib/workspace/copies";
 import { useWorkspace } from "@/lib/workspace/store";
 import { boardStage, type BackgroundRun } from "@/lib/agent/background";
-import { attemptFiles, groupsOf, groupStage, rankAttempts } from "@/lib/agent/best-of";
+import { attemptFiles, groupsOf, groupStage, rankAttempts, someOpened } from "@/lib/agent/best-of";
 import { BackgroundCard, CheckDots } from "./background-runs";
 import { openRun as openAttempt } from "./open-background-run";
 import { BestOfCard } from "./best-of-card";
@@ -207,7 +207,7 @@ function JobCard({ job }: { job: JobRecord }) {
               type="button"
               size="sm"
               variant="outline"
-              className="mt-2"
+              className="mt-2 pointer-coarse:h-11"
               onClick={() => openJob(job)}
             >
               Open
@@ -217,7 +217,7 @@ function JobCard({ job }: { job: JobRecord }) {
             <Button
               size="sm"
               variant="outline"
-              className="mt-2 h-7"
+              className="mt-2 h-7 pointer-coarse:h-11"
               onClick={async () => {
                 try {
                   const next = await retryJob({
@@ -290,7 +290,7 @@ function RunPicker({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 text-sm text-fg"
+      className="h-8 pointer-coarse:h-11 w-full min-w-0 rounded-md border border-border bg-bg px-2 text-sm text-fg"
     >
       {runs.map((run) => (
         <option key={run.id} value={run.id}>
@@ -348,7 +348,7 @@ function Compare({
             <p className="mt-2 text-xs text-muted">
               {run.agent} · {run.status} · <CheckChip state={checksFor(run)} />
             </p>
-            <Button size="sm" className="mt-2" onClick={() => openRun(run)}>
+            <Button size="sm" className="mt-2 pointer-coarse:h-11" onClick={() => openRun(run)}>
               Review this one
             </Button>
             <p className="mt-2 text-xs text-muted">{then(run, other)}</p>
@@ -417,7 +417,7 @@ function AttemptCompare({
               aria-label={label}
               value={a.run.id}
               onChange={(e) => onPair(pick([left.run.id, right.run.id], side, e.target.value))}
-              className="h-8 w-full min-w-0 rounded-md border border-border bg-bg px-2 text-sm text-fg"
+              className="h-8 pointer-coarse:h-11 w-full min-w-0 rounded-md border border-border bg-bg px-2 text-sm text-fg"
             >
               {ranked.map((option) => (
                 <option key={option.run.id} value={option.run.id}>
@@ -431,8 +431,12 @@ function AttemptCompare({
                 <CheckDots rows={a.run.checks.filter((row) => row.status !== "skip")} />
               </div>
             )}
-            <Button size="sm" className="mt-2" onClick={() => openAttempt(a.run)}>
-              {a.rank === 1 ? "Open the best" : "Open this one"}
+            <Button
+              size="sm"
+              className="mt-2 pointer-coarse:h-11"
+              onClick={() => openAttempt(a.run)}
+            >
+              {a.rank === 1 && !someOpened(group) ? "Open the best" : "Open this one"}
             </Button>
           </div>
         ))}
@@ -570,6 +574,7 @@ function Board() {
             <Button
               variant="ghost"
               size="icon-sm"
+              className="pointer-coarse:size-11"
               aria-label="Back to the board"
               onClick={() => {
                 setPair(null);
@@ -593,6 +598,7 @@ function Board() {
             <Button
               size="sm"
               variant="ghost"
+              className="pointer-coarse:h-11"
               onClick={() => setEventsOpen((value) => !value)}
               aria-expanded={eventsOpen}
               aria-label={eventsOpen ? "Hide activity history" : "Show activity history"}
@@ -605,6 +611,7 @@ function Board() {
             <Button
               size="sm"
               variant="outline"
+              className="pointer-coarse:h-11"
               disabled={staged.length < 2}
               title={staged.length < 2 ? "Compare needs two runs with staged changes" : undefined}
               onClick={() => setPair([staged[0]!.id, staged[1]!.id])}
@@ -616,6 +623,7 @@ function Board() {
           <Button
             variant="ghost"
             size="icon-sm"
+            className="pointer-coarse:size-11"
             aria-label="Close the board"
             onClick={() => setOpen(false)}
           >

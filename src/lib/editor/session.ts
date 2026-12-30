@@ -57,3 +57,21 @@ export function clampSession(session: EditorSession, length: number): EditorSess
     scrollTop: Math.max(0, session.scrollTop),
   };
 }
+
+/**
+ * What turns `was` into `now`, as one replaced stretch, and where a place in the old text is after it.
+ * A caret beyond the stretch stays at its words; one inside keeps its distance from the start.
+ */
+export function replacedStretch(was: string, now: string) {
+  const shorter = Math.min(was.length, now.length);
+  let from = 0;
+  while (from < shorter && was[from] === now[from]) from++;
+  let same = 0;
+  while (same < shorter - from && was.at(-1 - same) === now.at(-1 - same)) same++;
+  const to = was.length - same;
+  return {
+    change: { from, to, insert: now.slice(from, now.length - same) },
+    place: (at: number) =>
+      at > from && at >= to ? at + now.length - was.length : Math.min(at, now.length),
+  };
+}

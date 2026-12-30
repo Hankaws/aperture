@@ -483,6 +483,11 @@ export const saveGithubToken = createServerFn({ method: "POST" })
 export const clearGithubAccount = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<GithubAccount> => {
+    // The hosted check answers with this token: without it, its rule would hold every merge back.
+    const { hostedDeps, leaveGithub } = await import("./hosted-check.server");
+    const deps = await hostedDeps();
+    const tidy = await leaveGithub(deps, context.userId);
+    await tidy(await deps.token(context.userId));
     const { dropGithubToken } = await import("./token-store.server");
     const left = await dropGithubToken(context.userId);
     return { connected: false, login: null, last4: null, ...(left ? { left } : {}) };

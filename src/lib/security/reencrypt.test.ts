@@ -132,6 +132,7 @@ test("the sweep covers every encrypted column the schema has", () => {
     assert.ok(covered.has(`user_settings.${name}`), name);
   }
   assert.ok(covered.has("user_agents.token_enc"));
+  assert.ok(covered.has("hosted_check_repos.hook_secret"));
 });
 
 test("contents that show how they end are sealed again without it, once, and keys keep theirs", async () => {

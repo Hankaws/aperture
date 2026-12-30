@@ -32,6 +32,17 @@ test("a plan in one line does not lead into a list", () => {
   assert.equal(planLine(planById("team")), "Everything in Pro, and more.");
 });
 
+test("what a card says is included from another plan is in that plan's own list", () => {
+  for (const plan of PLANS) {
+    if (!plan.alsoIncluded) continue;
+    const { from, features } = plan.alsoIncluded;
+    const source = PLANS.find((p) => p.name === from);
+    assert.ok(source, from);
+    assert.ok(plan.blurb.startsWith(`Everything in ${from},`), plan.id);
+    for (const feature of features) assert.ok(source.features.includes(feature), feature);
+  }
+});
+
 test("pricing is hidden when sign-in is off", () => {
   assert.equal(pricingVisible(false), false);
   assert.equal(pricingVisible(true), true);
@@ -153,13 +164,13 @@ test("Hobby can be had whether or not the paid plans are for sale", () => {
   }
 });
 
-test("paid plans are not for sale now: no page names a price or offers a list to join", () => {
-  assert.equal(paidPlansForSale, false);
-  assert.equal(PRICING_INTRO, pricingIntro(false));
-  assert.match(PRICING_INTRO, /Pro and Team are coming soon/);
-  assert.doesNotMatch(PRICING_INTRO, /\$\d|hosted Agent Check|sandbox/);
+test("paid plans are on sale now and paused mode hides prices without a waitlist", () => {
+  assert.equal(paidPlansForSale, true);
+  assert.equal(PRICING_INTRO, pricingIntro(true));
+  assert.match(pricingIntro(false), /Pro and Team are coming soon/);
+  assert.doesNotMatch(pricingIntro(false), /\$\d|hosted Agent Check|sandbox/);
   for (const id of ["pro", "team"] as const) {
-    const card = publicPlanCard(planById(id));
+    const card = publicPlanCard(planById(id), false);
     assert.equal(card.comingSoon, true, id);
     assert.equal(card.showPrice, false, id);
     // Nothing keeps a list of who asked, so nothing says there is one.

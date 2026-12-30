@@ -52,6 +52,7 @@ import { Route as ApiAdminUsersRouteImport } from './routes/api/admin/users'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
 import { Route as ApiGithubConnectRouteImport } from './routes/api/github/connect'
+import { Route as ApiGithubHookRouteImport } from './routes/api/github/hook'
 import { Route as ApiBillingPolarWebhookRouteImport } from './routes/api/billing/polar/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -269,6 +270,11 @@ const ApiGithubConnectRoute = ApiGithubConnectRouteImport.update({
   path: '/api/github/connect',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGithubHookRoute = ApiGithubHookRouteImport.update({
+  id: '/api/github/hook',
+  path: '/api/github/hook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBillingPolarWebhookRoute = ApiBillingPolarWebhookRouteImport.update({
   id: '/api/billing/polar/webhook',
   path: '/api/billing/polar/webhook',
@@ -319,6 +325,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
+  '/api/github/hook': typeof ApiGithubHookRoute
   '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -365,6 +372,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
+  '/api/github/hook': typeof ApiGithubHookRoute
   '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
 }
 export interface FileRoutesById {
@@ -412,6 +420,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
+  '/api/github/hook': typeof ApiGithubHookRoute
   '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
 }
 export interface FileRouteTypes {
@@ -460,6 +469,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/github/callback'
     | '/api/github/connect'
+    | '/api/github/hook'
     | '/api/billing/polar/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -506,6 +516,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/github/callback'
     | '/api/github/connect'
+    | '/api/github/hook'
     | '/api/billing/polar/webhook'
   id:
     | '__root__'
@@ -552,6 +563,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/github/callback'
     | '/api/github/connect'
+    | '/api/github/hook'
     | '/api/billing/polar/webhook'
   fileRoutesById: FileRoutesById
 }
@@ -599,6 +611,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
   ApiGithubConnectRoute: typeof ApiGithubConnectRoute
+  ApiGithubHookRoute: typeof ApiGithubHookRoute
   ApiBillingPolarWebhookRoute: typeof ApiBillingPolarWebhookRoute
 }
 
@@ -905,6 +918,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGithubConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/github/hook': {
+      id: '/api/github/hook'
+      path: '/api/github/hook'
+      fullPath: '/api/github/hook'
+      preLoaderRoute: typeof ApiGithubHookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/billing/polar/webhook': {
       id: '/api/billing/polar/webhook'
       path: '/api/billing/polar/webhook'
@@ -959,6 +979,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiGithubCallbackRoute: ApiGithubCallbackRoute,
   ApiGithubConnectRoute: ApiGithubConnectRoute,
+  ApiGithubHookRoute: ApiGithubHookRoute,
   ApiBillingPolarWebhookRoute: ApiBillingPolarWebhookRoute,
 }
 export const routeTree = rootRouteImport

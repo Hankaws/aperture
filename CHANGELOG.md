@@ -27,11 +27,14 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Aperture checks your pull requests.** On Pro and Team, turn it on for a repository in Settings → Plan, private ones too. Each push to a pull request gets a result on GitHub, with a comment when something is wrong, and you can hold back the merge until it passes. Nothing is installed in the repository. Types and the tests themselves are named as not run: those need Agent Check in your own workflow. ([#818](https://github.com/Hankaws/aperture/pull/818))
 - **Hand a team over.** The owner of a team can make another member its owner on `/team`. The new owner needs a Team plan of their own, because the owner's plan pays for the seats. ([#804](https://github.com/Hankaws/aperture/pull/804))
 
 ### Changed
 
 - **Tell similar filenames apart in Bot chats.** Long attachment names wrap before and after sending so you can see the version and extension on a phone. ([#817](https://github.com/Hankaws/aperture/pull/817))
+- **Pro and Team are on sale again.** `/pricing` shows $12 a month and $29 per seat a month, with Get Pro and Get Team, where checkout is set up. ([#818](https://github.com/Hankaws/aperture/pull/818))
+- **Enterprise looks like the other plans.** On `/pricing` it was a wide card below the rest. It now stands beside Hobby, Pro and Team, built the same way. Pro and Team also list some of what they include from the plan before. ([#818](https://github.com/Hankaws/aperture/pull/818))
 - **Cancel pending photos in Bot chats.** Your draft and text files stay put, even when you pick photos and notes together. On phones, text files also have a larger remove button. ([#811](https://github.com/Hankaws/aperture/pull/811))
 
 ## 0.58.0 - 2026-12-30

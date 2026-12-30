@@ -47,7 +47,8 @@ const project = (opening: string, more: Record<string, unknown> = {}) =>
   JSON.stringify({ name: "harbor-api", projectId: null, workspaceInstanceId: opening, ...more });
 const KEPT = project("a", { projectId: "prj_1", messages: [{ role: "user", content: "Fix it" }] });
 const MADE = project("b", { files: { "made.ts": "signed out" } });
-const { OWNER_KEY, VAULT_KEY, WORKSPACE_KEY, SET_ASIDE_PREFIX, TURN_KEY } = LocalUserData;
+const { OWNER_KEY, VAULT_KEY, WORKSPACE_KEY, SET_ASIDE_PREFIX, OTHER_TAB_PREFIX, TURN_KEY } =
+  LocalUserData;
 
 const PERSON = {
   "aperture-my-bot": '{"name":"Zorbo"}',
@@ -489,15 +490,41 @@ describe("LocalUserData, while a vault waits", () => {
     });
   });
 
-  it("strips secret files from a project that was set aside as well", () => {
-    const aside = `${SET_ASIDE_PREFIX}1`;
-    const { both, l } = stores({
-      [OWNER_KEY]: "u1",
-      [aside]: project("b", { files: { ".env": "KEY=value", "a.ts": "x" } }),
+  for (const [what, key] of [
+    ["was set aside", `${SET_ASIDE_PREFIX}1`],
+    ["another tab has open", `${OTHER_TAB_PREFIX}1:b`],
+  ] as const)
+    it(`strips secret files from a project that ${what} as well`, () => {
+      const { both, l } = stores({
+        [OWNER_KEY]: "u1",
+        [key]: project("b", { files: { ".env": "KEY=value", "a.ts": "x" } }),
+      });
+      assert.equal(LocalUserData.claim(both, null), "locked");
+      assert.equal(l.getItem(key), null);
+      const kept = LocalUserData.readVault(l)?.local[key] ?? "";
+      assert.deepEqual(JSON.parse(kept).files, { "a.ts": "x" });
     });
+
+  it("has room for the open project before those of other tabs", () => {
+    const other = `${OTHER_TAB_PREFIX}1:b`;
+    const large = "x".repeat(2000);
+    const open = project("a", { projectId: "prj_1", files: { "a.ts": large } });
+    const { both, l } = stores(
+      { [OWNER_KEY]: "u1", [WORKSPACE_KEY]: open, [other]: project("b", { files: { b: large } }) },
+      {},
+      4000,
+    );
     assert.equal(LocalUserData.claim(both, null), "locked");
-    const kept = LocalUserData.readVault(l)?.local[aside] ?? "";
-    assert.deepEqual(JSON.parse(kept).files, { "a.ts": "x" });
+    assert.deepEqual(Object.keys(LocalUserData.readVault(l)?.local ?? {}), [WORKSPACE_KEY]);
+  });
+
+  it("removes other tabs' projects with the rest on Sign out", () => {
+    const { both, l } = stores({ [OWNER_KEY]: "u1", [`${OTHER_TAB_PREFIX}1:b`]: MADE });
+    LocalUserData.signedOut(both);
+    assert.deepEqual(
+      Object.keys(l.dump()).filter((key) => key.startsWith(OTHER_TAB_PREFIX)),
+      [],
+    );
   });
 
   it("locks without the undo history when the browser has no room for all of it", () => {

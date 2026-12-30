@@ -2546,6 +2546,28 @@ try {
       opened && left.join() === "OTHER.md",
       "a project opened in one tab stays the open one after a click in a tab with the last one",
     );
+    // Two tabs, each with a project of its own and work in it: a reload gives each its own back.
+    const fourth = await open();
+    await code(fourth).waitFor();
+    await openDemo(fourth);
+    const loaded = async (page) => {
+      await page.waitForTimeout(400);
+      await page.reload();
+      await code(page).waitFor();
+    };
+    await typeAt(fourth, "Control+Home", "// from the fourth tab\n");
+    await fourth.waitForTimeout(400);
+    await typeAt(third, "Control+Home", "From the third tab\n");
+    await loaded(fourth);
+    const fourthKept = await shows(fourth, "// from the fourth tab");
+    await typeAt(fourth, "Control+Home", "// and again\n");
+    await loaded(third);
+    const thirdKept = await shows(third, "From the third tab");
+    await loaded(fourth);
+    check(
+      fourthKept && thirdKept && (await shows(fourth, "// and again")),
+      "two tabs with different projects each keep their own after a reload",
+    );
     const said = errors.flat();
     check(
       said.length === 0,

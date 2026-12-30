@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { confirmMcpCall } from "@/lib/mcp/api";
 import { describeArgs, settled } from "@/lib/mcp/call";
 import { submitAgent } from "@/lib/agent/run";
+import { startOnce } from "@/lib/agent/start-once";
 import { inOneTab } from "@/lib/workspace/one-tab";
 import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
 import type { McpCall } from "@/lib/workspace/types";
@@ -117,9 +118,11 @@ export function McpCallList({ messageId, calls }: { messageId: string; calls: Mc
                 variant="ghost"
                 className="mt-2"
                 onClick={() =>
-                  void submitAgent(
-                    `MCP ${call.server} / ${call.tool} returned:\n${call.result}\n\nContinue from this.`,
-                    "composer",
+                  void startOnce(() =>
+                    submitAgent(
+                      `MCP ${call.server} / ${call.tool} returned:\n${call.result}\n\nContinue from this.`,
+                      "composer",
+                    ),
                   )
                 }
               >

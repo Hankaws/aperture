@@ -1959,6 +1959,56 @@ try {
     );
     await context.close();
   }
+
+  // 18. A patch opens the file it changes, and what an earlier run did can still be read after a reload.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    const patch = async (was, now) => {
+      await page.getByRole("button", { name: "Import patch" }).first().click();
+      await page
+        .getByPlaceholder(/Paste a unified diff/)
+        .fill(`--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-${was}\n+${now}\n`);
+      await page.getByRole("button", { name: "Stage diffs" }).click();
+    };
+    const apply = async () => {
+      const button = page.getByRole("button", { name: /^Apply/ }).first();
+      await button.click({ timeout: 30_000 });
+      await button.waitFor({ state: "hidden", timeout: 10_000 });
+    };
+    await patch("# harbor-api", "# harbor-api, first");
+    check(
+      await eventually(
+        page,
+        async () => /^# harbor-api/.test(await page.locator(".cm-line").first().innerText()),
+        5_000,
+      ),
+      "a patch opens the file it changes",
+    );
+    await apply();
+    await patch("# harbor-api, first", "# harbor-api, second");
+    await apply();
+    // The browser's copy is written a moment after the change.
+    await page.waitForFunction(() =>
+      Object.values(localStorage).some((saved) => saved.includes("harbor-api, second")),
+    );
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "File history" }).first().click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 10_000 }),
+      page.getByRole("dialog").getByRole("button", { name: "Report" }).nth(1).click(),
+    ]);
+    const report = readFileSync(await download.path(), "utf8");
+    check(
+      report.includes("+ # harbor-api, first<") && report.includes("− # harbor-api<"),
+      "after a reload the report of an earlier run still shows what it changed",
+    );
+    check(errors.length === 0, `its console is clean${errors.length ? `: ${errors[0]}` : ""}`);
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

@@ -6,7 +6,7 @@
  * gets its own copy. Applying one copy leaves the others waiting, and drops
  * only those it takes the place of (`keepSet`).
  */
-import { groupRuns, runTitle } from "./board.ts";
+import { groupRuns, requestsOf, type BoardRun } from "./board.ts";
 import { fitEdits } from "./fit.ts";
 import { LESSONS_PATH } from "./lessons.ts";
 import type { ChatMessage, ProposedEdit } from "./types";
@@ -146,18 +146,16 @@ export function keepSet({ messages, copies, activeCopyId, files }: Chat): {
   return { shown, apply, drops, rejectIds };
 }
 
-/** The tasks whose change waits on a copy, oldest first. */
-function tasksOn(messages: ChatMessage[], id: string | null): string[] {
+/** The requests whose change waits on a copy, oldest first, for each run that has any there. */
+function tasksOn(messages: ChatMessage[], id: string | null): string[][] {
   return groupRuns(messages)
-    .filter((run) =>
-      run.messages.some((message) =>
-        message.edits?.some((edit) => edit.status === "pending" && (edit.copyId ?? null) === id),
-      ),
+    .map((run) =>
+      requestsOf(run.messages, (edit) => edit.status === "pending" && (edit.copyId ?? null) === id),
     )
-    .map((run) => runTitle(run.messages));
+    .filter((requests) => requests.length > 0);
 }
 
-/** Whether applying a copy is about one task and no other: none has a change on it too, and none is dropped. */
+/** Whether applying a copy is about one run and no other: none has a change on it too, and none is dropped. */
 export function appliesAlone(chat: Chat, id: string | null): boolean {
   if (tasksOn(chat.messages, id).length !== 1) return false;
   return keepSet({ ...chat, activeCopyId: id }).drops.length === 0;
@@ -175,17 +173,39 @@ export function newLabel(task: string, { messages, copies }: Pick<Chat, "message
 
 /** The label of a copy that has none yet: the first of the tasks whose change waits on it. */
 export function labelOf(messages: ChatMessage[], id: string | null): string {
-  return copyLabel(tasksOn(messages, id)[0] ?? "");
+  return copyLabel(tasksOn(messages, id)[0]?.[0] ?? "");
 }
 
-/** What a copy is called on screen: its label, and how many other tasks have a change on it. */
+const withMore = (name: string, more: number) => (more > 0 ? `${name} + ${more} more` : name);
+
+/** What a copy is called on screen: its label, and how many other requests have a change on it. */
 export function copyName(
   { messages, copies }: Pick<Chat, "messages" | "copies">,
   id: string | null,
 ) {
   const label = copies.find((copy) => copy.id === id)?.label ?? labelOf(messages, id);
-  const more = tasksOn(messages, id).length - 1;
-  return more > 0 ? `${label} + ${more} more` : label;
+  return withMore(label, tasksOn(messages, id).flat().length - 1);
+}
+
+/**
+ * What to call each run in a list of them, by its id: as the review strip calls its copy, when it has that
+ * to itself. A name that is taken gets a number, the oldest run goes first.
+ */
+export function runNames(
+  runs: Array<Pick<BoardRun, "id" | "title" | "more" | "startedAt" | "copyId">>,
+  copies: Array<Pick<RunCopy, "id" | "label">>,
+): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const run of [...runs].sort((a, b) => a.startedAt - b.startedAt)) {
+    const alone = !runs.some((other) => other !== run && other.copyId === run.copyId);
+    const label =
+      (alone && copies.find((copy) => copy.id === run.copyId)?.label) || copyLabel(run.title);
+    const taken = [...names.values()];
+    let free = label;
+    for (let n = 2; taken.includes(free); n += 1) free = `${label} (${n})`;
+    names.set(run.id, free);
+  }
+  return new Map(runs.map((run) => [run.id, withMore(names.get(run.id)!, run.more)]));
 }
 
 /** “A”, “A” and “B”, or “A”, “B” and 2 more. */

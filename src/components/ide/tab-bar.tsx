@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Eye, FileCode, FileJson, FileText, Pin, X } from "lucide-react";
 import { basename, cn, extOf } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace/store";
@@ -95,10 +95,27 @@ export function TabBar() {
   const openFile = useWorkspace((s) => s.openFile);
   const pendingKey = useWorkspace((s) => pendingPathKey(s.messages, s.activeCopyId));
   const pending = useMemo(() => new Set(pendingKey.split("|").filter(Boolean)), [pendingKey]);
+  const strip = useRef<HTMLDivElement>(null);
+
+  /** Closed from the keyboard, a tab hands the focus to the one beside it, or it would be lost. */
+  function closeWithKey(path: string) {
+    const at = openTabs.indexOf(path);
+    closeTab(path);
+    requestAnimationFrame(() => {
+      const tabs = strip.current?.querySelectorAll<HTMLElement>("[data-tab]");
+      (tabs?.[at] ?? tabs?.[at - 1] ?? strip.current)?.focus();
+    });
+  }
 
   return (
     <div className="ide-chrome-row flex items-stretch bg-surface">
-      <div className="tab-strip flex min-w-0 flex-1 items-stretch">
+      <div
+        ref={strip}
+        role="group"
+        aria-label="Open files"
+        tabIndex={-1}
+        className="tab-strip flex min-w-0 flex-1 items-stretch"
+      >
         {openTabs.length === 0 ? (
           <span className="flex items-center px-3 text-xs text-subtle">
             Open a file from Workspace to start
@@ -130,6 +147,15 @@ export function TabBar() {
               >
                 <button
                   type="button"
+                  data-tab
+                  // As in the file tree: one Tab stop, and Delete closes it. Close and Pin beside it show under the mouse.
+                  aria-current={active ? "true" : undefined}
+                  aria-keyshortcuts="Delete"
+                  onKeyDown={(e) => {
+                    if (e.key !== "Delete") return;
+                    e.preventDefault();
+                    closeWithKey(path);
+                  }}
                   className="flex max-w-52 items-center gap-1.5 truncate py-1.5 text-[13px] pointer-coarse:py-3"
                   title={
                     preview
@@ -180,7 +206,8 @@ export function TabBar() {
                       ? "flex size-6 opacity-100 pointer-coarse:size-9"
                       : "hidden size-6 group-hover:flex",
                   )}
-                  onClick={() => closeTab(path)}
+                  // A click without a mouse button is a key press.
+                  onClick={(e) => (e.detail === 0 ? closeWithKey(path) : closeTab(path))}
                 >
                   {dirty && (
                     <span className="size-1.5 rounded-full bg-tab-modified group-hover:opacity-0" />

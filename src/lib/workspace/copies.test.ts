@@ -10,6 +10,7 @@ import {
   keepSet,
   newLabel,
   pendingForRun,
+  runNames,
   shouldForkRun,
   type RunCopy,
 } from "./copies.ts";
@@ -279,4 +280,42 @@ test("a copy whose change waits is saved, however many came after it", () => {
 test("copy labels stay short", () => {
   assert.equal(copyLabel("Fix the off-by-one"), "Fix the off-by-one");
   assert.equal(copyLabel("x".repeat(80)).length, 42);
+});
+
+test("runs asked for in the same words are told apart, as in the review strip", () => {
+  const run = (id: string, title: string, startedAt: number, copyId: string | null = null) => ({
+    id,
+    title,
+    more: 0,
+    startedAt,
+    copyId,
+  });
+  const named = (runs: Array<ReturnType<typeof run>>, copies: Array<[string, string]> = []) =>
+    Object.fromEntries(
+      runNames(
+        runs,
+        copies.map(([id, label]) => ({ id, label })),
+      ),
+    );
+  // Together on one copy.
+  assert.deepEqual(named([run("c", "Fix it", 3), run("b", "Other", 2), run("a", "Fix it", 1)]), {
+    a: "Fix it",
+    b: "Other",
+    c: "Fix it (2)",
+  });
+  // Each on its own: the first one is applied, and the second is called what it was.
+  const copies: Array<[string, string]> = [["c2", "Fix it (2)"]];
+  assert.deepEqual(named([run("b", "Fix it", 2, "c2"), run("d", "New", 4, "c4")], copies), {
+    b: "Fix it (2)",
+    d: "New",
+  });
+  // Its number, then what else is in it.
+  assert.deepEqual(named([run("a", "Fix it", 1), { ...run("b", "Fix it", 2), more: 2 }]), {
+    a: "Fix it",
+    b: "Fix it (2) + 2 more",
+  });
+  // A long one is cut short, so that its number is seen.
+  const long = "Make the header stick to the top of the page while it scrolls ".repeat(3);
+  const [first, second] = Object.values(named([run("a", long, 1), run("b", long, 2)]));
+  assert.ok(first!.length < 80 && second === `${first} (2)`, `${first} / ${second}`);
 });

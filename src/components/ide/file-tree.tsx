@@ -137,6 +137,7 @@ function TreeItem({
           // One Tab stop a row: Rename and Delete are on keys here, as in other editors, not two more stops each,
           // which put Composer some eighty Tabs from the top of the page.
           aria-expanded={isFolder ? open : undefined}
+          aria-current={active && !isFolder ? "true" : undefined}
           aria-keyshortcuts={isFolder ? "F2" : "F2 Delete"}
           onKeyDown={(e) => {
             if (e.key === "F2") {

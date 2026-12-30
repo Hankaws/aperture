@@ -40,10 +40,11 @@ function isPaidPlan(id: PlanId): id is PaidPlanId {
 
 export function PricingTable({
   currentPlan,
+  checkoutOpen,
   billing,
 }: {
   currentPlan?: PlanId;
-  /** Kept so callers can still pass the account's checkout flag; public CTAs use PLAN_CHECKOUT_URLS. */
+  /** Whether this server sells the paid plans. Left out while it is not known: only an account is told. */
   checkoutOpen?: boolean;
   /** The account's subscription: with one, a paid plan is switched to, not bought again. */
   billing?: BillingView | null;
@@ -150,6 +151,7 @@ export function PricingTable({
                 switchLabel={switchLabel}
                 subscribed={subscribed}
                 comingSoon={card.comingSoon}
+                closed={checkoutOpen === false}
                 cta={card.cta}
                 onActivate={() => void activate(plan.id)}
               />
@@ -222,6 +224,7 @@ function PlanButton({
   switchLabel,
   subscribed,
   comingSoon,
+  closed,
   cta,
   onActivate,
 }: {
@@ -232,6 +235,8 @@ function PlanButton({
   switchLabel: string | null;
   subscribed: boolean;
   comingSoon: boolean;
+  /** On sale, but not from this server: a copy someone runs, or a checkout that is not set up. */
+  closed: boolean;
   /** What the button says, from the public card. */
   cta: string;
   onActivate: () => void;
@@ -285,6 +290,14 @@ function PlanButton({
       >
         {checkout.label}
       </a>
+    );
+  }
+
+  if (closed && isPaidPlan(plan.id)) {
+    return (
+      <Button className={buttonClass} variant="outline" disabled>
+        Not sold on this site
+      </Button>
     );
   }
 

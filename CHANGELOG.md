@@ -19,6 +19,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Cancel pending photos in Bot chats.** Your draft and text files stay put, even when you pick photos and notes together. On phones, text files also have a larger remove button.
 - **Cancel pending images in Composer.** Stop preparing photos and keep your draft and any images already ready to send. ([#808](https://github.com/Hankaws/aperture/pull/808))
 - **Keep the photos you picked in Composer.** Adding more images while one is loading keeps them in order, and removing a photo during processing no longer brings it back. ([#802](https://github.com/Hankaws/aperture/pull/802))
 - **Pro and Team plans are back on sale on `/pricing`.** Re-enabled `paidPlansForSale` so Pro ($12/month) and Team ($29/seat/month) show live prices and Polar checkout buttons again.

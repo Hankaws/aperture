@@ -668,6 +668,46 @@ try {
     await slow.tap();
     await draftBox.fill("");
     await tray.waitFor({ state: "detached" });
+    // The bot shares image preparation, but it also keeps text files in the draft.
+    await page.keyboard.press("Control+j");
+    const bot = page.getByRole("dialog", { name: /over this page/ });
+    const botDraft = bot.getByRole("textbox", { name: /^Message to / });
+    await botDraft.fill("Check this note");
+    const picker = bot.locator('input[type="file"][multiple]');
+    const note = (name) => ({ name, mimeType: "text/plain", buffer: Buffer.from("sample") });
+    await picker.setInputFiles(note("old.txt"));
+    const removeOld = bot.getByRole("button", { name: "Remove old.txt" });
+    await removeOld.waitFor();
+    await pauseNextPhoto();
+    await picker.setInputFiles([
+      { name: "pending.png", mimeType: "image/png", buffer },
+      note("keep.txt"),
+    ]);
+    const botCancel = bot.getByRole("button", { name: "Cancel pending images" });
+    await botCancel.waitFor();
+    const removeKeep = bot.getByRole("button", { name: "Remove keep.txt" });
+    await removeKeep.waitFor();
+    const removeBox = await removeOld.boundingBox();
+    check(
+      removeBox && Math.min(removeBox.width, removeBox.height) >= 44,
+      "bot text files have a 44px removal target on phones",
+    );
+    await removeOld.tap();
+    await botCancel.tap();
+    await botCancel.waitFor({ state: "detached" });
+    await page.evaluate(() => window.dispatchEvent(new Event("resume-photo")));
+    await nextFrame(page);
+    check(
+      (await botDraft.inputValue()) === "Check this note" &&
+        (await removeKeep.isVisible()) &&
+        !(await removeOld.isVisible()) &&
+        (await bot.getByRole("button", { name: "Send", exact: true }).isEnabled()),
+      "cancelling bot photos keeps the draft and chosen text file ready to send",
+    );
+    await removeKeep.tap();
+    await botDraft.fill("");
+    await page.keyboard.press("Escape");
+    await bot.waitFor({ state: "hidden" });
     // Pressing a suggestion keeps the draft intact until the user activates it.
     const composer = page.getByPlaceholder(/^Describe the change/);
     await composer.fill("@");

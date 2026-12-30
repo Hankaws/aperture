@@ -780,12 +780,11 @@ try {
     );
     await nextFrame(page);
     await composer.fill("");
-    const gap = await page.evaluate(() => {
-      const select = document.querySelector("form select");
-      const send = [...document.querySelectorAll("form button[type=submit]")].pop();
-      return select && send
-        ? send.getBoundingClientRect().left - select.getBoundingClientRect().right
-        : null;
+    // A dismissed bot still has a hidden Send button in the document.
+    const gap = await composer.evaluate((box) => {
+      const select = box.form?.querySelector("select")?.getBoundingClientRect();
+      const send = box.form?.querySelector("button[type=submit]")?.getBoundingClientRect();
+      return select?.width && send?.width ? send.left - select.right : null;
     });
     check(
       gap !== null && gap >= 0,

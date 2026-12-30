@@ -111,10 +111,10 @@ function runsWith(messages: ChatMessage[], picks: (message: ChatMessage) => bool
   return new Set(runs.flatMap((run) => run.messages));
 }
 
-/** What Clear chat leaves: a change that waits is kept in its run's messages, and a run at work writes to them. */
+/** What Clear chat leaves: a change that waits is kept in its run's messages, and a run at work, here or in another tab, writes to them. */
 export function clearedChat(messages: ChatMessage[], running: boolean): ChatMessage[] {
   const asked = running ? messages.filter((m) => m.role === "user").at(-1) : undefined;
-  const stay = runsWith(messages, (m) => m === asked || waits(m));
+  const stay = runsWith(messages, (m) => m === asked || Boolean(m.atWork) || waits(m));
   return messages.filter((m) => stay.has(m));
 }
 

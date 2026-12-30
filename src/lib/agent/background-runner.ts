@@ -65,7 +65,9 @@ export const useBackgroundRuns = create<Store>(() => ({ runs: [] }));
 
 const controllers = new Map<string, AbortController>();
 let hydrated = false;
-/** The runs this tab started, or found cut off: only it says how they stand. */
+/** The runs this tab started. */
+const started = new Set<string>();
+/** Those, and the ones it found cut off: it says how they stand. */
 const own = new Set<string>();
 /** The runs this tab took off the board. */
 const gone = new Set<string>();
@@ -108,6 +110,8 @@ function thisTab(): string | undefined {
 /** Shows what other tabs saved, and finds out which of their runs will never finish. */
 function takeIn(saved: BackgroundRun[], before?: BackgroundRun[]) {
   const held = locks();
+  // Found cut off by a tab that could not tell, and finished all the same: that is how it stands.
+  for (const run of saved) if (!isLive(run) && !run.cut && !started.has(run.id)) own.delete(run.id);
   const others = saved.filter((run) => isLive(run) && !own.has(run.id) && !gone.has(run.id));
   const lost = others.filter((run) => !run.tab || !held);
   cut(lost);
@@ -168,7 +172,8 @@ export function hydrateBackgroundRuns() {
     const saved = parse(event.newValue);
     takeIn(saved, parse(event.oldValue));
     // Two tabs that save at the same moment: the other one wrote back an older state of a run of this one.
-    if (saved.some((run) => own.has(run.id) && (get(run.id)?.state ?? run.state) !== run.state))
+    // Only the tab that started a run insists, or two would go on correcting each other.
+    if (saved.some((run) => started.has(run.id) && (get(run.id)?.state ?? run.state) !== run.state))
       save();
   });
 }
@@ -556,7 +561,10 @@ function newRun(
 function launch(runs: BackgroundRun[], files: Record<string, string>) {
   // Persist local identity with the run, even before the first server save.
   if (runs.some((run) => run.projectId === null)) flushWorkspacePersist();
-  for (const run of runs) own.add(run.id);
+  for (const run of runs) {
+    started.add(run.id);
+    own.add(run.id);
+  }
   useBackgroundRuns.setState((state) => ({ runs: [...runs, ...state.runs] }));
   save();
   void import("@/lib/workspace/tsc").then((tsc) => tsc.warmTypecheck(files)).catch(() => undefined);

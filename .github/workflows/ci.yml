@@ -457,6 +457,9 @@ jobs:
       - name: Writes through a connected tool
         run: node scripts/test-connected-tools-postgres.mjs
 
+      - name: The ways in from Settings to the team console and the administration
+        run: node scripts/test-consoles-postgres.mjs
+
       - name: The project notes a run is sent
         run: node scripts/test-project-notes-postgres.mjs
 

@@ -17,6 +17,7 @@ import { useAccount } from "@/lib/billing/use-account";
 import { planById, planLine } from "@/lib/billing/plans";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
+import { YourConsoles } from "@/components/site/your-consoles";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { SavedProjects } from "@/components/site/saved-projects";
 import { BillingCard } from "@/components/site/billing-card";
@@ -95,7 +96,10 @@ function SettingsPage() {
     <AppShell landmark={false}>
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">Account</p>
-        <h1 className="mt-2 text-3xl font-medium tracking-tight">Settings</h1>
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <h1 className="text-3xl font-medium tracking-tight">Settings</h1>
+          <YourConsoles key={user.id} />
+        </div>
         <p className="mt-2 text-sm text-muted">
           Your plan, your model keys, your limits, your agents, and how pages look.
         </p>

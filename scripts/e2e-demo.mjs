@@ -601,7 +601,44 @@ try {
     await second.tap({ position: { x: 4, y: 38 } });
     await second.waitFor({ state: "detached" });
     check(await first.isVisible(), "removing the second image keeps the first attachment");
+    // Hold one decode open while the person removes an earlier photo and
+    // picks another. Use the real browser decoder as soon as it is released.
+    await page.evaluate(() => {
+      const decode = window.createImageBitmap;
+      window.createImageBitmap = async (...args) => {
+        window.createImageBitmap = decode;
+        await new Promise((resolve) =>
+          window.addEventListener("resume-photo", resolve, { once: true }),
+        );
+        return decode.apply(window, args);
+      };
+    });
+    const attach = (name) =>
+      page.getByLabel("Files or screenshots to attach").setInputFiles({
+        name,
+        mimeType: "image/png",
+        buffer,
+      });
+    await attach("slow.png");
+    await tray.getByLabel("Preparing image").waitFor();
     await first.tap();
+    await first.waitFor({ state: "detached" });
+    await attach("last.png");
+    await page.evaluate(() => window.dispatchEvent(new Event("resume-photo")));
+    const slow = tray.getByRole("button", { name: "Remove slow.png" });
+    const last = tray.getByRole("button", { name: "Remove last.png" });
+    await slow.waitFor();
+    await last.waitFor();
+    check(
+      (await tray
+        .getByRole("button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute("aria-label")).join(","),
+        )) === "Remove slow.png,Remove last.png",
+      "overlapping image picks stay in order and a removed image stays out",
+    );
+    await last.tap();
+    await slow.tap();
     await tray.waitFor({ state: "detached" });
     // Pressing a suggestion keeps the draft intact until the user activates it.
     const composer = page.getByPlaceholder(/^Describe the change/);

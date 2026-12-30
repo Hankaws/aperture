@@ -2237,8 +2237,11 @@ try {
       .waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Agent board" }).first().click();
     check(
-      (await card.locator("[data-attempt]").count()) === 2,
-      "the one you open waits for review, and the others stay on the board",
+      (await card.locator("[data-attempt]").count()) === 2 &&
+        (await card.locator("[data-best-line]").innerText()) ===
+          "2 more to open, and they made the same change." &&
+        (await card.getByText("Best of 3 · 2 left").count()) === 1,
+      "the one you open waits for review, and the card is about the two that are left",
     );
     check(
       errors.length === 0,
@@ -2318,6 +2321,62 @@ try {
     );
     const said = errors.flat();
     check(said.length === 0, `two tabs console is clean${said.length ? `: ${said[0]}` : ""}`);
+    await context.close();
+  }
+
+  // 21. Background work on a phone: every button is big enough for a finger, and the page stays as wide as the screen.
+  {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const errors = watch(page);
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(page);
+    const message = page.locator("textarea").first();
+    if (!(await message.isVisible()))
+      await page.getByRole("button", { name: "Composer" }).last().click();
+    await message.fill("Fix the off-by-one in listTasks");
+    await page.getByRole("button", { name: "Add context, files and more" }).click();
+    await page.getByRole("menuitem", { name: /Best of 3/ }).click();
+    const confirm = page.getByRole("group", { name: "Start Best of 3" });
+    await confirm.getByRole("button", { name: "Start" }).click();
+    const small = (area) =>
+      area.locator("button:visible, select:visible").evaluateAll((all) =>
+        all
+          .filter((el) => el.tabIndex >= 0)
+          .map((el) => [el.getAttribute("aria-label") || el.textContent.trim(), el.offsetHeight])
+          .filter(([, height]) => height < 44)
+          .map(([name, height]) => `${name} ${height}px`),
+      );
+    const tray = page.getByLabel("Background runs");
+    const board = page.getByRole("dialog");
+    const pick = tray.getByRole("button", { name: "Pick" });
+    await pick.waitFor({ timeout: 90_000 });
+    const found = await small(tray);
+    await pick.click();
+    await board.locator("[data-best-of]").waitFor();
+    found.push(...(await small(board)));
+    const title = await board
+      .getByRole("heading", { name: /^Agent board/ })
+      .evaluate((el) => el.scrollWidth <= el.clientWidth);
+    await board.locator("[data-best-of]").getByRole("button", { name: "Compare" }).click();
+    await board.getByLabel("Left attempt").waitFor();
+    found.push(...(await small(board)));
+    check(
+      found.length === 0,
+      `background work has buttons for a finger${found.length ? `: ${found.join(", ")}` : ""}`,
+    );
+    check(
+      title && (await page.evaluate(() => document.documentElement.scrollWidth)) <= 390,
+      "and the board fits on a phone, its title too",
+    );
+    check(
+      errors.length === 0,
+      `background work on a phone has a clean console${errors.length ? `: ${errors[0]}` : ""}`,
+    );
     await context.close();
   }
 } finally {

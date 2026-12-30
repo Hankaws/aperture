@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BackgroundRun } from "./background.ts";
-import { bestLine, bestOfBlocked, groupsOf, rankAttempts } from "./best-of.ts";
+import { bestLine, bestOfBlocked, groupsOf, rankAttempts, someOpened } from "./best-of.ts";
 import type { CheckRow } from "../workspace/checks.ts";
 import type { ProposedEdit } from "../workspace/types.ts";
 
@@ -159,6 +159,39 @@ test("the group's line names the winner and why", () => {
   assert.equal(
     bestLine(rankAttempts([attempt(0, { state: "failed" }), attempt(1, { state: "stopped" })])),
     "No attempt finished. Run it again, or ask in Composer.",
+  );
+});
+
+test("once one is opened, the line is about the others", () => {
+  const all = [attempt(0), attempt(1), attempt(2)];
+  assert.deepEqual([someOpened(all), someOpened(all.slice(1))], [false, true]);
+  const line = (...rest: BackgroundRun[]) => bestLine(rankAttempts(rest), true);
+  const red = (...ids: CheckRow["id"][]) => ({ checks: ids.map((id) => row(id, "fail")) });
+  assert.equal(line(attempt(1), attempt(2)), "2 more to open, and they made the same change.");
+  assert.equal(
+    line(attempt(1, { edits: BIG }), attempt(2)),
+    "2 more to open. Attempt 3 is best of these: it is the smallest change.",
+  );
+  assert.equal(
+    line(attempt(1, red("types")), attempt(2, { edits: OTHER })),
+    "2 more to open. Attempt 3 is best of these: it is the only one with every check clear.",
+  );
+  assert.equal(
+    line(attempt(1, red("types", "tests")), attempt(2, { edits: OTHER, ...red("types") })),
+    "2 more to open, and none is clear. Attempt 3 has the fewest red checks (1).",
+  );
+  // An attempt that changed nothing, or did not finish, is not one to open.
+  assert.equal(
+    line(attempt(1), attempt(2, { edits: [] })),
+    "1 more to open: Attempt 2, with every check clear.",
+  );
+  assert.equal(
+    line(attempt(1, { state: "failed" }), attempt(2, red("types"))),
+    "1 more to open: Attempt 3, with 1 red check.",
+  );
+  assert.equal(
+    line(attempt(1, { state: "failed" }), attempt(2, { edits: [] })),
+    "There is nothing else to open.",
   );
 });
 

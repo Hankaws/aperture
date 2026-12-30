@@ -137,18 +137,24 @@ export function PricingTable({
                   )}
                 </>
               ) : (
-                <div className="mt-5 flex-1" />
+                <>
+                  <p className="mt-5 font-medium tracking-tight">
+                    <span className="text-4xl">Soon</span>
+                  </p>
+                  <p className="mt-1 text-xs text-subtle">Price shown at launch</p>
+                </>
               )}
-              {card.features.length > 0 && (
-                <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm text-muted">
-                  {card.features.map((feature) => (
-                    <li key={feature} className="flex gap-2">
-                      <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <div className="mt-5 flex-1">
+                <FeatureList features={card.features} />
+                {plan.alsoIncluded && (
+                  <div className="mt-5 border-t border-border pt-4">
+                    <p className="mb-3 text-xs text-subtle">
+                      Included from {plan.alsoIncluded.from}
+                    </p>
+                    <FeatureList features={plan.alsoIncluded.features} />
+                  </div>
+                )}
+              </div>
               <PlanButton
                 plan={plan}
                 active={active}
@@ -182,6 +188,19 @@ export function PricingTable({
   );
 }
 
+function FeatureList({ features }: { features: string[] }) {
+  return (
+    <ul className="flex flex-col gap-2 text-sm text-muted">
+      {features.map((feature) => (
+        <li key={feature} className="flex gap-2">
+          <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
+          <span>{feature}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const ENTERPRISE_FEATURES = [
   "Mode 2, spec-only: 0% raw company data leakage to external model providers",
   "The model only ever sees specs and instructions written by your team",
@@ -202,14 +221,9 @@ function EnterpriseCard() {
         <span className="text-4xl">Custom</span>
       </p>
       <p className="mt-1 text-xs text-subtle">Price on request</p>
-      <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm text-muted">
-        {ENTERPRISE_FEATURES.map((feature) => (
-          <li key={feature} className="flex gap-2">
-            <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden="true" />
-            <span>{feature}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-5 flex-1">
+        <FeatureList features={ENTERPRISE_FEATURES} />
+      </div>
       <Link
         to="/about"
         hash="contact-heading"

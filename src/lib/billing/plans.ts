@@ -20,6 +20,8 @@ export type Plan = {
   featured?: boolean;
   cta: string;
   features: string[];
+  /** Some of what the plan before it already holds, in that plan's own words, for the pricing card. */
+  alsoIncluded?: { from: string; features: string[] };
   /** When true, the list price is per seat. */
   perSeat?: boolean;
   /**
@@ -85,6 +87,15 @@ export const PLANS: Plan[] = [
       "A red check blocks the merge; a skipped check never shows as a pass",
       "Tests that need real Node run in a sandbox (70 a month)",
     ],
+    alsoIncluded: {
+      from: "Hobby",
+      features: [
+        "Composer, Chat, and Inline, not gated",
+        "Up to five bring-your-own keys",
+        "Tests run free in your browser",
+        "MCP check_change for your own agent",
+      ],
+    },
   },
   {
     id: "team",
@@ -109,6 +120,13 @@ export const PLANS: Plan[] = [
       "Three concurrent background jobs",
       "Starts at 2 seats, one bill for the org",
     ],
+    alsoIncluded: {
+      from: "Pro",
+      features: [
+        "Hosted Agent Check / Aperture Bot on your pull requests",
+        "A red check blocks the merge; a skipped check never shows as a pass",
+      ],
+    },
   },
 ];
 

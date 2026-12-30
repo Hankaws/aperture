@@ -32,6 +32,17 @@ test("a plan in one line does not lead into a list", () => {
   assert.equal(planLine(planById("team")), "Everything in Pro, and more.");
 });
 
+test("what a card says is included from another plan is in that plan's own list", () => {
+  for (const plan of PLANS) {
+    if (!plan.alsoIncluded) continue;
+    const { from, features } = plan.alsoIncluded;
+    const source = PLANS.find((p) => p.name === from);
+    assert.ok(source, from);
+    assert.ok(plan.blurb.startsWith(`Everything in ${from},`), plan.id);
+    for (const feature of features) assert.ok(source.features.includes(feature), feature);
+  }
+});
+
 test("pricing is hidden when sign-in is off", () => {
   assert.equal(pricingVisible(false), false);
   assert.equal(pricingVisible(true), true);

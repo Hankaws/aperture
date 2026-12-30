@@ -706,6 +706,38 @@ try {
       "cancelling bot photos keeps the draft and chosen text file ready to send",
     );
     await removeKeep.tap();
+    // The only difference between these two attachments is at the end.
+    const prefix = "projectnotes".repeat(5);
+    const versions = [`${prefix}-draft.txt`, `${prefix}-final.txt`];
+    await picker.setInputFiles(versions.map(note));
+    const filesToSend = bot.getByRole("list", { name: "Files to send" });
+    const removeVersion = (name) =>
+      filesToSend.getByRole("button", { name: `Remove ${name}`, exact: true });
+    await removeVersion(versions[1]).waitFor();
+    for (const name of versions) {
+      const fits = await filesToSend.getByText(name, { exact: true }).evaluate((label) => {
+        const rect = label.getBoundingClientRect();
+        const button = label.closest("li").querySelector("button").getBoundingClientRect();
+        return (
+          label.scrollWidth <= label.clientWidth + 1 &&
+          label.scrollHeight <= label.clientHeight + 1 &&
+          rect.left >= 0 &&
+          rect.right <= button.left &&
+          button.right <= window.innerWidth
+        );
+      });
+      check(
+        fits,
+        `the phone shows the full ${name.slice(prefix.length)} filename and its remove button`,
+      );
+    }
+    await removeVersion(versions[0]).tap();
+    check(
+      !(await removeVersion(versions[0]).isVisible()) &&
+        (await removeVersion(versions[1]).isVisible()),
+      "removing the draft keeps the final file with the same prefix",
+    );
+    await removeVersion(versions[1]).tap();
     await botDraft.fill("");
     await page.keyboard.press("Escape");
     await bot.waitFor({ state: "hidden" });

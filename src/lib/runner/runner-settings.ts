@@ -6,7 +6,7 @@
  * tests at all is not a run. Pure: tests import it directly.
  */
 
-import { readTest } from "./test-source.ts";
+import { quoted, readTest, USUAL, valueEnd } from "./test-source.ts";
 
 const CONFIG =
   /(?:^|\/)(?:(?:vitest|jest|playwright|vite)\.(?:[\w-]+\.)?config|vitest\.workspace)\.[cm]?[jt]s$/;
@@ -42,19 +42,9 @@ function named(read: { code: string; mask: string }, key: string): string[] | nu
   const at = new RegExp(`(?<![\\w$.])${key}\\s*:\\s*`).exec(read.mask);
   if (!at) return null;
   const from = at.index + at[0].length;
-  let depth = 0;
-  let end = from;
-  for (; end < read.mask.length; end++) {
-    const c = read.mask[end]!;
-    if (/[([{]/.test(c)) depth++;
-    else if (/[)\]}]/.test(c) && --depth < 0) break;
-    else if (depth === 0 && (c === "," || c === ";")) break;
-  }
-  const value = read.code.slice(from, end).trim();
-  const parts = value.match(
-    /"[^"\n]*"|'[^'\n]*'|`[^`]*`|\/(?:\\.|[^/\\\n])+\/[a-z]*|\.\.\.[\w.$]+/g,
-  );
-  return parts ? parts.map((part) => part.replace(/^["'`]|["'`]$/g, "")) : value ? [value] : [];
+  const value = read.code.slice(from, valueEnd(read.mask, from)).trim();
+  const parts = quoted(value);
+  return parts.length > 0 ? parts : value ? [value] : [];
 }
 
 /** What the change to a test runner's settings does to which tests run, one clause each. */
@@ -88,7 +78,3 @@ export function runnerSettings(
   }
   return { red, look };
 }
-
-/** Left out in every project: nothing of its own is in there. */
-const USUAL =
-  /node_modules|(?:^|[/*])(?:dist|build|coverage|\.git|\.next|\.cache|\.output)(?:[/*]|$)|Defaults?\.exclude/;

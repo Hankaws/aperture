@@ -70,6 +70,7 @@ import {
   type SentSave,
   type SyncState,
 } from "./sync";
+import { sameProject, takeIn, type SharedProject } from "./other-tabs";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
 import type {
@@ -238,10 +239,34 @@ function validRefusals(raw: unknown): string[] {
   );
 }
 
-function persist(state: WorkspaceState) {
+/** What the browser held when this tab last wrote the project there, or read it. */
+let lastSaved: string | null = null;
+
+function persist() {
   if (typeof window === "undefined") return;
   // Somebody signed out, or back in, since this page read the project: it is not theirs to keep now.
   if (LocalUserData.pageState(LocalUserData.browser()) !== "current") return;
+  // Another tab wrote since: what it did there stays.
+  takeInOtherTab();
+  const { full, base } = toSave(useWorkspace.getState());
+  const write = (shape: object) => {
+    const text = JSON.stringify(shape);
+    localStorage.setItem(STORAGE_KEY, text);
+    lastSaved = text;
+  };
+  try {
+    write(full);
+  } catch {
+    try {
+      write(base);
+    } catch {
+      warnStorageFull(useWorkspace.getState().syncState === "local");
+    }
+  }
+}
+
+/** The project as the browser keeps it, and the least of it for a browser that is out of room. */
+function toSave(state: WorkspaceState) {
   const base: PersistShape = {
     name: state.name,
     files: state.files,
@@ -260,26 +285,160 @@ function persist(state: WorkspaceState) {
     sentSaves: state.sentSaves,
     github: state.github,
   };
+  const full: PersistShape = {
+    ...base,
+    checkpoints: state.checkpoints.map((step) => savedStep(step, state.files) as Checkpoint),
+    commits: state.commits.slice(-20).map((step) => savedStep(step, state.files) as LocalCommit),
+    copies: copiesToKeep(state.copies, state.messages),
+    activeCopyId: state.activeCopyId,
+    refusals: state.refusals.slice(-8),
+    kept: state.kept.slice(-8),
+  };
+  return { full, base };
+}
+
+/** The part of a saved project that every tab with it open shares. Null when it is no project. */
+function sharedIn(text: string | null): SharedProject | null {
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        ...base,
-        checkpoints: state.checkpoints.map((step) => savedStep(step, state.files)),
-        commits: state.commits.slice(-20).map((step) => savedStep(step, state.files)),
-        copies: copiesToKeep(state.copies, state.messages),
-        activeCopyId: state.activeCopyId,
-        refusals: state.refusals.slice(-8),
-        kept: state.kept.slice(-8),
-      }),
-    );
+    const parsed = JSON.parse(text ?? "null") as PersistShape | null;
+    const stored = parsed && validWorkspaceFiles(parsed.files, parsed.projectId);
+    return stored ? sharedPart(parsed, stored) : null;
   } catch {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(base));
-    } catch {
-      warnStorageFull(state.syncState === "local");
-    }
+    return null;
   }
+}
+
+function sharedPart(parsed: PersistShape, stored: Record<string, string>): SharedProject {
+  const name =
+    typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : DEMO_WORKSPACE_NAME;
+  const files = seedFiles(stored, name);
+  return {
+    workspaceInstanceId:
+      typeof parsed.workspaceInstanceId === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        parsed.workspaceInstanceId,
+      )
+        ? parsed.workspaceInstanceId
+        : crypto.randomUUID(),
+    revision: typeof parsed.revision === "number" ? parsed.revision : null,
+    projectId:
+      typeof parsed.projectId === "string" && /^prj_[a-zA-Z0-9_-]{1,64}$/.test(parsed.projectId)
+        ? parsed.projectId
+        : null,
+    syncedHash: typeof parsed.syncedHash === "string" ? parsed.syncedHash : null,
+    sentSaves: readSentSaves(parsed.sentSaves),
+    name,
+    files,
+    dirtyPaths: (Array.isArray(parsed.dirtyPaths) ? parsed.dirtyPaths : []).filter(
+      (p) => typeof p === "string" && files[p] !== undefined,
+    ),
+    messages: validMessages(parsed.messages),
+    checkpoints: validCheckpoints(parsed.checkpoints, stored),
+    commits: validCommits(parsed.commits, stored),
+    copies: validCopies(parsed.copies),
+    github: validGithub(parsed.github) ? parsed.github : null,
+    refusals: validRefusals(parsed.refusals),
+    kept: validRefusals(parsed.kept),
+  };
+}
+
+/** The files as another tab left them, until this one changes something. */
+let filesFromOtherTab: Record<string, string> | null = null;
+
+/** Whether what there is to save was done in another tab, which saves it itself while it is open. */
+export function doneInOtherTab(): boolean {
+  return useWorkspace.getState().files === filesFromOtherTab;
+}
+
+/** Takes in what another tab saved since this one last looked: files, chat, steps and what waits. */
+function takeInOtherTab() {
+  const stores = LocalUserData.browser();
+  // Where each tab signs in for itself, the other one may be somebody else's.
+  if (stores.perTab || LocalUserData.pageState(stores) !== "current") return;
+  let text: string | null;
+  try {
+    text = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return;
+  }
+  if (text === null || text === lastSaved) return;
+  const theirs = sharedIn(text);
+  const state = useWorkspace.getState();
+  if (!theirs || !sameProject(state, theirs)) return;
+  // As it would be read back, so that only what was done here counts as different.
+  const mine = sharedIn(JSON.stringify(toSave(state).full));
+  if (!mine) return;
+  const before = sharedIn(lastSaved);
+  const base = before && sameProject(before, mine) ? before : mine;
+  const { project, clashes, ahead } = takeIn(base, mine, theirs);
+  lastSaved = text;
+  const files = sameText(state.files, project.files) ? state.files : project.files;
+  const { openTabs, activePath } = syncTabs(files, state.openTabs, state.activePath);
+  const has = (path: string) => files[path] !== undefined;
+  const hash = () => workspaceHash(project.name, withoutSecrets(files));
+  if (files !== state.files) filesFromOtherTab = sameText(files, theirs.files) ? files : null;
+  useWorkspace.setState({
+    ...project,
+    ...withFiles(files, state.fileList),
+    openTabs,
+    activePath,
+    recentPaths: state.recentPaths.filter(has),
+    pinned: state.pinned.filter(has),
+    previewPath: state.previewPath && has(state.previewPath) ? state.previewPath : null,
+    // What did not change stays the very same here, with all it still knows.
+    messages: withOwn(state.messages, mine.messages, project.messages),
+    checkpoints: withOwn(state.checkpoints, mine.checkpoints, project.checkpoints),
+    commits: withOwn(state.commits, mine.commits, project.commits),
+    copies: withOwn(state.copies, mine.copies, project.copies),
+    ...(project.syncedHash !== null &&
+    state.syncState !== "conflict" &&
+    project.syncedHash === hash()
+      ? { syncState: "saved" as const }
+      : {}),
+  });
+  if (files !== state.files) scheduleReindex();
+  if (ahead) schedulePersist();
+  if (clashes.length > 0)
+    toast.warning(`${clashes.join(", ")} changed in two tabs at once.`, {
+      description: "The same lines were changed in both. This tab's text is kept.",
+      duration: 12_000,
+    });
+}
+
+function sameText(a: Record<string, string>, b: Record<string, string>): boolean {
+  const paths = Object.keys(a);
+  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path]);
+}
+
+/** `merged`, where a row that is as it was saved from here is the one in memory, after those too old to be saved. */
+function withOwn<T extends { id: string }>(memory: T[], saved: T[], merged: T[]): T[] {
+  const byId = (rows: T[]) => new Map(rows.map((row) => [row.id, row]));
+  const [own, was] = [byId(memory), byId(saved)];
+  const rows = merged.map((row) =>
+    JSON.stringify(was.get(row.id)) === JSON.stringify(row) ? (own.get(row.id) ?? row) : row,
+  );
+  const first = memory.findIndex((row) => was.has(row.id));
+  const old = memory
+    .slice(0, Math.max(0, first))
+    .filter((row) => !merged.some((other) => other.id === row.id));
+  const next = [...old, ...rows];
+  return next.length === memory.length && next.every((row, i) => row === memory[i]) ? memory : next;
+}
+
+let listening = false;
+let lookTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** From now on this tab shows what is done to the project in the others. */
+function followOtherTabs() {
+  if (listening) return;
+  listening = true;
+  window.addEventListener?.("storage", (event) => {
+    if (event.key !== STORAGE_KEY || event.newValue === null || lookTimer) return;
+    lookTimer = setTimeout(() => {
+      lookTimer = null;
+      takeInOtherTab();
+    }, 60);
+  });
 }
 
 let warnedStorageFull = false;
@@ -302,7 +461,7 @@ function schedulePersist(delay = 180) {
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    persist(useWorkspace.getState());
+    persist();
   }, delay);
 }
 
@@ -326,7 +485,7 @@ export function flushWorkspacePersist() {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  persist(useWorkspace.getState());
+  persist();
 }
 
 function safeIndex(files: Record<string, string>): ProjectSymbol[] {
@@ -713,13 +872,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
     hydrate: () => {
       if (typeof window === "undefined") return;
+      followOtherTabs();
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as PersistShape;
           const storedFiles = validWorkspaceFiles(parsed.files, parsed.projectId);
           if (storedFiles) {
-            const nextFiles = seedFiles(storedFiles, parsed.name || DEMO_WORKSPACE_NAME);
+            const shared = sharedPart(parsed, storedFiles);
+            const nextFiles = shared.files;
             const fallbackTabs = Object.keys(nextFiles).slice(0, 1);
             const nextTabs = Array.isArray(parsed.openTabs)
               ? parsed.openTabs.filter((p) => typeof p === "string" && nextFiles[p] !== undefined)
@@ -736,52 +897,23 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
             const nextPinned = (Array.isArray(parsed.pinned) ? parsed.pinned : []).filter(
               (p) => typeof p === "string" && nextFiles[p] !== undefined,
             );
-            const nextDirty = (Array.isArray(parsed.dirtyPaths) ? parsed.dirtyPaths : []).filter(
-              (p) => typeof p === "string" && nextFiles[p] !== undefined,
-            );
             const nextRecent = (
               Array.isArray(parsed.recentPaths) ? parsed.recentPaths : tabs
             ).filter((p) => typeof p === "string" && nextFiles[p] !== undefined);
+            lastSaved = raw;
             set({
-              workspaceInstanceId:
-                typeof parsed.workspaceInstanceId === "string" &&
-                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-                  parsed.workspaceInstanceId,
-                )
-                  ? parsed.workspaceInstanceId
-                  : crypto.randomUUID(),
-              revision: typeof parsed.revision === "number" ? parsed.revision : null,
-              projectId:
-                typeof parsed.projectId === "string" &&
-                /^prj_[a-zA-Z0-9_-]{1,64}$/.test(parsed.projectId)
-                  ? parsed.projectId
-                  : null,
-              syncedHash: typeof parsed.syncedHash === "string" ? parsed.syncedHash : null,
-              sentSaves: readSentSaves(parsed.sentSaves),
-              name:
-                typeof parsed.name === "string" && parsed.name.trim()
-                  ? parsed.name
-                  : DEMO_WORKSPACE_NAME,
-              files: nextFiles,
+              ...shared,
               fileList: fileListOf(nextFiles),
               openTabs: tabs,
               recentPaths: nextRecent.length ? nextRecent : tabs,
               activePath: nextActive,
               previewPath: nextPreview,
               pinned: nextPinned,
-              dirtyPaths: nextDirty,
-              messages: validMessages(parsed.messages),
-              checkpoints: validCheckpoints(parsed.checkpoints, storedFiles ?? {}),
-              commits: validCommits(parsed.commits, storedFiles ?? {}),
-              copies: validCopies(parsed.copies),
               activeCopyId: typeof parsed.activeCopyId === "string" ? parsed.activeCopyId : null,
               symbols: safeIndex(nextFiles),
               indexing: false,
               agentRunning: false,
               runningMode: null,
-              github: validGithub(parsed.github) ? parsed.github! : null,
-              refusals: validRefusals(parsed.refusals),
-              kept: validRefusals(parsed.kept),
             });
             return;
           }

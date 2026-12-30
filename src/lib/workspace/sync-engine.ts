@@ -59,6 +59,8 @@ type Ports = {
   demoHash: string;
   debounceMs?: number;
   longestMs?: number;
+  /** What waits was done in another tab of this browser, which saves it itself while it is open. */
+  elsewhere?: () => boolean;
   retryMs?: readonly number[];
 };
 
@@ -173,12 +175,14 @@ export function createWorkspaceSync(ports: Ports) {
     const now = Date.now();
     waiting = since ?? now;
     const longest = waiting + (ports.longestMs ?? 20_000) - now;
+    // That tab goes first. Should it close before it has, this one still saves.
+    const pause = (ports.debounceMs ?? 2_500) * (ports.elsewhere?.() ? 4 : 1);
     timer = setTimeout(
       () => {
         timer = waiting = null;
         if (sameScope(view, token)) void saveOnce();
       },
-      Math.max(0, Math.min(ports.debounceMs ?? 2_500, longest)),
+      Math.max(0, Math.min(pause, longest)),
     );
   }
 

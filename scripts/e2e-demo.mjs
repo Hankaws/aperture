@@ -2340,6 +2340,84 @@ try {
     );
     await context.close();
   }
+
+  // 22. The same project in two tabs: each shows what the other does, and neither takes it back.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    const open = async () => {
+      const page = await context.newPage();
+      errors.push(watch(page));
+      await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+      return page;
+    };
+    const code = (page) => page.locator(".cm-content").first();
+    const shows = (page, text) =>
+      eventually(page, async () => (await code(page).innerText()).includes(text), 5_000);
+    const typeAt = async (page, key, text) => {
+      await page.bringToFront();
+      await code(page).click();
+      await page.keyboard.press(key);
+      await page.keyboard.type(text);
+    };
+    const first = await open();
+    await openDemo(first);
+    const second = await open();
+    await code(second).waitFor();
+    await typeAt(first, "Control+Home", "// from the first tab\n");
+    check(
+      await shows(second, "// from the first tab"),
+      "what is typed in one tab shows in the other",
+    );
+    const message = first.locator("textarea").first();
+    await message.fill("Fix the off-by-one in listTasks");
+    await message.press("Enter");
+    await first
+      .getByRole("button", { name: /^Build it/ })
+      .first()
+      .click({ timeout: 30_000 });
+    const strip = (page) =>
+      page
+        .locator("[data-review-strip]")
+        .getByText(/^Safe to apply/)
+        .first();
+    await strip(first).waitFor({ timeout: 30_000 });
+    check(
+      await strip(second)
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "a change made in one tab waits for review in both",
+    );
+    // The first tab is closed for good. Until now one click in the second took all of it back.
+    await first.close();
+    await second.bringToFront();
+    await second.getByText("index.ts").first().click();
+    await second.waitForTimeout(400);
+    await second.reload({ waitUntil: "networkidle" });
+    await strip(second)
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {});
+    const kept = await second.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+      return [
+        saved.files["src/store.ts"].startsWith("// from the first tab"),
+        saved.messages.some((m) => m.content === "Fix the off-by-one in listTasks"),
+      ];
+    });
+    check(
+      kept.every(Boolean) && (await strip(second).count()) === 1,
+      "after the first tab is closed, a click in the second keeps its files, chat and waiting change",
+    );
+    const said = errors.flat();
+    check(
+      said.length === 0,
+      `one project in two tabs has a clean console${said.length ? `: ${said[0]}` : ""}`,
+    );
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

@@ -70,6 +70,16 @@ The host has a **Secrets** screen, and the settings for the payments are on it s
 
 An existing account is joined by its email address, and only if that address was confirmed when the account was made. Only the live site can show whether Grok's sign-in passed that on, hence step 3.
 
+## Open the administration
+
+`/admin` shows accounts, staff, billing and the log of role changes. Nobody can open it until the site knows who owns it:
+
+1. Under **Secrets** in Grok App Builder add `APERTURE_ADMIN_OWNER_EMAILS` with your address. Several go in with commas between them.
+2. Publish, and sign in with Google, using that address. **Settings** then has an **Admin** button.
+3. Give other people a role under **Team & Roles**. Each needs an account with a confirmed address first.
+
+If `/admin` says "Access denied" and that your address isn't confirmed, you signed in with X or with an older password account: neither confirms an address. If it says so after signing in with Google too, Grok's sign-in did not pass that on, and Google has to be [set up without Grok in between](#google-sign-in-without-grok-in-between). Never set an address to confirmed by hand in the database unless you know whose account it is: whoever holds that account then owns the site.
+
 ## Each visitor by their own address
 
 The limits for people without an account, and those for signing in, are counted by address. The site reads it from a header that the host writes. `visitor` on [/api/health](https://aperturesais.grok.me/api/health) says how it read yours:

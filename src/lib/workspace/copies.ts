@@ -77,6 +77,15 @@ export function copyForFollowUp(
   return ids.length ? (activeCopyOf(ids, activeCopyId) ?? undefined) : undefined;
 }
 
+/** The answers the agent is still at work on, in any tab, for the copy these edits are of. */
+export function workOnCopy<M extends Pick<ChatMessage, "atWork" | "copyId">>(
+  messages: M[],
+  edits: Array<Pick<ProposedEdit, "copyId">>,
+): M[] {
+  const [first] = edits;
+  return first ? messages.filter((m) => m.atWork && m.copyId === first.copyId) : [];
+}
+
 /** Pending edits the run, the editor, and the checks should see. */
 export function pendingForRun<T extends Pick<ProposedEdit, "status" | "copyId">>(
   edits: T[],

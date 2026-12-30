@@ -37,6 +37,8 @@ export type AdminRefusal = {
   ok: false;
   status: 400 | 401 | 403 | 404 | 409 | 503;
   error: string;
+  /** Asked for the page itself: the caller's own email was never confirmed, which staff need. */
+  unconfirmed?: boolean;
 };
 export type AdminResult<T> = ({ ok: true } & T) | AdminRefusal;
 
@@ -116,6 +118,11 @@ export class AdminConsole {
     try {
       const sql = await AdminConsole.sqlFor(options.deps ?? {});
       const actor = await AdminConsole.resolveActor(sql, user.id, options.deps?.env ?? process.env);
+      if (!actor && permission === null)
+        return {
+          ...refuse(403, "Forbidden"),
+          unconfirmed: !(await AdminConsole.emailConfirmed(sql, user.id)),
+        };
       if (!actor) return refuse(403, "Forbidden");
       if (permission && !AdminPolicy.can(actor.role, permission)) return refuse(403, "Forbidden");
       return { ok: true, actor };
@@ -184,13 +191,21 @@ export class AdminConsole {
     return { userId: user.id, email: user.email, role: row.role, bootstrapped: false };
   }
 
+  /** Said to its owner only, and the same whether or not the address is one of an owner. */
+  static async emailConfirmed(sql: Sql, userId: string): Promise<boolean> {
+    const [user] = await sql<Pick<UserRow, "emailVerified">>`
+      select "emailVerified" from "user" where "id" = ${userId}
+    `;
+    return user?.emailVerified === true;
+  }
+
   /** What the /admin page may know about its visitor. Never staff data for non-staff. */
   static async pageState(
     request: Request,
     deps: AdminDeps = {},
   ): Promise<
     | { state: "signed-out" }
-    | { state: "denied" }
+    | { state: "denied"; unconfirmed: boolean }
     | { state: "unavailable" }
     | {
         state: "staff";
@@ -210,7 +225,7 @@ export class AdminConsole {
         permissions: AdminPolicy.permissionsOf(result.actor.role),
       };
     if (result.status === 401) return { state: "signed-out" };
-    if (result.status === 403) return { state: "denied" };
+    if (result.status === 403) return { state: "denied", unconfirmed: result.unconfirmed === true };
     return { state: "unavailable" };
   }
 

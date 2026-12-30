@@ -64,6 +64,7 @@ import { PermissionCard } from "@/components/ide/permission-card";
 import { isWaiting } from "@/lib/acp/permission";
 import { workingHere } from "@/lib/agent/at-work";
 import { abortAgent, agentPayload, retrySend, submitAgent, wirePayload } from "@/lib/agent/run";
+import { startOnce } from "@/lib/agent/start-once";
 import { RESEND_FILES } from "@/lib/agent/wire";
 import { sendBack } from "./send-back";
 import { startBackgroundRun, startBestOf } from "@/lib/agent/background-runner";
@@ -126,8 +127,7 @@ import { clearChat } from "@/lib/workspace/clear-chat";
 import { activeCopyOf, dropNote, openCopyIds, pendingForRun } from "@/lib/workspace/copies";
 import { approvalSnapshot, parseSandboxApproval, validApprovalId } from "@/lib/sandbox/approval";
 import type { ScriptApproval } from "@/lib/agent/approval-scope";
-import { inOneTab } from "@/lib/workspace/one-tab";
-import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
+import { useWorkspace } from "@/lib/workspace/store";
 import { newerStays, undoChange } from "@/lib/workspace/undo";
 import { useProjectFace } from "@/lib/workspace/use-project-face";
 import { useIdeUi } from "@/lib/ui-store";
@@ -665,14 +665,10 @@ export function AgentPanel({
   async function buildPlan(message: ChatMessage, workers?: WorkerSpec[]) {
     if (agentRunning || !canSend || !message.plan?.length) return;
     keepFocusInComposer();
-    // Pressed in two tabs at once, it is one run: a run can cost money.
-    await inOneTab(`aperture-build-${message.id}`, async () => {
-      // Takes in what another tab saved, so that a plan already being built there is known here.
-      flushWorkspacePersist();
+    await startOnce(async () => {
       const plan = useWorkspace.getState().messages.find((row) => row.id === message.id);
       if (!plan?.awaitingBuild) return;
       useWorkspace.getState().patchMessage(message.id, { awaitingBuild: false });
-      flushWorkspacePersist();
       await submitAgent("Build it.", "composer", workers?.[0]?.source ?? source, {
         agentId: workers?.length ? null : target.kind === "acp" ? target.id : null,
         agentLabel: message.agentLabel || (target.kind === "acp" ? target.name : "Aperture"),
@@ -2695,7 +2691,7 @@ const MessageBlock = memo(function MessageBlock({
           variant="outline"
           className="mt-2"
           disabled={running}
-          onClick={() => void retrySend(message.id)}
+          onClick={() => void startOnce(() => retrySend(message.id))}
         >
           <RotateCcw className="size-3.5" />
           Retry

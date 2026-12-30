@@ -89,6 +89,15 @@ after(async () => {
   await db.close();
 });
 
+describe("AdminConsole.emailConfirmed", () => {
+  it("is about the visitor's own address, and nothing else", async () => {
+    await user("unconfirmed", "unconfirmed@example.test", false);
+    assert.equal(await AdminConsole.emailConfirmed(sql, "unconfirmed"), false);
+    assert.equal(await AdminConsole.emailConfirmed(sql, "adm"), true);
+    assert.equal(await AdminConsole.emailConfirmed(sql, "nobody"), false);
+  });
+});
+
 describe("staff role resolution", () => {
   it("bootstraps a verified owner from the env list, case-insensitively", async () => {
     const root = await AdminConsole.resolveActor(sql, "root", ENV);

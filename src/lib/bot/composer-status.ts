@@ -86,7 +86,9 @@ export function handoffView(
   since: number,
   told: "applied" | "discarded" | null = null,
 ): HandoffView {
-  const ended = s.staged.length > 0 || s.aside ? null : (s.ended ?? told);
+  // Before Composer's first reply, the chat only knows how the same task ended the time before.
+  const settled = s.replies === since ? null : s.ended;
+  const ended = s.staged.length > 0 || s.aside ? null : (settled ?? told);
   const stage: HandoffStage = ended
     ? ended
     : s.blocked

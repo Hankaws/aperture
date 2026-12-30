@@ -83,6 +83,11 @@ test("a change settled in Composer itself is over for the bot too, and waits aga
   // What the chat says goes before what was pressed here, and what was pressed is left once the chat is cleared.
   assert.equal(handoffView(settled, 4, "discarded").stage, "applied");
   assert.equal(handoffView({ ...settled, ended: null }, 4, "applied").stage, "applied");
+  // The same task handed over again: how it ended the time before is not how it stands now.
+  const anew = at({ ended: "discarded" });
+  assert.equal(handoffView(anew, 4).stage, "sent");
+  assert.equal(handoffView({ ...anew, running: true }, 4).stage, "working");
+  assert.equal(handoffView({ ...anew, blocked: "Sign in to run Composer." }, 4).stage, "blocked");
   // Applied here, then undone: it is there to apply again, on screen or not.
   const again = at({ staged: ["a"], checks: "clear", replies: 5 });
   assert.equal(handoffView(again, 4, "applied").stage, "ready");

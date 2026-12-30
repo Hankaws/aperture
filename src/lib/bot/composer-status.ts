@@ -15,6 +15,8 @@ export type ComposerStatus = {
   staged: string[];
   /** Its change waits, and another one is on screen: that one is not for the bot to apply or discard. */
   aside: boolean;
+  /** Nothing of its change waits any more, wherever that was settled. Null while some does, or it made none. */
+  ended: "applied" | "discarded" | null;
   /** What applying the change drops, in the review strip's words. */
   drops: string | null;
   /** Staged files Composer left a note on, to read before Apply. */
@@ -38,6 +40,7 @@ export const IDLE_COMPOSER: ComposerStatus = {
   replies: 0,
   staged: [],
   aside: false,
+  ended: null,
   drops: null,
   notes: 0,
   choices: 0,
@@ -75,13 +78,17 @@ const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 /**
  * Where a hand-off stands: from Composer's state, how many replies its
  * thread had when the job was handed over (`since`), and what the person
- * did with it.
+ * did with it here, for when the chat no longer has it (`told`). A change
+ * that waits is not over: after an Undo it waits again.
  */
 export function handoffView(
   s: ComposerStatus,
   since: number,
-  ended: "applied" | "discarded" | null = null,
+  told: "applied" | "discarded" | null = null,
 ): HandoffView {
+  // Before Composer's first reply, the chat only knows how the same task ended the time before.
+  const settled = s.replies === since ? null : s.ended;
+  const ended = s.staged.length > 0 || s.aside ? null : (settled ?? told);
   const stage: HandoffStage = ended
     ? ended
     : s.blocked
@@ -119,7 +126,7 @@ export function handoffView(
       : "Composer finished without changing a file.",
     blocked: s.blocked ?? "Composer cannot run yet.",
     applied: "Applied to your files. Undo is in Composer's history.",
-    discarded: "Discarded. Your files are as they were.",
+    discarded: "Discarded. None of it is in your files.",
   };
   // Handed over, made, checked, applied: how far each stage got.
   const table: Record<HandoffStage, [StepState, StepState, StepState, StepState]> = {

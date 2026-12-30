@@ -9,7 +9,7 @@
  * only, writes nothing, and contacts nothing.
  *
  * Exit 0: no findings. Exit 1: at least one broken link, unknown command, missing script or
- * live-sales claim. Exit 2: the arguments or a file could not be read.
+ * claim about the sale that does not hold. Exit 2: the arguments or a file could not be read.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, normalize, sep } from "node:path";

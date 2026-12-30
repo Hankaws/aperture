@@ -66,6 +66,9 @@ export function bringIn({ edits, ...reply }: ApartReply, label: string, said: st
     edits: placed.edits,
     ...placed.on,
   });
+  // As after a run of Composer. A file the change makes is not there to open yet.
+  const first = placed.edits.find((edit) => ws.files[edit.path] !== undefined);
+  if (first) ws.openFile(first.path);
   toast.success(said, { description: placed.ownCopy ? ON_ITS_OWN_COPY : undefined });
   return true;
 }

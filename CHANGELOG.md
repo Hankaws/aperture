@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
-- **Admin is in the Settings navigation for staff.** It follows Appearance and opens the administration console; other accounts do not see it.
+- **Admin is in the Settings navigation for staff.** It follows Appearance and opens the administration console; other accounts do not see it. ([#844](https://github.com/Hankaws/aperture/pull/844))
 
 ### Fixed
 

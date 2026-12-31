@@ -66,20 +66,25 @@ type Ok = Extract<PublicCheckResult, { ok: true }>;
 
 /** What a result looks like, before anything is checked: recorded, and the same on every visit. */
 const SAMPLE: Ok = sampleCheckResult(new Date("2026-12-17T09:00:00Z"));
+const LINK_ERROR =
+  "That link is not a change on GitHub. Paste one like https://github.com/owner/repo/pull/12.";
 
 /** The check page: paste a public pull request's link, read Aperture's checks on it, share the result. */
 export function PullCheck({ pr, example = false }: { pr?: string; example?: boolean }) {
   const navigate = useNavigate();
   const hydrated = useHydrated();
   const fromPath = pr ? pullLinkFromPath(pr) : null;
-  const [text, setText] = useState(fromPath ? pullUrl(fromPath) : "");
+  const [text, setText] = useState(fromPath ? pullUrl(fromPath) : (pr ?? ""));
   const field = useRef<HTMLInputElement>(null);
   // Pasted before the page's scripts were there: the field still holds it, until it is drawn again.
   useLayoutEffect(() => {
     if (field.current?.value) setText(field.current.value);
   }, []);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(Boolean(pr));
   const [error, setError] = useState<string | null>(null);
+  const [inputError, setInputError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const request = useRef(0);
   // GitHub's shared limit stopped the read: a GitHub account of their own would get past it.
   const [connect, setConnect] = useState(false);
   const [result, setResult] = useState<Ok | null>(null);
@@ -89,6 +94,24 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
   const [recent, setRecent] = useState<Recent[]>([]);
   useEffect(() => setRecent(readRecent()), []);
 
+  const previousPr = useRef(pr);
+  // Invalidate before paint on route history changes, not just when the old
+  // effect's passive cleanup runs (A -> B -> A is still a different request).
+  useLayoutEffect(() => {
+    request.current++;
+    if (previousPr.current !== pr) {
+      const link = pr ? pullLinkFromPath(pr) : null;
+      setText(link ? pullUrl(link) : (pr ?? ""));
+      setInputError(null);
+      setBusy(Boolean(pr));
+      setError(null);
+      setConnect(false);
+      setResult(null);
+      setSince(null);
+      previousPr.current = pr;
+    }
+  }, [pr]);
+
   useEffect(() => {
     // Back at the form, from a result or while one is read: neither belongs there.
     setBusy(Boolean(pr));
@@ -97,12 +120,19 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
     setResult(null);
     setSince(null);
     if (!pr) return;
-    let cancel = false;
+    const id = ++request.current;
+    let cancelled = false;
+    const current = () => !cancelled && request.current === id;
     const link = pullLinkFromPath(pr);
-    if (link) setText(pullUrl(link));
+    if (!link) {
+      setBusy(false);
+      setError(LINK_ERROR);
+      return;
+    }
+    setText(pullUrl(link));
     checkPublicPull({ data: { pr } })
       .then((out) => {
-        if (cancel) return;
+        if (!current()) return;
         if (out.ok) {
           const key = `${out.pull.owner}/${out.pull.repo}/${out.pull.number}`;
           const now = { verdict: out.verdict, said: headline(out.rows), title: out.pull.title };
@@ -125,28 +155,59 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
           setConnect(out.connect === true);
         }
       })
-      .catch(() => !cancel && setError("Could not reach the check. Try again in a moment."))
-      .finally(() => !cancel && setBusy(false));
+      .catch(() => current() && setError("Could not reach the check. Try again in a moment."))
+      .finally(() => current() && setBusy(false));
     return () => {
-      cancel = true;
+      cancelled = true;
     };
-  }, [pr]);
+  }, [pr, attempt]);
+
+  function clearOutcome(working: boolean) {
+    // A click invalidates the old request immediately, even if navigation has
+    // not committed yet. Its completion must not change history or the verdict.
+    request.current++;
+    setBusy(working);
+    setError(null);
+    setInputError(null);
+    setConnect(false);
+    setResult(null);
+    setSince(null);
+  }
+
+  function retry() {
+    if (!pr || busy || !pullLinkFromPath(pr)) return;
+    clearOutcome(true);
+    setAttempt((n) => n + 1);
+  }
 
   function submit(value: string) {
     const link = parsePullLink(value);
     if (!link) {
-      setError(
-        "That link is not a change on GitHub. Paste one like https://github.com/owner/repo/pull/12.",
-      );
+      setInputError(LINK_ERROR);
+      field.current?.focus();
       return;
     }
     const path = pullLinkPath(link);
-    if (path === pr) return;
+    if (path === pr) {
+      retry();
+      return;
+    }
+    clearOutcome(true);
     void navigate({ to: "/check", search: { pr: path } });
+  }
+
+  function reset() {
+    clearOutcome(false);
+    setText("");
+    field.current?.focus();
+    void navigate({ to: "/check", search: {} });
   }
 
   return (
     <div className="max-w-3xl">
+      <label htmlFor="pull-link" className="mb-2 block text-sm font-medium text-fg">
+        GitHub pull request link
+      </label>
       {/* Sent before the page's scripts are there, the browser opens the same address itself. */}
       <form
         action="/check"
@@ -156,16 +217,18 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
           submit(text);
         }}
       >
-        <label htmlFor="pull-link" className="sr-only">
-          Link someone sent you
-        </label>
         <input
           id="pull-link"
           ref={field}
           name="pr"
           value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Paste the link someone sent you"
+          onChange={(event) => {
+            setText(event.target.value);
+            setInputError(null);
+          }}
+          aria-describedby={inputError ? "pull-link-hint pull-link-error" : "pull-link-hint"}
+          aria-invalid={inputError ? true : undefined}
+          placeholder="https://github.com/owner/repo/pull/12"
           autoComplete="off"
           spellCheck={false}
           className="h-11 w-full min-w-0 rounded-lg border border-border bg-elevated px-3 sm:flex-1 text-sm text-fg placeholder:text-subtle focus:border-accent/60"
@@ -176,16 +239,74 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
           disabled={hydrated && (busy || !text.trim())}
           className="h-11"
         >
-          {busy && <Loader2 className="size-4 animate-spin" />}
-          Check it
+          {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+          {busy ? "Checking…" : "Check it"}
         </Button>
       </form>
+      <p id="pull-link-hint" className="mt-2 text-sm text-muted">
+        Paste a public pull request URL or enter owner/repo#12. No sign-in required.
+      </p>
+      {inputError && (
+        <p id="pull-link-error" role="alert" className="mt-2 text-sm text-danger">
+          {inputError}
+        </p>
+      )}
+      {pr && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {result && (
+            <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={retry}>
+              Check again
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={reset}>
+            Start a new check
+          </Button>
+        </div>
+      )}
+      {!pr && (
+        <details
+          className="group mt-5 rounded-xl border border-border bg-surface p-3 sm:p-4"
+          data-check-sample-toggle
+          // Opened by ?example=1 (the home page's glance at a result); closed after that if they like.
+          ref={(el) => {
+            if (el && example && !el.dataset.opened) {
+              el.dataset.opened = "1";
+              el.open = true;
+            }
+          }}
+        >
+          <summary
+            className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-fg hover:underline [&::-webkit-details-marker]:hidden"
+            // Opened by hand (not by ?example=1): counted once in this tab (event-counts.ts).
+            onClick={(event) => {
+              if (!(event.currentTarget.parentElement as HTMLDetailsElement).open)
+                countOnce("example-check");
+            }}
+          >
+            <ChevronRight
+              className="size-4 transition-transform group-open:rotate-90"
+              aria-hidden
+            />
+            <span>
+              What a result looks like{" "}
+              <span className="block font-normal text-muted">
+                Recorded example · no GitHub request
+              </span>
+            </span>
+          </summary>
+          <p className="mt-2 text-sm text-pretty text-muted">
+            This fictional result illustrates the fuller Agent Check report, including Types. The
+            public checker cannot run Types or tests; those need the repository installed.
+          </p>
+          <Result result={SAMPLE} since={null} sample />
+        </details>
+      )}
       {!pr && (
         <div
           className="mt-3 grid gap-2 text-xs text-subtle sm:flex sm:flex-wrap sm:items-center"
           data-examples
         >
-          <span>Or see one:</span>
+          <span>Live examples (checked again now):</span>
           {EXAMPLES.map((example) => (
             <Link
               key={example.pr}
@@ -230,46 +351,23 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
           }}
         />
       )}
-      {!pr && (
-        <details
-          className="group mt-6"
-          data-check-sample-toggle
-          // Opened by ?example=1 (the home page's glance at a result); closed after that if they like.
-          ref={(el) => {
-            if (el && example && !el.dataset.opened) {
-              el.dataset.opened = "1";
-              el.open = true;
-            }
-          }}
-        >
-          <summary
-            className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm text-muted hover:text-fg [&::-webkit-details-marker]:hidden"
-            // Opened by hand (not by ?example=1): counted once in this tab (event-counts.ts).
-            onClick={(event) => {
-              if (!(event.currentTarget.parentElement as HTMLDetailsElement).open)
-                countOnce("example-check");
-            }}
-          >
-            <ChevronRight
-              className="size-4 transition-transform group-open:rotate-90"
-              aria-hidden
-            />
-            What a result looks like
-          </summary>
-          <p className="mt-1 text-xs text-pretty text-subtle">
-            A recorded check of a made-up pull request, so you can see one before you paste a link.
-            Nothing is read from GitHub.
-          </p>
-          <Result result={SAMPLE} since={null} sample />
-        </details>
-      )}
       {error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
-        >
-          {error}
-        </p>
+        <div className="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-3">
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+          {pr && pullLinkFromPath(pr) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-3 min-h-11"
+              onClick={retry}
+            >
+              Retry check
+            </Button>
+          )}
+        </div>
       )}
       {error && connect && authEnabled && pr && (
         <div
@@ -292,11 +390,11 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
             : ""}
       </p>
       {/* A shared ?pr= link fills this in after load: hold a screen's height so the footer does not jump. */}
-      <div className={cn(pr && "min-h-[100svh]")} data-check-slot>
+      <div className={cn(pr && busy && "min-h-[100svh]")} data-check-slot aria-busy={busy}>
         {busy && (
           <p className="mt-6 flex items-center gap-2 text-sm text-muted">
-            <Loader2 className="size-4 animate-spin" /> Reading the pull request from GitHub and
-            checking it…
+            <Loader2 className="size-4 animate-spin" aria-hidden /> Reading the pull request from
+            GitHub and checking it…
           </p>
         )}
         {result && <Result result={result} since={since} />}

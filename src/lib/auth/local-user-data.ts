@@ -127,6 +127,9 @@ export class LocalUserData {
   /** Projects made while signed out, kept when the person's own came back in their place. */
   static readonly SET_ASIDE_PREFIX = "aperture-set-aside:";
 
+  /** Projects open in other tabs, kept when a tab with another one saved (`tab-projects.ts`). */
+  static readonly OTHER_TAB_PREFIX = "aperture-other-tab:";
+
   /**
    * Credentials that must not be locked into the vault when a session ends.
    * They are dropped from this browser instead. The leftover GitHub token is
@@ -328,13 +331,26 @@ export class LocalUserData {
     const write = (value: LocalVault) =>
       LocalUserData.trySet(stores.local, LocalUserData.VAULT_KEY, JSON.stringify(value));
     if (write(next)) return;
-    // No room for all of it: the project goes in without its undo history, or stays out.
+    // No room for all of it: other tabs' projects stay out first.
+    next.local = Object.fromEntries(
+      Object.entries(next.local).filter(([key]) => !key.startsWith(LocalUserData.OTHER_TAB_PREFIX)),
+    );
+    if (write(next)) return;
+    // Then the project goes in without its undo history, or stays out.
     const { [LocalUserData.WORKSPACE_KEY]: project, ...rest } = next.local;
     if (project !== undefined) {
       const lighter = { ...rest, [LocalUserData.WORKSPACE_KEY]: withoutHistory(project) };
       if (write({ ...next, local: lighter })) return;
     }
     write({ ...next, local: rest });
+  }
+
+  private static isProject(key: string): boolean {
+    return (
+      key === LocalUserData.WORKSPACE_KEY ||
+      key.startsWith(LocalUserData.SET_ASIDE_PREFIX) ||
+      key.startsWith(LocalUserData.OTHER_TAB_PREFIX)
+    );
   }
 
   /**
@@ -346,7 +362,7 @@ export class LocalUserData {
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(values)) {
       if (LocalUserData.CREDENTIAL_KEYS.has(key)) continue;
-      if (key === LocalUserData.WORKSPACE_KEY || key.startsWith(LocalUserData.SET_ASIDE_PREFIX)) {
+      if (LocalUserData.isProject(key)) {
         const cleaned = LocalUserData.workspaceWithoutSecrets(value);
         if (cleaned !== null) out[key] = cleaned;
         continue;

@@ -91,6 +91,19 @@ async function eventually(page, ready, ms = 3_000) {
   }
 }
 
+/** How often the project is saved in a second and a half in which nobody does anything. */
+const idleSaves = (page) =>
+  page.evaluate(async (key) => {
+    let count = 0;
+    for (let i = 0, last = localStorage.getItem(key); i < 60; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const now = localStorage.getItem(key);
+      if (now !== last) count += 1;
+      last = now;
+    }
+    return count;
+  }, "aperture-workspace-v2");
+
 const browser = await chromium.launch(testBrowserOptions());
 try {
   // 1. The landing page: renders, stays small, and is clean.
@@ -2579,6 +2592,41 @@ try {
         ),
       "a change made in one tab waits for review in both",
     );
+    // A browser tells the other tabs of a save a moment later. Here that moment lasts until the second tab
+    // has saved too, from what was there before.
+    await second.evaluate((key) => {
+      const { getItem, setItem } = Storage.prototype;
+      const before = localStorage.getItem(key);
+      Storage.prototype.getItem = function (name) {
+        return name === key ? before : getItem.call(this, name);
+      };
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) Object.assign(Storage.prototype, { getItem, setItem });
+        setItem.call(this, name, value);
+      };
+    }, "aperture-workspace-v2");
+    await typeAt(first, "Control+Home", "// unheard of\n");
+    await first.waitForTimeout(400);
+    await typeAt(second, "Control+End", "// from the second tab\n");
+    const holds = (page) =>
+      page.evaluate(() => {
+        const { files } = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+        const text = files["src/store.ts"];
+        return text.includes("// unheard of") && text.includes("// from the second tab");
+      });
+    await second.waitForTimeout(1_000);
+    check(
+      (await holds(first)) &&
+        (await shows(first, "// unheard of")) &&
+        (await shows(second, "// from the second tab")),
+      "a tab that saves before it has heard of the other's last save does not take it back",
+    );
+    // Neither answers the other's save with one of its own once both have everything.
+    const writes = await idleSaves(second);
+    check(
+      writes <= 3,
+      `two tabs with nothing to do leave the saved project alone (${writes} saves)`,
+    );
     // The first tab is closed for good, and a click in the second takes nothing back.
     await first.close();
     await second.bringToFront();
@@ -2591,7 +2639,7 @@ try {
     const kept = await second.evaluate(() => {
       const saved = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
       return [
-        saved.files["src/store.ts"].startsWith("// from the first tab"),
+        saved.files["src/store.ts"].includes("// from the first tab"),
         saved.messages.some((m) => m.content === "Fix the off-by-one in listTasks"),
       ];
     });
@@ -2604,13 +2652,17 @@ try {
       second.evaluate(() => JSON.parse(localStorage.getItem("aperture-workspace-v2")).name);
     const third = await open();
     await code(third).waitFor();
-    const folder = mkdtempSync(join(tmpdir(), "other-project-"));
-    writeFileSync(join(folder, "OTHER.md"), "# Another project\n");
-    await third.locator("input[webkitdirectory]").setInputFiles(folder);
-    await third
-      .getByRole("dialog")
-      .getByRole("button", { name: "Replace it", exact: true })
-      .click();
+    const openFolder = async (page, file) => {
+      const folder = mkdtempSync(join(tmpdir(), "other-project-"));
+      writeFileSync(join(folder, file), "# Another project\n");
+      await page.locator("input[webkitdirectory]").setInputFiles(folder);
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Replace it", exact: true })
+        .click();
+      return folder;
+    };
+    const folder = await openFolder(third, "OTHER.md");
     const opened = await eventually(third, async () => (await saved()) !== "harbor-api", 5_000);
     rmSync(folder, { recursive: true, force: true });
     await second.bringToFront();
@@ -2624,6 +2676,29 @@ try {
     check(
       opened && left.join() === "OTHER.md",
       "a project opened in one tab stays the open one after a click in a tab with the last one",
+    );
+    // Two tabs, each with a project of its own and work in it: a reload gives each its own back.
+    const fourth = await open();
+    await code(fourth).waitFor();
+    rmSync(await openFolder(fourth, "FOURTH.md"), { recursive: true, force: true });
+    await fourth.getByText("FOURTH.md").first().waitFor();
+    const loaded = async (page) => {
+      await page.waitForTimeout(400);
+      await page.reload();
+      await code(page).waitFor();
+    };
+    await typeAt(fourth, "Control+Home", "// from the fourth tab\n");
+    await fourth.waitForTimeout(400);
+    await typeAt(third, "Control+Home", "From the third tab\n");
+    await loaded(fourth);
+    const fourthKept = await shows(fourth, "// from the fourth tab");
+    await typeAt(fourth, "Control+Home", "// and again\n");
+    await loaded(third);
+    const thirdKept = await shows(third, "From the third tab");
+    await loaded(fourth);
+    check(
+      fourthKept && thirdKept && (await shows(fourth, "// and again")),
+      "two tabs with different projects each keep their own after a reload",
     );
     const said = errors.flat();
     check(
@@ -2776,6 +2851,8 @@ try {
       reverted.commits === 0 && reverted.waiting === 1,
       `Revert pressed in both tabs puts the change back once (${reverted.waiting} waiting)`,
     );
+    const writes = await idleSaves(second);
+    check(writes <= 3, `and both tabs rest when all is done (${writes} saves)`);
     const said = errors.flat();
     check(
       said.length === 0,

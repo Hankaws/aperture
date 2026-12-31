@@ -70,7 +70,8 @@ import {
   type SentSave,
   type SyncState,
 } from "./sync";
-import { holdsMore, sameProject, takeIn, type SharedProject } from "./other-tabs";
+import { holdsMore, KnownSaves, sameProject, takeIn, type SharedProject } from "./other-tabs";
+import { keepForTab, keepNewest, keptForThisTab, keptOf, tabShows, tabWrote } from "./tab-projects";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
 import type {
@@ -239,30 +240,39 @@ function validRefusals(raw: unknown): string[] {
   );
 }
 
-/** What the browser held when this tab last wrote the project there, or read it. */
-let lastSaved: string | null = null;
+const saves = new KnownSaves();
 
 function persist() {
   if (typeof window === "undefined") return;
   // Somebody signed out, or back in, since this page read the project: it is not theirs to keep now.
   if (LocalUserData.pageState(LocalUserData.browser()) !== "current") return;
   // Another tab wrote since: what it did there stays.
-  if (!takeInOtherTab()) return;
-  const { full, base } = toSave(useWorkspace.getState());
+  const { write: hasWork, over } = takeInOtherTab();
+  if (!hasWork) return;
+  const state = useWorkspace.getState();
+  const stores = LocalUserData.browser();
+  // That tab has another project open, and gets it back when it is loaded again.
+  if (over) keepForTab(stores, over.project, over.text);
+  const { full, base } = toSave(state);
   const write = (shape: object) => {
-    const text = JSON.stringify(shape);
-    localStorage.setItem(STORAGE_KEY, text);
-    lastSaved = text;
-  };
-  try {
-    write(full);
-  } catch {
+    const text = saves.write(shape);
     try {
-      write(base);
+      localStorage.setItem(STORAGE_KEY, text);
     } catch {
-      warnStorageFull(useWorkspace.getState().syncState === "local");
+      return false;
     }
+    saves.add(text);
+    tabWrote(stores, state);
+    return true;
+  };
+  if (write(full)) return;
+  // Out of room. First to go are the projects of tabs long closed, then this one's own steps, and
+  // the project of the last other tab only when this one does not fit beside it.
+  for (const others of [1, 0]) {
+    keepNewest(stores, others);
+    if (write(full) || write(base)) return;
   }
+  warnStorageFull(state.syncState === "local");
 }
 
 /** The project as the browser keeps it, and the least of it for a browser that is out of room. */
@@ -357,31 +367,44 @@ export function doneInOtherTab(): boolean {
   return useWorkspace.getState().files === filesFromOtherTab;
 }
 
+/** `write`: this tab may save. `over`: another tab's project, which that would be in place of. */
+type TakenIn = { write: boolean; over?: { project: SharedProject; text: string } };
+
 /**
  * Takes in what another tab saved since this one last looked: files, chat, steps and what waits.
- * False when that is another project, and this tab has nothing to put in its place.
+ * Not to `write` when that is another project, and this tab has nothing to put in its place.
  */
-function takeInOtherTab(): boolean {
+function takeInOtherTab(): TakenIn {
   const stores = LocalUserData.browser();
   // Where each tab signs in for itself, the other one may be somebody else's.
-  if (stores.perTab || LocalUserData.pageState(stores) !== "current") return true;
+  if (stores.perTab || LocalUserData.pageState(stores) !== "current") return { write: true };
   let text: string | null;
   try {
     text = localStorage.getItem(STORAGE_KEY);
   } catch {
-    return true;
+    return { write: true };
   }
-  if (text === null || text === lastSaved) return true;
+  if (text === null || text === saves.last) return { write: true };
   const state = useWorkspace.getState();
   // As it would be read back, so that only what was done here counts as different.
   const mine = sharedIn(JSON.stringify(toSave(state).full));
-  const before = sharedIn(lastSaved);
-  const theirs = sharedIn(text, before);
-  if (!theirs || !mine) return true;
-  if (!sameProject(mine, theirs)) return !before || holdsMore(before, mine);
-  const base = before && sameProject(before, mine) ? before : mine;
+  const before = sharedIn(saves.last);
+  let theirs = sharedIn(text, before);
+  if (!theirs || !mine) return { write: true };
+  let over: TakenIn["over"];
+  if (!sameProject(mine, theirs)) {
+    over = { project: theirs, text };
+    // A third tab can have saved this project before that one was written over it.
+    const own = keptOf(stores, mine);
+    const kept = own === saves.last ? null : sharedIn(own, before);
+    if (own === null || !kept) return { write: !before || holdsMore(before, mine), over };
+    [text, theirs] = [own, kept];
+  }
+  const newest = saves.sharedWith(text);
+  const both = newest === saves.last ? before : sharedIn(newest, before);
+  const base = both && sameProject(both, mine) ? both : mine;
   const { project, clashes, ahead } = takeIn(base, mine, theirs);
-  lastSaved = text;
+  saves.add(text);
   const files = sameText(state.files, project.files) ? state.files : project.files;
   const { openTabs, activePath } = syncTabs(files, state.openTabs, state.activePath);
   const has = (path: string) => files[path] !== undefined;
@@ -413,7 +436,7 @@ function takeInOtherTab(): boolean {
       description: "The same lines were changed in both. This tab's text is kept.",
       duration: 12_000,
     });
-  return true;
+  return { write: !over || ahead, over };
 }
 
 function sameText(a: Record<string, string>, b: Record<string, string>): boolean {
@@ -437,7 +460,7 @@ function withOwn<T extends { id: string }>(memory: T[], saved: T[], merged: T[])
 }
 
 /** Before a step that counts once: what another tab did a moment ago is known here first. */
-function knowOtherTab() {
+export function knowOtherTab() {
   if (typeof window !== "undefined") takeInOtherTab();
 }
 
@@ -488,6 +511,7 @@ export function discardLocalProject() {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
+  keepNewest(LocalUserData.browser(), 0);
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem("aperture-standing");
@@ -891,7 +915,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (typeof window === "undefined") return;
       followOtherTabs();
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const stores = LocalUserData.browser();
+        const raw = keptForThisTab(stores) ?? localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as PersistShape;
           const storedFiles = validWorkspaceFiles(parsed.files, parsed.projectId);
@@ -917,7 +942,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
             const nextRecent = (
               Array.isArray(parsed.recentPaths) ? parsed.recentPaths : tabs
             ).filter((p) => typeof p === "string" && nextFiles[p] !== undefined);
-            lastSaved = raw;
+            saves.add(raw);
+            tabShows(stores, shared);
             set({
               ...shared,
               fileList: fileListOf(nextFiles),
@@ -941,7 +967,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const files = get().files;
       set({ symbols: symbolIndex(files), indexing: false });
       // Nothing is saved yet, but this is what the tab began with: no work of its own.
-      lastSaved = JSON.stringify(toSave(get()).full);
+      saves.last = JSON.stringify(toSave(get()).full);
     },
 
     loadDemo: () => {

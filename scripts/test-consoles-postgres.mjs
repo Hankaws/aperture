@@ -10,8 +10,10 @@ import { admin, cleanUp, database, serve } from "./rehearsal.mjs";
 import { profile, signIn } from "./smoke-projects.mjs";
 import { createStagingAccounts } from "./staging-target.mjs";
 
-const ways = (page) => page.getByRole("navigation", { name: "Your consoles" });
-const way = (page, name) => ways(page).getByRole("link", { name, exact: true });
+const consoles = (page) => page.getByRole("navigation", { name: "Your consoles", exact: true });
+const team = (page) => consoles(page).getByRole("link", { name: "Team", exact: true });
+const adminLinks = (page) => page.getByRole("link", { name: "Admin", exact: true });
+const settingsNav = (page) => page.getByRole("navigation", { name: "Settings", exact: true });
 
 /** Settings, once the server has said what this account may open. */
 async function settings(page, base) {
@@ -40,7 +42,8 @@ try {
   const [first, second] = [await enter(one), await enter(two)];
 
   await settings(first, site.at);
-  assert.equal(await ways(first).count(), 0);
+  assert.equal(await consoles(first).count(), 0);
+  assert.equal(await adminLinks(first).count(), 0);
   console.log("Somebody with neither is shown no way in.");
 
   await client.query(`insert into staff_roles (user_id, role) values ($1, 'support')`, [one.id]);
@@ -51,18 +54,22 @@ try {
   );
 
   await settings(first, site.at);
-  await way(first, "Admin").waitFor();
-  assert.equal(await way(first, "Team").count(), 0);
-  await way(first, "Admin").click();
+  const staffLink = settingsNav(first).getByRole("link", { name: "Admin", exact: true });
+  await staffLink.waitFor();
+  const links = await settingsNav(first).getByRole("link").allTextContents();
+  assert.deepEqual(links.slice(-2), ["Appearance", "Admin"]);
+  assert.equal(await adminLinks(first).count(), 1);
+  assert.equal(await team(first).count(), 0);
+  await staffLink.click();
   await first.waitForURL(`${site.at}/admin`);
   await first.getByRole("heading", { level: 1 }).waitFor();
   assert.equal(await first.getByText("Access denied").count(), 0);
   console.log("Staff go from Settings to the administration.");
 
   await settings(second, site.at);
-  await way(second, "Team").waitFor();
-  assert.equal(await way(second, "Admin").count(), 0);
-  await way(second, "Team").click();
+  await team(second).waitFor();
+  assert.equal(await adminLinks(second).count(), 0);
+  await team(second).click();
   await second.waitForURL(`${site.at}/team`);
   await second.getByText("Harbor").first().waitFor();
   await second.goto(`${site.at}/admin`);
@@ -84,8 +91,11 @@ try {
 
   await client.query(`delete from staff_roles where user_id = $1`, [one.id]);
   await settings(first, site.at);
-  assert.equal(await ways(first).count(), 0);
-  console.log("With the role taken away, the way in is gone.");
+  assert.equal(await consoles(first).count(), 0);
+  assert.equal(await adminLinks(first).count(), 0);
+  await first.goto(`${site.at}/admin`);
+  await first.getByRole("heading", { name: "Access denied" }).waitFor();
+  console.log("With the role taken away, the link is gone and the console refuses access.");
 } catch (error) {
   console.error(site?.log());
   throw error;

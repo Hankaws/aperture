@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **Confirm the email of an older password account.** An account made with a password never had its address confirmed, so Google could not sign in to it and staff could not open `/admin` with it. Settings → Plan now offers Confirm with Google: sign in with your password, add the Google account with the same address, and both open the account from then on. A sign-in with Google from outside still never joins an unconfirmed account. ([#843](https://github.com/Hankaws/aperture/pull/843))
 
+### Changed
+
+- **Admin is in the Settings navigation for staff.** It follows Appearance and opens the administration console; other accounts do not see it. ([#844](https://github.com/Hankaws/aperture/pull/844))
+
 ### Fixed
 
 - **Agent Check workflows use read-only access by default.** The setup workflow no longer requests comment write access or keeps checkout credentials in Git. Results remain in Checks and the run summary; legacy trusted-only comments skip forks and never reveal transport error details. Update older installed workflows to use the new defaults. ([#845](https://github.com/Hankaws/aperture/pull/845))

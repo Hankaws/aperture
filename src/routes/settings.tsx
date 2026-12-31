@@ -18,7 +18,7 @@ import { useAccount } from "@/lib/billing/use-account";
 import { planById, planLine } from "@/lib/billing/plans";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
-import { YourConsoles } from "@/components/site/your-consoles";
+import { SettingsAdminLink, YourConsoles } from "@/components/site/your-consoles";
 import { ConfirmEmail } from "@/components/site/confirm-email";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { SavedProjects } from "@/components/site/saved-projects";
@@ -141,6 +141,7 @@ function SettingsPage() {
               {item.label}
             </Link>
           ))}
+          {!user.isDevFallback && <SettingsAdminLink key={user.id} userId={user.id} />}
         </nav>
 
         {tab === "plan" && account && (

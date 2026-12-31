@@ -165,6 +165,37 @@ async function startGate() {
   return { server, origin, token };
 }
 
+/**
+ * A stand-in for Grok's sign-in with Google: it sends everybody straight back as `broker.person`.
+ */
+async function startBroker() {
+  const broker = { person: { sub: "", email: "", email_verified: true, name: "From Google" } };
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://broker");
+    const json = (body) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (url.pathname === "/api/auth/oauth2/authorize") {
+      const back = new URL(url.searchParams.get("redirect_uri"));
+      back.searchParams.set("code", "smoke");
+      back.searchParams.set("state", url.searchParams.get("state"));
+      res.writeHead(302, { location: back.href }).end();
+    } else if (url.pathname === "/api/auth/oauth2/token") {
+      const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+      json({
+        access_token: "smoke",
+        token_type: "Bearer",
+        expires_in: 300,
+        // Read as it comes: the server asked for it itself, so nobody could have changed it.
+        id_token: `${part({ alg: "HS256", typ: "JWT" })}.${part(broker.person)}.${part("smoke")}`,
+      });
+    } else res.writeHead(404).end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return Object.assign(broker, { server, origin: `http://127.0.0.1:${server.address().port}` });
+}
+
 async function startOwnServer() {
   const env = {
     ...process.env,
@@ -174,6 +205,9 @@ async function startOwnServer() {
     GROK_GATE_ORIGIN: gate.origin,
     // Only the verified identity from the loopback gate below is staff on this test server.
     APERTURE_ADMIN_OWNER_EMAILS: `grok-${stamp}@example.com`,
+    GROK_AUTH_ISSUER: broker.origin,
+    GROK_AUTH_CLIENT_ID: "smoke",
+    GROK_AUTH_CLIENT_SECRET: "smoke-client-secret",
     // So a person can save the stand-in model on this computer as their own endpoint.
     APERTURE_LOCAL_ENDPOINTS: "1",
   };
@@ -231,9 +265,15 @@ const accounts = process.env.APERTURE_TEST_PASSWORD_ACCOUNTS
         email: `smoke-${stamp}-2@example.com`,
         password: `smoke-${stamp}-password`,
       },
+      {
+        name: "Smoke three",
+        email: `smoke-${stamp}-3@example.com`,
+        password: `smoke-${stamp}-password`,
+      },
     ];
-const [visitor, other] = accounts;
+const [visitor, other, unconfirmed] = accounts;
 const gate = given ? null : await startGate();
+const broker = given ? null : await startBroker();
 const server = given ? null : await startOwnServer();
 const ownModel = given ? null : await startModelStandIn();
 const browser = await chromium.launch(testBrowserOptions());
@@ -764,6 +804,65 @@ try {
       `the copied link opens the same page in the real browser${copied ? "" : ": nothing copied"}`,
     );
     clean(errors, "sign-in inside another app");
+    await context.close();
+  }
+
+  // An older password account adds Google from inside, which confirms its address.
+  if (broker && unconfirmed) {
+    const context = await profile(browser, { demoHost: true, phone: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    const google = page.getByRole("button", { name: /Google/ });
+    broker.person = { ...broker.person, sub: `g-${stamp}`, email: unconfirmed.email };
+
+    // The server makes its password accounts at the first sign-in with one, even a wrong one.
+    const wrong = await fetch(`${base}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ email: unconfirmed.email, password: "not the password" }),
+    });
+    check(wrong.status === 401, `a wrong password signs nobody in (${wrong.status})`);
+    await page.goto(`${base}/login`, { waitUntil: "networkidle" });
+    await google.click();
+    check(
+      await waitForText(page, /add Google in Settings, under Plan/, 15_000),
+      "Google does not join an unconfirmed password account, and /login says what to do",
+    );
+
+    await emailSignIn(page, unconfirmed);
+    await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
+    const confirm = page.getByRole("button", { name: "Confirm with Google" });
+    await confirm.waitFor({ timeout: 15_000 });
+    const box = await confirm.boundingBox();
+    check(
+      box.height >= 44 && (await pageOverflow(page)) === 0,
+      "Settings offers to confirm the address, on a phone too",
+    );
+    broker.person.email = "somebody-else@example.com";
+    await confirm.click();
+    check(
+      await waitForText(page, /That Google account has another address/, 15_000),
+      "another Google address is refused, and Settings says why",
+    );
+    broker.person.email = unconfirmed.email;
+    await confirm.click();
+    check(
+      await waitForText(page, /Your email is confirmed/, 15_000),
+      "Google with the same address confirms it",
+    );
+    await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
+    check((await confirm.count()) === 0, "a confirmed account is not asked again");
+
+    await context.clearCookies();
+    await page.goto(`${base}/login`, { waitUntil: "networkidle" });
+    await google.click();
+    await page.locator("[data-project-start]").waitFor({ timeout: 30_000 });
+    const me = await page.evaluate(() => fetch("/api/auth/get-session").then((r) => r.json()));
+    check(
+      me?.user?.email === unconfirmed.email && me.user.name === unconfirmed.name,
+      "from then on Google signs in to the same account",
+    );
+    clean(errors, "adding Google to a password account");
     await context.close();
   }
 
@@ -1482,6 +1581,7 @@ try {
   await browser.close();
   stopOwnServer(server);
   gate?.server.close();
+  broker?.server.close();
   ownModel?.close();
 }
 

@@ -38,6 +38,7 @@ import { randomBytes } from "node:crypto";
 import { dbSource, ensureDbReady, getPglite } from "../db";
 import { runtimeAuthDialect } from "../runtime-postgres.server";
 import { accountLinkingPolicy } from "./account-linking";
+import { confirmAddedEmail } from "./confirm-email";
 import { AUTH_COOKIES } from "./cookies";
 import { EmailPassword } from "./email-password";
 import { AUTH_LIMITS } from "./limits";
@@ -196,6 +197,9 @@ export const auth = betterAuth({
       GATE_PROVIDER_ID,
     ]),
   },
+
+  // Google added from inside a password account confirms its address. See `./confirm-email`.
+  user: { validateUserInfo: confirmAddedEmail },
 
   // Cache the session in the short-lived signed `session_data` cookie, so a
   // server function resolves who is asking without looking the session up. The

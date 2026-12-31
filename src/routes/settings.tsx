@@ -13,11 +13,13 @@ import { ExternalAgents } from "@/components/site/external-agents";
 import { McpServersCard } from "@/components/site/mcp-servers";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { authEnabled } from "@/lib/auth/client";
 import { useAccount } from "@/lib/billing/use-account";
 import { planById, planLine } from "@/lib/billing/plans";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
 import { SettingsAdminLink, YourConsoles } from "@/components/site/your-consoles";
+import { ConfirmEmail } from "@/components/site/confirm-email";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { SavedProjects } from "@/components/site/saved-projects";
 import { BillingCard } from "@/components/site/billing-card";
@@ -55,13 +57,22 @@ function switchTarget(value: SwitchedTo | undefined) {
 export const Route = createFileRoute("/settings")({
   validateSearch: (
     s: Record<string, unknown>,
-  ): { tab: SettingsTab; checkout?: "done"; switched?: SwitchedTo } => ({
+  ): {
+    tab: SettingsTab;
+    checkout?: "done";
+    switched?: SwitchedTo;
+    google?: "added";
+    error?: string;
+  } => ({
     tab:
       s.tab === "plan" || s.tab === "limits" || s.tab === "agents" || s.tab === "appearance"
         ? (s.tab as SettingsTab)
         : ("models" as const),
     ...(s.checkout === "done" ? { checkout: "done" as const } : {}),
     ...(isSwitchedTo(s.switched) ? { switched: s.switched } : {}),
+    // How somebody came back from adding Google: `addGoogle` in lib/auth/client.ts.
+    ...(s.google === "added" ? { google: "added" as const } : {}),
+    ...(typeof s.error === "string" && s.error ? { error: s.error.slice(0, 80) } : {}),
   }),
   // Whoever comes back from paying has a token of Polar's in the address that opens their billing
   // page. It goes before the page does: not into the history, not into a link from here.
@@ -74,7 +85,7 @@ export const Route = createFileRoute("/settings")({
 });
 
 function SettingsPage() {
-  const { tab, checkout, switched } = Route.useSearch();
+  const { tab, checkout, switched, google, error } = Route.useSearch();
   const { account, setAccount, user, isPending, refresh, failed, loading } = useAccount();
   const [github, setGithub] = useState<GithubAccount | null>(null);
 
@@ -135,6 +146,9 @@ function SettingsPage() {
 
         {tab === "plan" && account && (
           <section className="mt-8 space-y-8">
+            {authEnabled && (
+              <ConfirmEmail key={user.id} added={google === "added"} problem={error} />
+            )}
             <div className="rounded-2xl border border-border bg-surface p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>

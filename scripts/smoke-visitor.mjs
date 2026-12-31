@@ -940,13 +940,38 @@ try {
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check((await confirm.count()) === 0, "a confirmed account is not asked again");
 
+    // Read the actual browser's session in a separate page in the same context.
+    // The editor can still navigate while it hydrates, and Playwright's request
+    // context omits Secure cookies on plain HTTP loopback even though Chromium
+    // sends them. The separate page keeps the real cookies and demo-host routing.
+    const session = async () => {
+      const sessionPage = await context.newPage();
+      try {
+        const response = await sessionPage.goto(`${base}/api/auth/get-session`);
+        return response?.ok() ? await response.json() : null;
+      } finally {
+        await sessionPage.close();
+      }
+    };
+    const original = await session();
     await context.clearCookies();
     await page.goto(`${base}/login`, { waitUntil: "networkidle" });
+    let authorizations = 0;
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.origin === broker.origin && url.pathname === "/api/auth/oauth2/authorize")
+        authorizations += 1;
+    });
     await google.click();
+    await page.waitForURL(`${base}/app`, { timeout: 30_000 });
     await page.locator("[data-project-start]").waitFor({ timeout: 30_000 });
-    const me = await page.evaluate(() => fetch("/api/auth/get-session").then((r) => r.json()));
+    const me = await session();
+    check(authorizations === 1, `Google starts one authorization (${authorizations})`);
     check(
-      me?.user?.email === unconfirmed.email && me.user.name === unconfirmed.name,
+      !!original?.user?.id &&
+        me?.user?.id === original.user.id &&
+        me.user.email === unconfirmed.email &&
+        me.user.name === unconfirmed.name,
       "from then on Google signs in to the same account",
     );
     clean(errors, "adding Google to a password account");

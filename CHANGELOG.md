@@ -17,6 +17,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Google sign-in starts authorization only once.** The browser follows the authentication client’s redirect instead of starting the same authorization twice, preventing one navigation from interrupting another. ([#846](https://github.com/Hankaws/aperture/pull/846))
 - **Agent Check workflows use read-only access by default.** The setup workflow no longer requests comment write access or keeps checkout credentials in Git. Results remain in Checks and the run summary; legacy trusted-only comments skip forks and never reveal transport error details. Update older installed workflows to use the new defaults. ([#845](https://github.com/Hankaws/aperture/pull/845))
 - **A busy computer no longer makes a test script look too slow.** Patterns that pick a project's test files get half a second. When the computer stood still for that long, Aperture refused to run the tests and blamed a plain pattern. It now tries once more first. ([#843](https://github.com/Hankaws/aperture/pull/843))
 - **Agent Check setup never reuses an unrelated branch.** It verifies the exact workflow-only change and matching pull request before reusing a setup branch, leaves existing workflow files untouched, and offers manual setup when GitHub cannot confirm the change. ([#842](https://github.com/Hankaws/aperture/pull/842))

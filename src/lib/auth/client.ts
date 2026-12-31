@@ -143,13 +143,14 @@ export async function signIn(
     return;
   }
 
-  const { data, error } = await authClient.signIn.social({
+  // Better Auth redirects to the provider itself. Assigning the returned URL again
+  // starts a second authorization request and can interrupt its first navigation.
+  const { error } = await authClient.signIn.social({
     provider: providerId,
     callbackURL,
     errorCallbackURL,
   });
   if (error) throw new Error(signInProblem(error));
-  if (data?.url) window.location.href = data.url;
 }
 
 /**

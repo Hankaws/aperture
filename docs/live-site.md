@@ -78,7 +78,7 @@ An existing account is joined by its email address, and only if that address was
 2. Publish, and sign in with Google, using that address. **Settings** then has an **Admin** button.
 3. Give other people a role under **Team & Roles**. Each needs an account with a confirmed address first.
 
-If `/admin` says "Access denied" and that your address isn't confirmed, you signed in with X or with an older password account: neither confirms an address. If it says so after signing in with Google too, Grok's sign-in did not pass that on, and Google has to be [set up without Grok in between](#google-sign-in-without-grok-in-between). Never set an address to confirmed by hand in the database unless you know whose account it is: whoever holds that account then owns the site.
+If `/admin` says "Access denied" and that your address isn't confirmed, you signed in with X or with an older password account: neither confirms an address. With a password account, press **Confirm with Google** in **Settings**, under **Plan**, and pick the Google account with the same address. If it says so after signing in with Google too, Grok's sign-in did not pass that on, and Google has to be [set up without Grok in between](#google-sign-in-without-grok-in-between). Never set an address to confirmed by hand in the database unless you know whose account it is: whoever holds that account then owns the site.
 
 ## Each visitor by their own address
 

@@ -47,6 +47,30 @@ It skips sign-in (`VITE_AUTH_ENABLED=false`) and uses a local in-process
 database (PGlite), so nothing else needs setting up. Only your own computer can
 open it.
 
+For the same recorded demo without the Grok environment wrapper, in a trusted
+clean checkout use:
+
+```sh
+npm run portable:demo
+# Optional explicit port (1024–65535):
+npm run portable:demo -- --port 8081
+```
+
+Open <http://127.0.0.1:8080/app> (or your chosen port). This launcher binds only
+to that IPv4 loopback address, does not read `.grok/app-env.json`, and passes
+only a small set of OS variables plus fixed replay settings to its Vite process.
+It refuses database or Grok/Vercel deployment configuration and root `.env`, `.env.local`,
+`.env.development` or `.env.development.local` files, without reading their
+contents. Use a separate clean checkout and terminal rather than changing or
+removing your existing configuration. Do not change these settings in the
+checkout while the demo runs or expose it through a tunnel or proxy.
+
+This is a local replay entry point, not a network sandbox or an independent
+runtime yet: the existing app and template plugins still run, so public checker
+requests can reach GitHub and the branding may load external resources. No model
+key or shared database is needed. The existing `npm run demo` and Grok hosting
+workflow are unchanged.
+
 ## What it does
 
 - **Plan, then build.** Composer reads the code, posts a plan, and waits for

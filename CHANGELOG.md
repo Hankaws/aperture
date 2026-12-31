@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Agent Check setup never reuses an unrelated branch.** It verifies the exact workflow-only change and matching pull request before reusing a setup branch, leaves existing workflow files untouched, and offers manual setup when GitHub cannot confirm the change.
+- **Agent Check setup never reuses an unrelated branch.** It verifies the exact workflow-only change and matching pull request before reusing a setup branch, leaves existing workflow files untouched, and offers manual setup when GitHub cannot confirm the change. ([#842](https://github.com/Hankaws/aperture/pull/842))
 - **Check the same pull request again.** The public checker can retry a failed read or refresh the same result, start a new check without keeping the old result, and shows a clearer recorded example without a GitHub request. ([#840](https://github.com/Hankaws/aperture/pull/840))
 - **Hosted acceptance explains a refused deletion.** The browser check reports the safe failure category instead of waiting for a navigation that will not happen, and the server records the journal preflight stage without revealing database connection details. ([#839](https://github.com/Hankaws/aperture/pull/839))
 - **Protected acceptance recognises Vercel sign-in.** The anonymous protection check accepts the verified Vercel authentication redirect without following it; other redirects and public health pages are refused. ([#837](https://github.com/Hankaws/aperture/pull/837))

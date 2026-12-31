@@ -30,3 +30,16 @@ export const readAdminPage = createServerFn({ method: "GET" }) // Same-site only
     if (!request) return { state: "unavailable" };
     return AdminConsole.pageState(request);
   });
+
+/** The Settings link needs only the authorized visitor's own id, not their staff details. */
+export const readAdminAccess = createServerFn({ method: "GET" })
+  .middleware([publicCallerMiddleware])
+  .handler(async (): Promise<string | null> => {
+    const { getRequest, setResponseHeader } = await import("@tanstack/react-start/server");
+    const { AdminConsole } = await import("./server");
+    setResponseHeader("Cache-Control", "no-store");
+    const request = getRequest();
+    if (!request) return null;
+    const access = await AdminConsole.authorize(request, null);
+    return access.ok ? access.actor.userId : null;
+  });

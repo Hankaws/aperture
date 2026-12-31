@@ -10,6 +10,7 @@ import { workJourney } from "./work-journey.mjs";
 import {
   createStagingAccounts,
   ownedRows,
+  requireProtectedSite,
   stagingConfiguration,
   stagingReady,
   withStagingDatabase,
@@ -17,6 +18,7 @@ import {
 
 const config = stagingConfiguration(process.env);
 const health = await stagingReady(config);
+if (config.fullAcceptance) await requireProtectedSite(config.base);
 console.log(`Staging is healthy: ${health.version}, commit ${health.commit ?? "unknown"}.`);
 
 await withStagingDatabase(config, async (client, connect) => {

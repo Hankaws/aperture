@@ -1,0 +1,83 @@
+# Dedicated, protected test deployment. Never deploys anything; see docs/acceptance.md.
+# Separate environment and inputs: no fallback to old staging or production.
+name: Acceptance
+
+on:
+  push:
+    branches: [acceptance]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    name: two owners on the protected acceptance site
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: acceptance
+    # Where the backup is restored to. Gone when the job ends.
+    services:
+      postgres:
+        image: ${{ vars.APERTURE_ACCEPTANCE_PG_MAJOR == '16' && 'postgres:16' || 'postgres:18' }}
+        env:
+          POSTGRES_DB: aperture_acceptance_restored
+          POSTGRES_USER: aperture_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aperture_test -d aperture_acceptance_restored"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APERTURE_STAGING_URL: ${{ vars.APERTURE_ACCEPTANCE_URL }}
+      APERTURE_STAGING_ID: ${{ vars.APERTURE_ACCEPTANCE_ID }}
+      APERTURE_STAGING_PG_MAJOR: ${{ vars.APERTURE_ACCEPTANCE_PG_MAJOR || '18' }}
+      APERTURE_STAGING_PG_IMAGE: ${{ vars.APERTURE_ACCEPTANCE_PG_MAJOR == '16' && 'postgres:16' || 'postgres:18' }}
+      APERTURE_STAGING_RESTORE_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_acceptance_restored
+      # The run waits until the site serves this commit.
+      APERTURE_STAGING_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+
+      - name: Check PostgreSQL versions before acceptance
+        run: node scripts/staging-backup.mjs --check-versions
+        env:
+          APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_ACCEPTANCE_DATABASE_URL }}
+
+      - name: Signed-in acceptance
+        run: node scripts/staging-acceptance.mjs
+        env:
+          APERTURE_STAGING_FULL_ACCEPTANCE: "true"
+          APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_ACCEPTANCE_DATABASE_URL }}
+          APERTURE_STAGING_BYPASS: ${{ secrets.APERTURE_ACCEPTANCE_BYPASS }}
+          APERTURE_STAGING_SCHEDULE_SECRET: ${{ secrets.APERTURE_ACCEPTANCE_SCHEDULE_SECRET }}
+
+      # Reads the staging database and restores the copy on this runner.
+      - name: Backup and restore
+        run: node scripts/staging-backup.mjs
+        env:
+          APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_ACCEPTANCE_DATABASE_URL }}
+
+      # Off unless the owner sets the variable: it uses the hosting allowance.
+      - name: Load steps
+        if: vars.APERTURE_ACCEPTANCE_LOAD == 'true'
+        run: node scripts/staging-load.mjs
+        env:
+          APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_ACCEPTANCE_DATABASE_URL }}
+          APERTURE_STAGING_BYPASS: ${{ secrets.APERTURE_ACCEPTANCE_BYPASS }}

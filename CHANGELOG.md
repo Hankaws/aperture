@@ -36,6 +36,7 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **A separate protected hosted acceptance environment.** A dedicated branch and environment test a release with its own database, full journaled deletion and backup checks, without changing the existing staging site. ([#835](https://github.com/Hankaws/aperture/pull/835))
 - **Staging can use PostgreSQL 18.** A staging workflow can choose major 18 instead of the default 16. Acceptance and backup check that the source, disposable restore target and tools agree, and CI rehearses staging and encrypted recovery on both majors. ([#833](https://github.com/Hankaws/aperture/pull/833))
 - **Settings opens your team console and the administration.** Whoever is in a company's team has a Team button beside the Settings heading, and Aperture's staff have an Admin button. Nothing linked to the administration before, and the team console was only linked far down under Plan. Nobody else sees the buttons, and both pages still ask who you are. ([#824](https://github.com/Hankaws/aperture/pull/824))
 - **Aperture checks your pull requests.** On Pro and Team, turn it on for a repository in Settings → Plan, private ones too. Each push to a pull request gets a result on GitHub, with a comment when something is wrong, and you can hold back the merge until it passes. Nothing is installed in the repository. Types and the tests themselves are named as not run: those need Agent Check in your own workflow. ([#818](https://github.com/Hankaws/aperture/pull/818))

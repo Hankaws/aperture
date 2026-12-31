@@ -7,6 +7,8 @@ import {
   claimStagingDatabase,
   createStagingAccounts,
   restoreConfiguration,
+  requireProtectedSite,
+  stagingReady,
   sessionCookie,
   stagingConfiguration,
 } from "./staging-target.mjs";
@@ -135,4 +137,52 @@ test("signing in waits its turn once, and says when it is refused", async (t) =>
   assert.equal(await sessionCookie(at, someone), "s=1");
   await assert.rejects(sessionCookie(at, someone), /Could not sign in \(429\)/);
   assert.deepEqual(replies, []);
+});
+
+test("strict hosted acceptance requires a full candidate and all safety inputs", () => {
+  const strict = {
+    ...good,
+    APERTURE_STAGING_FULL_ACCEPTANCE: "true",
+    APERTURE_STAGING_COMMIT: "a".repeat(40),
+    APERTURE_STAGING_BYPASS: "b",
+    APERTURE_STAGING_SCHEDULE_SECRET: "s",
+  };
+  assert.equal(stagingConfiguration(strict).fullAcceptance, true);
+  for (const override of [
+    { APERTURE_STAGING_COMMIT: "a".repeat(12) },
+    { APERTURE_STAGING_BYPASS: "" },
+    { APERTURE_STAGING_SCHEDULE_SECRET: "" },
+    { APERTURE_STAGING_NO_JOURNAL: "true" },
+    { APERTURE_STAGING_URL: "http://127.0.0.1:1234" },
+  ])
+    assert.throws(() => stagingConfiguration({ ...strict, ...override }), /Full acceptance/);
+});
+
+test("strict readiness needs the actual twelve-character commit and protection rejects public access", async (t) => {
+  const commit = "a".repeat(40);
+  let reported = "a";
+  let anonymousStatus = 200;
+  const server = createServer((req, res) => {
+    if (!req.headers["x-vercel-protection-bypass"]) {
+      res.writeHead(anonymousStatus).end();
+      return;
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ ok: true, database: { source: "neon" }, commit: reported }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const config = {
+    base,
+    commit,
+    headers: { "x-vercel-protection-bypass": "b" },
+    fullAcceptance: true,
+  };
+  await assert.rejects(stagingReady(config, 30), /not ready/);
+  reported = commit.slice(0, 12);
+  assert.equal((await stagingReady(config, 100)).commit, reported);
+  await assert.rejects(requireProtectedSite(base), /not protected/);
+  anonymousStatus = 401;
+  await requireProtectedSite(base);
 });

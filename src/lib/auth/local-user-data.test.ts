@@ -47,8 +47,15 @@ const project = (opening: string, more: Record<string, unknown> = {}) =>
   JSON.stringify({ name: "harbor-api", projectId: null, workspaceInstanceId: opening, ...more });
 const KEPT = project("a", { projectId: "prj_1", messages: [{ role: "user", content: "Fix it" }] });
 const MADE = project("b", { files: { "made.ts": "signed out" } });
-const { OWNER_KEY, VAULT_KEY, WORKSPACE_KEY, SET_ASIDE_PREFIX, OTHER_TAB_PREFIX, TURN_KEY } =
-  LocalUserData;
+const {
+  OWNER_KEY,
+  VAULT_KEY,
+  WORKSPACE_KEY,
+  SET_ASIDE_PREFIX,
+  OTHER_TAB_PREFIX,
+  EARLIER_PREFIX,
+  TURN_KEY,
+} = LocalUserData;
 
 const PERSON = {
   "aperture-my-bot": '{"name":"Zorbo"}',
@@ -493,6 +500,7 @@ describe("LocalUserData, while a vault waits", () => {
   for (const [what, key] of [
     ["was set aside", `${SET_ASIDE_PREFIX}1`],
     ["another tab has open", `${OTHER_TAB_PREFIX}1:b`],
+    ["was open earlier", `${EARLIER_PREFIX}1:b`],
   ] as const)
     it(`strips secret files from a project that ${what} as well`, () => {
       const { both, l } = stores({
@@ -505,12 +513,18 @@ describe("LocalUserData, while a vault waits", () => {
       assert.deepEqual(JSON.parse(kept).files, { "a.ts": "x" });
     });
 
-  it("has room for the open project before those of other tabs", () => {
+  it("has room for the open project before those of other tabs and earlier ones", () => {
     const other = `${OTHER_TAB_PREFIX}1:b`;
+    const earlier = `${EARLIER_PREFIX}1:c`;
     const large = "x".repeat(2000);
     const open = project("a", { projectId: "prj_1", files: { "a.ts": large } });
     const { both, l } = stores(
-      { [OWNER_KEY]: "u1", [WORKSPACE_KEY]: open, [other]: project("b", { files: { b: large } }) },
+      {
+        [OWNER_KEY]: "u1",
+        [WORKSPACE_KEY]: open,
+        [other]: project("b", { files: { b: large } }),
+        [earlier]: project("c", { files: { c: large } }),
+      },
       {},
       4000,
     );

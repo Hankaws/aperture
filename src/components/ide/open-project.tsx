@@ -24,7 +24,7 @@ import { registerImportHandlers } from "@/lib/workspace/import-bridge";
 import type { ImportResult } from "@/lib/workspace/project-files";
 import { projectOpen, replaceWords, takeOpenRepo, type KeptBy } from "@/lib/workspace/project";
 import { hydrateProjectOnce, projectFaceNow } from "@/lib/workspace/use-project-face";
-import { useWorkspace } from "@/lib/workspace/store";
+import { keepOpenProject, useWorkspace } from "@/lib/workspace/store";
 import { whoKeepsIt } from "@/lib/workspace/sync-controller";
 import { downloadOpenProject } from "@/lib/workspace/download";
 import { wordsOf } from "@/lib/ask-server";
@@ -322,7 +322,9 @@ function ReplaceDialog({
     if (link) return;
     let here = true;
     void whoKeepsIt().then((who) => {
-      if (here) setKeptBy(who);
+      if (!here) return;
+      const lost = who === "browser" || who === "unsaved";
+      setKeptBy(lost && keepOpenProject() ? "earlier" : who);
     });
     return () => {
       here = false;
@@ -355,7 +357,7 @@ function ReplaceDialog({
           <Button variant="ghost" size="sm" type="button" onClick={onKeep}>
             {link ? "Don't open" : "Keep this project"}
           </Button>
-          {(keptBy === "browser" || keptBy === "unsaved") && (
+          {(keptBy === "earlier" || keptBy === "browser" || keptBy === "unsaved") && (
             <Button
               variant="outline"
               size="sm"

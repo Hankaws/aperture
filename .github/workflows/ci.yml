@@ -202,13 +202,12 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      # The one "Checked by Aperture" comment on the pull request, kept up to date.
-      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:
           # The check compares against the pull request's base.
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -227,8 +226,8 @@ jobs:
         run: node packages/agent-check/pack-smoke.mjs
 
       # Aperture's own pull requests are checked by it, run the way users run
-      # it: through its action.yml, with the comment on, so the inputs and the
-      # comment are tried on every pull request. The tests run in the job
+      # it: through its action.yml, with the read-only reporting default.
+      # The tests run in the job
       # above, so this step only parses, resolves imports and type-checks.
       - name: Put the bundle beside its action.yml
         if: ${{ github.event_name == 'pull_request' }}
@@ -239,7 +238,7 @@ jobs:
         uses: ./packages/agent-check/action
         with:
           run-tests: false
-          comment: true
+          comment: false
 
   # The jobs above and below run on Linux. People also set Aperture up on Windows and macOS, run the
   # tests there and check their own changes with Agent Check, so this does the same on both.

@@ -92,3 +92,36 @@ test("the setup line on the site is the one in the action's README, and the page
       `src/components/bot/check-guide.tsx should list the input "${name}"`,
     );
 });
+
+test("the documented Agent Check workflow and repository PR check stay read-only", () => {
+  const readme = readFileSync(new URL("../action/README.md", import.meta.url), "utf8");
+  const examples = [...readme.matchAll(/```yaml\n([\s\S]*?)```/g)]
+    .map((match) => match[1]!)
+    .filter((example) => example.includes(`uses: ${ACTION_USES}`));
+  assert(
+    examples.some((example) => /^on:/m.test(example)),
+    "the Action README has a full workflow example",
+  );
+  for (const example of examples) {
+    if (/^on:/m.test(example)) {
+      assert.match(example, /^on: pull_request$/m);
+      assert.match(example, /permissions:\n {2}contents: read/);
+      assert.match(example, /persist-credentials: false/);
+      assert.match(example, /comment: false/);
+    }
+    assert.doesNotMatch(
+      example,
+      /pull-requests: write|contents: write|write-all|pull_request_target|workflow_run|github-token:|secrets\./,
+    );
+  }
+  const ci = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const own = /\n {2}agent-check:\n([\s\S]+?)(?=\n {2}[a-z-]+:\n)/.exec(ci)?.[1];
+  assert(own);
+  assert.match(own, /permissions:\n {6}contents: read/);
+  assert.match(own, /persist-credentials: false/);
+  assert.match(own, /comment: false/);
+  assert.doesNotMatch(
+    own,
+    /pull-requests: write|contents: write|write-all|github-token:|secrets\./,
+  );
+});

@@ -41,7 +41,7 @@ inputs:
     description: Where a cached baseline is written. Ignored when baseline is recompute.
     required: false
   comment:
-    description: '"true" keeps one comment on the pull request with the badge and the result, updated on every push. Needs "permissions: pull-requests: write". Off by default.'
+    description: '"true" is a legacy trusted-workflow opt-in for a comment on verified same-repository pull_request events. Do not grant write permissions to jobs running untrusted PR code. Off by default.'
     required: false
     default: "false"
   github-token:

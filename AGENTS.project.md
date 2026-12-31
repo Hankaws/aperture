@@ -1216,9 +1216,14 @@ Check").
   Without them the editor's loose typing would report artifacts: on this
   repo, 55 errors that `tsc` does not have; with them, 0. The editor, the
   benchmark and `check_change` never pass `installed`.
-- **The comment** (`comment.ts`, `comment: true`) is updated in place. It is
-  the check's own only when it starts with the marker and a bot or someone of
-  the repository wrote it: anyone can write the marker.
+- **The generated workflow** is read-only, uses `pull_request`, opts out of
+  persistent checkout credentials, and leaves comments off. Test execution is
+  not a sandbox; keep writable tokens and secrets outside PR code-running jobs.
+- **The legacy comment** (`comment.ts`, `comment: true`) is for trusted
+  workflows only. The action snapshots verified same-repository PR eligibility
+  before executing project code; forks and other events skip comments without
+  changing check results. A posted comment is updated in place only when it
+  starts with the marker and a bot or someone of the repository wrote it.
 - **Reporting** (`report.ts`): red rows become `::error` workflow commands
   (annotations on the pull request's lines), the run summary gets the rows
   and everything red, and `verdict` is written to `GITHUB_OUTPUT`. Amber

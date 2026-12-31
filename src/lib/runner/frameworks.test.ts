@@ -167,6 +167,18 @@ test("jest: default test files, a regex filter, and the ESM launcher", () => {
   assert.equal(chained.options.namePattern, "adds");
 });
 
+test("a machine that stands still for a moment does not make a pattern slow", (t) => {
+  const files = jest({ "src/a.test.ts": "", "src/b.test.ts": "" }, {}, "jest src/a");
+  // The clock jumps once, right after the time for the patterns has started.
+  const now = performance.now.bind(performance);
+  let asked = 0;
+  t.mock.method(performance, "now", () => now() + (++asked > 1 ? 10_000 : 0));
+  const plan = planBrowserRun(files);
+  assert.ok(asked > 1, "the clock was read, so it did jump");
+  assert.ok(plan.ok, reason(plan));
+  assert.deepEqual(plan.entries, ["src/a.test.ts"]);
+});
+
 test("what a framework run cannot honour is refused, with the reason", () => {
   const files = vitest({ "src/a.test.ts": "" });
   const withScript = (command: string) =>

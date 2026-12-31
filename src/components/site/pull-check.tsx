@@ -27,6 +27,7 @@ import { countAfterExample, countOnce } from "@/lib/count-once";
 import {
   AGENT_CHECK_WORKFLOW_PATH,
   agentCheckWorkflow,
+  installUrl,
   type Install,
 } from "@/lib/github/agent-check-workflow";
 import { openAgentCheck } from "@/lib/github/agent-check-pr";
@@ -698,6 +699,7 @@ function AddAgentCheck({
   const { user, isPending } = useCurrentUserState();
   const { install, branch } = setup;
   const workflow = agentCheckWorkflow(install);
+  const manualUrl = installUrl(pull, branch, workflow);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"open" | "send" | "connect">("open");
   const [opened, setOpened] = useState<{ url: string; already?: boolean } | null>(null);
@@ -730,9 +732,11 @@ function AddAgentCheck({
         return;
       }
       setMode(result.kind);
-      setError(null);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not open the pull request.");
+      setError(result.error);
+    } catch {
+      setError(
+        "Could not open the pull request. Review the workflow on GitHub before trying again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -749,7 +753,8 @@ function AddAgentCheck({
         Check every new change in {pull.owner}/{pull.repo}
       </p>
       <p className="mt-1 text-sm text-pretty text-muted">
-        Each pull request gets one comment, like the one below. {installNote(install)}
+        Each pull request gets annotations and a run summary, with read-only repository access.{" "}
+        {installNote(install)}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         {opened ? (
@@ -759,7 +764,7 @@ function AddAgentCheck({
             rel="noreferrer"
             className={cn(buttonVariants({ size: "sm" }))}
           >
-            {opened.already ? "Already on this repository" : "The pull request is open"}
+            {opened.already ? "Review existing workflow" : "The pull request is open"}
             <ExternalLink className="size-3.5" />
           </a>
         ) : mode === "send" || !branch ? (
@@ -793,7 +798,17 @@ function AddAgentCheck({
           </Button>
         )}
       </div>
-      {error && <p className="mt-2 text-xs text-pretty text-subtle">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-pretty text-muted">
+          {error}
+        </p>
+      )}
+      {opened?.already && (
+        <p className="mt-2 text-sm text-muted">
+          A workflow file already exists at this path. Check its contents before assuming Agent
+          Check is active.
+        </p>
+      )}
       {asking && (
         <p className="mt-2 text-xs text-pretty text-subtle">
           Opens a pull request that adds the check. Nothing else is written.
@@ -802,12 +817,26 @@ function AddAgentCheck({
       {(mode === "send" || !branch) && !opened && (
         <p className="mt-2 text-xs text-pretty text-subtle">
           {branch
-            ? "This account cannot change that repository. Send the comment to someone who can."
+            ? "Review the workflow below, or send the comment to someone who can set it up."
             : "There is no branch to open this on. Send the comment to someone who can."}
         </p>
       )}
+      {!opened && manualUrl && (
+        <a
+          href={manualUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2"
+        >
+          Add manually on GitHub <ExternalLink className="size-3.5" aria-hidden />
+        </a>
+      )}
       <details className="mt-3">
         <summary className="cursor-pointer text-xs text-subtle hover:text-fg">How it works</summary>
+        <p className="mt-2 text-sm text-muted">
+          Review this workflow against the default branch before committing it, especially if the
+          pull request changes package managers.
+        </p>
         <CopyBlock title={AGENT_CHECK_WORKFLOW_PATH} className="mt-2" wrap={false}>
           {workflow}
         </CopyBlock>

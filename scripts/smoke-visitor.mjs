@@ -165,6 +165,37 @@ async function startGate() {
   return { server, origin, token };
 }
 
+/**
+ * A stand-in for Grok's sign-in with Google: it sends everybody straight back as `broker.person`.
+ */
+async function startBroker() {
+  const broker = { person: { sub: "", email: "", email_verified: true, name: "From Google" } };
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://broker");
+    const json = (body) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (url.pathname === "/api/auth/oauth2/authorize") {
+      const back = new URL(url.searchParams.get("redirect_uri"));
+      back.searchParams.set("code", "smoke");
+      back.searchParams.set("state", url.searchParams.get("state"));
+      res.writeHead(302, { location: back.href }).end();
+    } else if (url.pathname === "/api/auth/oauth2/token") {
+      const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+      json({
+        access_token: "smoke",
+        token_type: "Bearer",
+        expires_in: 300,
+        // Read as it comes: the server asked for it itself, so nobody could have changed it.
+        id_token: `${part({ alg: "HS256", typ: "JWT" })}.${part(broker.person)}.${part("smoke")}`,
+      });
+    } else res.writeHead(404).end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return Object.assign(broker, { server, origin: `http://127.0.0.1:${server.address().port}` });
+}
+
 async function startOwnServer() {
   const env = {
     ...process.env,
@@ -172,6 +203,11 @@ async function startOwnServer() {
     XAI_API_KEY: "smoke-decoy-key-never-used",
     APERTURE_TEST_PASSWORD_ACCOUNTS: JSON.stringify(accounts),
     GROK_GATE_ORIGIN: gate.origin,
+    // Only the verified identity from the loopback gate below is staff on this test server.
+    APERTURE_ADMIN_OWNER_EMAILS: `grok-${stamp}@example.com`,
+    GROK_AUTH_ISSUER: broker.origin,
+    GROK_AUTH_CLIENT_ID: "smoke",
+    GROK_AUTH_CLIENT_SECRET: "smoke-client-secret",
     // So a person can save the stand-in model on this computer as their own endpoint.
     APERTURE_LOCAL_ENDPOINTS: "1",
   };
@@ -229,9 +265,15 @@ const accounts = process.env.APERTURE_TEST_PASSWORD_ACCOUNTS
         email: `smoke-${stamp}-2@example.com`,
         password: `smoke-${stamp}-password`,
       },
+      {
+        name: "Smoke three",
+        email: `smoke-${stamp}-3@example.com`,
+        password: `smoke-${stamp}-password`,
+      },
     ];
-const [visitor, other] = accounts;
+const [visitor, other, unconfirmed] = accounts;
 const gate = given ? null : await startGate();
+const broker = given ? null : await startBroker();
 const server = given ? null : await startOwnServer();
 const ownModel = given ? null : await startModelStandIn();
 const browser = await chromium.launch(testBrowserOptions());
@@ -765,6 +807,90 @@ try {
     await context.close();
   }
 
+  // An older password account adds Google from inside, which confirms its address.
+  if (broker && unconfirmed) {
+    const context = await profile(browser, { demoHost: true, phone: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    const google = page.getByRole("button", { name: /Google/ });
+    broker.person = { ...broker.person, sub: `g-${stamp}`, email: unconfirmed.email };
+
+    // The server makes its password accounts at the first sign-in with one, even a wrong one.
+    const wrong = await fetch(`${base}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: base },
+      body: JSON.stringify({ email: unconfirmed.email, password: "not the password" }),
+    });
+    check(wrong.status === 401, `a wrong password signs nobody in (${wrong.status})`);
+    await page.goto(`${base}/login`, { waitUntil: "networkidle" });
+    await google.click();
+    check(
+      await waitForText(page, /add Google in Settings, under Plan/, 15_000),
+      "Google does not join an unconfirmed password account, and /login says what to do",
+    );
+
+    await emailSignIn(page, unconfirmed);
+    await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
+    const confirm = page.getByRole("button", { name: "Confirm with Google" });
+    await confirm.waitFor({ timeout: 15_000 });
+    const box = await confirm.boundingBox();
+    check(
+      box.height >= 44 && (await pageOverflow(page)) === 0,
+      "Settings offers to confirm the address, on a phone too",
+    );
+    broker.person.email = "somebody-else@example.com";
+    await confirm.click();
+    check(
+      await waitForText(page, /That Google account has another address/, 15_000),
+      "another Google address is refused, and Settings says why",
+    );
+    broker.person.email = unconfirmed.email;
+    await confirm.click();
+    check(
+      await waitForText(page, /Your email is confirmed/, 15_000),
+      "Google with the same address confirms it",
+    );
+    await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
+    check((await confirm.count()) === 0, "a confirmed account is not asked again");
+
+    // Read the actual browser's session in a separate page in the same context.
+    // The editor can still navigate while it hydrates, and Playwright's request
+    // context omits Secure cookies on plain HTTP loopback even though Chromium
+    // sends them. The separate page keeps the real cookies and demo-host routing.
+    const session = async () => {
+      const sessionPage = await context.newPage();
+      try {
+        const response = await sessionPage.goto(`${base}/api/auth/get-session`);
+        return response?.ok() ? await response.json() : null;
+      } finally {
+        await sessionPage.close();
+      }
+    };
+    const original = await session();
+    await context.clearCookies();
+    await page.goto(`${base}/login`, { waitUntil: "networkidle" });
+    let authorizations = 0;
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.origin === broker.origin && url.pathname === "/api/auth/oauth2/authorize")
+        authorizations += 1;
+    });
+    await google.click();
+    await page.waitForURL(`${base}/app`, { timeout: 30_000 });
+    await page.locator("[data-project-start]").waitFor({ timeout: 30_000 });
+    const me = await session();
+    check(authorizations === 1, `Google starts one authorization (${authorizations})`);
+    check(
+      !!original?.user?.id &&
+        me?.user?.id === original.user.id &&
+        me.user.email === unconfirmed.email &&
+        me.user.name === unconfirmed.name,
+      "from then on Google signs in to the same account",
+    );
+    clean(errors, "adding Google to a password account");
+    await context.close();
+  }
+
   // 2. On the live site's host: sign in, Composer plays a recording, a paid plan is refused, the project is saved.
   {
     const context = await profile(browser, { demoHost: true });
@@ -870,6 +996,23 @@ try {
     }
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");
+    if (!given) {
+      check(
+        (
+          await page
+            .getByRole("navigation", { name: "Settings", exact: true })
+            .getByRole("link")
+            .allTextContents()
+        ).join(",") === "Models,Plan,Limits,Agents,Appearance" &&
+          (await page.getByRole("link", { name: "Admin", exact: true }).count()) === 0,
+        "an ordinary account has the five Settings links and no Admin entry",
+      );
+      await page.goto(`${base}/admin`, { waitUntil: "networkidle" });
+      check(
+        await page.getByRole("heading", { name: "Access denied", exact: true }).isVisible(),
+        "an ordinary account is still refused at /admin",
+      );
+    }
     clean(errors, "plans");
 
     // Connect an agent: a token made in Settings lets an MCP client check a change.
@@ -1431,6 +1574,29 @@ try {
       opened && !(await page.getByRole("button", { name: "Sign out" }).isVisible()),
       "a gate session offers no Sign out, which would only sign straight back in",
     );
+    await page.goto(`${base}/settings?tab=appearance`, { waitUntil: "networkidle" });
+    const settings = page.getByRole("navigation", { name: "Settings", exact: true });
+    const admin = settings.getByRole("link", { name: "Admin", exact: true });
+    await admin.waitFor({ timeout: 15_000 });
+    check(
+      (await settings.getByRole("link").allTextContents()).join(",") ===
+        "Models,Plan,Limits,Agents,Appearance,Admin" &&
+        (await page.getByRole("link", { name: "Admin", exact: true }).count()) === 1 &&
+        (await admin.getAttribute("href")) === "/admin",
+      "the verified staff account sees Admin only once, after Appearance in Settings",
+    );
+    await admin.click();
+    await page.waitForURL(/\/admin$/);
+    check(
+      await page
+        .getByRole("heading", { name: "Company console", exact: true })
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "the staff Settings link opens the administration console",
+    );
     clean(errors, "gate sign-in");
     await context.close();
   }
@@ -1440,6 +1606,7 @@ try {
   await browser.close();
   stopOwnServer(server);
   gate?.server.close();
+  broker?.server.close();
   ownModel?.close();
 }
 

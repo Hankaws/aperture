@@ -49,12 +49,25 @@ export function stagingConfiguration(env) {
   const id = env.APERTURE_STAGING_ID;
   if (!UUID.test(id ?? "")) throw new Error("APERTURE_STAGING_ID must be a lowercase UUID.");
   const bypass = env.APERTURE_STAGING_BYPASS;
+  const fullAcceptance = env.APERTURE_STAGING_FULL_ACCEPTANCE === "true";
+  const commit = env.APERTURE_STAGING_COMMIT || null;
+  const scheduleSecret = env.APERTURE_STAGING_SCHEDULE_SECRET || null;
+  if (fullAcceptance) {
+    assert(!local && site.protocol === "https:", "Full acceptance needs a hosted HTTPS site");
+    assert(/^[0-9a-f]{40}$/.test(commit ?? ""), "Full acceptance needs the exact candidate SHA");
+    assert(
+      bypass && scheduleSecret,
+      "Full acceptance needs protection bypass and schedule secrets",
+    );
+    assert(env.APERTURE_STAGING_NO_JOURNAL !== "true", "Full acceptance needs a deletion journal");
+  }
   return {
     base: site.origin,
     database: database.href,
     id,
-    commit: env.APERTURE_STAGING_COMMIT || null,
-    scheduleSecret: env.APERTURE_STAGING_SCHEDULE_SECRET || null,
+    commit,
+    scheduleSecret,
+    fullAcceptance,
     headers: bypass ? { "x-vercel-protection-bypass": bypass } : {},
   };
 }
@@ -178,7 +191,7 @@ export async function sessionCookie({ base, headers }, { email, password }) {
 }
 
 /** Waits for the site to be healthy, on a real database and on the expected commit. */
-export async function stagingReady({ base, commit, headers }, ms = 15 * 60_000) {
+export async function stagingReady({ base, commit, headers, fullAcceptance }, ms = 15 * 60_000) {
   let last;
   for (const end = Date.now() + ms; ;) {
     try {
@@ -188,7 +201,9 @@ export async function stagingReady({ base, commit, headers }, ms = 15 * 60_000) 
         signal: AbortSignal.timeout(15_000),
       });
       const body = await reply.json().catch(() => null);
-      const current = !commit || (body?.commit && commit.startsWith(body.commit));
+      const current = fullAcceptance
+        ? Boolean(commit && body?.commit === commit.slice(0, 12))
+        : !commit || (body?.commit && commit.startsWith(body.commit));
       if (reply.status === 200 && body?.ok && body.database.source === "neon" && current)
         return body;
       last = !body
@@ -203,11 +218,23 @@ export async function stagingReady({ base, commit, headers }, ms = 15 * 60_000) 
   }
 }
 
+/** Confirm the host itself denies an unauthenticated request, before any fixtures are created. */
+export async function requireProtectedSite(base) {
+  const reply = await fetch(`${base}/api/health`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(15_000),
+  });
+  assert(
+    [401, 403].includes(reply.status),
+    "Full acceptance site is not protected (expected HTTP 401 or 403 without bypass)",
+  );
+}
+
 /**
  * Connects, claims the database and hands over a client, and a way to open more
  * for holding a lock. All are closed afterwards.
  */
-export async function withStagingDatabase({ database, id }, run) {
+export async function withStagingDatabase({ database, id, fullAcceptance }, run) {
   const clients = [];
   const connect = async () => {
     const client = new pg.Client({
@@ -222,6 +249,12 @@ export async function withStagingDatabase({ database, id }, run) {
   };
   try {
     const client = await connect();
+    if (fullAcceptance) {
+      const { rows } = await client.query(
+        "select high_water from account_deletion_journal_binding",
+      );
+      assert(rows.length === 1, "Full acceptance requires a bound deletion journal");
+    }
     await claimStagingDatabase(client, id);
     return await run(client, connect);
   } finally {

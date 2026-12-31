@@ -367,6 +367,17 @@ async function sendButtonFits(page) {
  * deletion journal, and has to refuse to delete the account. With `existing`, the
  * first account already has a project.
  */
+export function deletionRefusal(text) {
+  if (text?.includes("Account deletion is temporarily unavailable"))
+    return "journal preflight refused";
+  if (text?.includes("Another billing operation is pending")) return "billing operation pending";
+  if (text?.includes("Could not confirm payment cancellation or finish account deletion"))
+    return "billing or purge could not finish";
+  if (text?.includes("You are signed out. Sign in again.")) return "session was not accepted";
+  if (text?.includes("This account cannot be deleted.")) return "account was not deletable";
+  return "unclassified request error";
+}
+
 export async function journey(
   browser,
   base,
@@ -541,7 +552,26 @@ export async function journey(
     console.log("Without a deletion journal, the account was refused deletion and kept whole.");
     return;
   }
-  await a.waitForURL(base + "/", { timeout: WAIT });
+  // A refused deletion shows an error toast and stays in Settings. Race the
+  // actual outcome, rather than turning a known refusal into a navigation
+  // timeout. Never print arbitrary toast text: a server/host error may include
+  // confidential details.
+  const outcome = await Promise.any([
+    a.waitForURL(base + "/", { timeout: WAIT }).then(() => "deleted"),
+    a
+      .locator('[data-sonner-toast][data-type="error"]')
+      .last()
+      .waitFor({ timeout: WAIT })
+      .then(async () => {
+        const text = await a
+          .locator('[data-sonner-toast][data-type="error"]')
+          .last()
+          .textContent({ timeout: 1000 })
+          .catch(() => null);
+        return deletionRefusal(text);
+      }),
+  ]).catch(() => "no deletion outcome observed");
+  assert.equal(outcome, "deleted", `Account deletion did not complete: ${outcome}.`);
   const signInAgain = () =>
     fetch(base + "/api/auth/sign-in/email", {
       method: "POST",

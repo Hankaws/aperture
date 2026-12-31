@@ -3,7 +3,7 @@ import test from "node:test";
 import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { withBillingOperation } from "../billing/operation-lock.ts";
-import { openDeletionJournal } from "./deletion-journal.server.ts";
+import { journalFailureCategory, openDeletionJournal } from "./deletion-journal.server.ts";
 import {
   journaledAccountDeletion,
   ownerDigest,
@@ -353,4 +353,20 @@ test("an independent durable authorization survives append response loss and pri
   } finally {
     await Promise.all([primary.close(), independent.close()]);
   }
+});
+
+test("journal failure diagnostics classify known codes without echoing driver details", () => {
+  for (const [code, category] of [
+    ["28P01", "authentication"],
+    ["42501", "permission"],
+    ["3D000", "database"],
+    ["ERR_TLS_CERT_ALTNAME_INVALID", "tls-verification"],
+    ["ENOTFOUND", "connection"],
+    ["57014", "query-cancelled"],
+    ["secret-value", "unclassified"],
+  ]) {
+    assert.equal(journalFailureCategory({ code, message: JOURNAL }), category);
+  }
+  assert.equal(journalFailureCategory(new Error(JOURNAL)), "unclassified");
+  assert.equal(journalFailureCategory(null), "unclassified");
 });

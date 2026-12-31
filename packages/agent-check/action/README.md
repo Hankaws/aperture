@@ -25,58 +25,58 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # the check compares against the pull request's base
+          persist-credentials: false # do not leave the checkout token in Git
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci # the tests need it: declared packages left uninstalled make Tests amber
       - uses: hankaws/aperture-agent-check@v1
+        with:
+          comment: false
 ```
 
 `@v1` follows the latest v1 release. To use a fixed version, replace it with the exact release tag, such as `hankaws/aperture-agent-check@v1.36`. For projects that use pnpm, Yarn, Bun, Python, Rust or Go, replace the dependency installation step with your project's own. See [which tests run](#which-tests-run).
 
 Make it a required check in the branch's protection rules, and a red check blocks the merge.
 
-**Use it on `pull_request`, not `pull_request_target`.** With tests on, it runs the pull request's code, as any test step does, and gives it what a `run:` step gets: not the action's inputs, so not `github-token`. Under `pull_request_target` that code would run with your repository's secrets.
+**Use it on `pull_request` with read-only permissions and no secrets.**
+Dependency installation and tests execute pull request code. Agent Check filters
+its child process environment but is not a security sandbox: code in the same
+runner job must not be given a writable repository token, PAT or other secrets.
+The checkout step above opts out of persisting its read token in Git. Keep
+untrusted code away from privileged `pull_request_target` and `workflow_run`
+jobs. See GitHub's [secure use guidance](https://docs.github.com/en/actions/reference/security/secure-use)
+and [workflow permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions).
 
 ### Permissions
 
-| Use                                         | Permissions                                 |
-| ------------------------------------------- | ------------------------------------------- |
-| Default checks, annotations and run summary | `contents: read`                            |
-| Optional PR comment (`comment: true`)       | `contents: read` and `pull-requests: write` |
-| Maintainer mode without comments            | `contents: read` and `pull-requests: read`  |
+| Use                                         | Permissions                                |
+| ------------------------------------------- | ------------------------------------------ |
+| Default checks, annotations and run summary | `contents: read`                           |
+| Maintainer mode without comments            | `contents: read` and `pull-requests: read` |
 
-Default checks use the built-in `GITHUB_TOKEN` and need no extra secrets.
+Default checks use the workflow's read-only `GITHUB_TOKEN` and need no extra secrets.
+Results appear as check status, annotations and the run summary. No comment is
+needed to block a merge. If you installed an earlier generated workflow that
+grants write permissions or enables comments, update it to the example above;
+upgrading the action alone does not change your repository's workflow.
 
-### The result on the pull request itself
+### Optional comments in trusted workflows only
 
-With `comment: true`, Agent Check keeps one comment on the pull request: the badge, the verdict and a line per check, updated in place on every push.
+The legacy `comment: true` input remains for workflows where the operator
+trusts **all** executed code, including dependency installation, tests and
+actions. It requires a token authorized to post PR comments; it is not a safe
+reason to grant write access to an untrusted PR job. Do not enable it in the
+workflow above. If you need comments for untrusted PRs, design and independently
+review a separate trusted reporting job that neither checks out nor executes PR
+code or untrusted artifacts; do not run this action under an elevated trigger
+to post comments.
 
-```yaml
-name: Aperture Agent Check
-on: pull_request
-
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci
-      - uses: hankaws/aperture-agent-check@v1
-        with:
-          comment: true
-```
-
-Without the permission, or on a pull request from a fork (whose token GitHub keeps read-only), the run says it could not post and the checks stand as they are.
+The action only attempts this optional comment for a verified same-repository
+`pull_request` event. A fork is skipped even if repository settings allow write
+tokens, and a missing or read-only token or rejected request leaves the checks
+and their exit status unchanged. Same-repository PRs are not inherently trusted;
+the event check is not a sandbox or permission boundary, and earlier steps in the same job could modify event data.
 
 Example result (shown without the badge and additional change details): when a change to `src/price.ts` adds a required `currency` argument but leaves an existing caller unchanged, Aperture reports:
 
@@ -119,7 +119,7 @@ All inputs are optional.
 | `working-directory` | repository root            | The project's folder in a monorepo.                                                                                    |
 | `baseline`          | `recompute`                | `cache` stores the base test result by commit and reuses it while that commit stays the base.                          |
 | `baseline-dir`      | `.aperture/check-baseline` | Where the cache is written, when `baseline` is `cache`.                                                                |
-| `comment`           | `false`                    | `true` keeps one comment on the pull request with the result.                                                          |
+| `comment`           | `false`                    | Trusted-workflow opt-in only; may update one comment on a verified same-repository pull request.                                                          |
 | `github-token`      | the workflow's token       | What the comment is posted with, and what maintainer mode uses to list other open pull requests.                       |
 | `check-registry`    | `true`                     | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
 | `mode`              | off                        | `maintainer` turns on the opt-in reviews below. Each one can also be set in `.aperture/checks.json`.                   |
@@ -194,7 +194,7 @@ npx aperture-agent-check check --base origin/main
 
 ## What leaves the runner
 
-With `check-registry` on (the default), the action looks up each newly added package name on the public npm registry. It sends only the package name, never your code or the rest of the change. Turn it off with `check-registry: false`. With `comment: true`, one comment goes to GitHub's own API with the workflow's token, and nowhere else. With `mode: maintainer` (or the same setting in `.aperture/checks.json`), the Action lists other open pull requests in this repository, read-only, with that token, and only when the duplicate review is on. Nothing else leaves the step: no account. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.
+With `check-registry` on (the default), the action looks up each newly added package name on the public npm registry. It sends only the package name, never your code or the rest of the change. Turn it off with `check-registry: false`. With the legacy trusted-only `comment: true` option, a verified same-repository PR may get one comment through GitHub's own API. The default workflow posts none. With `mode: maintainer` (or the same setting in `.aperture/checks.json`), the Action lists other open pull requests in this repository, read-only, with that token, and only when the duplicate review is on. Agent Check itself needs no Aperture account. Your install and test commands run as ordinary runner code and may make their own network requests; this action does not sandbox them. The badge is a picture GitHub loads from aperturesais.grok.me when someone views the page, through GitHub's image proxy; the runner sends nothing for it.
 
 ## What it does not do
 

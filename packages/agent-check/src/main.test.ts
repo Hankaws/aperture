@@ -21,6 +21,7 @@ import {
   checkWithRegistry,
   main,
   parseOptions,
+  pendingComment,
   type Options,
 } from "./main.ts";
 import { annotationsFor, commentMarkdown, summaryMarkdown, workflowCommands } from "./report.ts";
@@ -1906,4 +1907,83 @@ test("maintainer mode and the registry lookup together: both rows stand", async 
   assert.equal(safetyRow?.status, "fail", safetyRow?.detail);
   assert.equal(result.rows.find((row) => row.id === "maintainer")?.status, "warn");
   assert.equal(result.verdict, "red");
+});
+
+test("legacy comments never contact GitHub for forks or privileged events, and refusals leave red checks red", async (t) => {
+  const dir = repo(shop, {
+    "src/cart.ts":
+      'import { formatPrice } from "./prices";\nexport const label = formatPrice(1);\n',
+  });
+  const out = mkdtempSync(join(tmpdir(), "agent-check-comment-run-"));
+  t.after(() => {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const event = join(out, "event.json");
+  const summary = join(out, "summary.md");
+  const output = join(out, "output.txt");
+  const identity = { id: 42, full_name: "acme/shop" };
+  const pr = { number: 7, head: { repo: identity }, base: { repo: identity } };
+  const calls: string[] = [];
+  const printed: string[] = [];
+  let deny = true;
+  t.mock.method(console, "log", (line: string) => printed.push(line));
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    calls.push(method);
+    if (method === "GET") return Response.json([]);
+    return Response.json({}, { status: deny ? 403 : 201 });
+  });
+  const exercise = async (
+    payload: unknown,
+    eventName: string,
+    comment: "true" | "false",
+    expectedCalls: string[],
+  ) => {
+    writeFileSync(event, JSON.stringify(payload));
+    writeFileSync(summary, "");
+    writeFileSync(output, "");
+    calls.length = 0;
+    printed.length = 0;
+    const code = await main(["--cwd", dir, "--base", "main", "--no-tests", "--no-registry"], {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: eventName,
+      GITHUB_REPOSITORY: identity.full_name,
+      GITHUB_EVENT_PATH: event,
+      GITHUB_STEP_SUMMARY: summary,
+      GITHUB_OUTPUT: output,
+      INPUT_COMMENT: comment,
+      "INPUT_GITHUB-TOKEN": "fixture-token",
+    });
+    await pendingComment;
+    assert.equal(code, 1);
+    assert.equal(readFileSync(output, "utf8"), "verdict=red\n");
+    assert.match(readFileSync(summary, "utf8"), /checks red/);
+    assert.deepEqual(calls, expectedCalls);
+    assert(!printed.join("\n").includes("fixture-token"));
+  };
+  await exercise({ repository: identity, pull_request: pr }, "pull_request", "false", []);
+  await exercise(
+    {
+      repository: identity,
+      pull_request: { ...pr, head: { repo: { id: 43, full_name: "fork/shop" } } },
+    },
+    "pull_request",
+    "true",
+    [],
+  );
+  assert.match(printed.join("\n"), /not a verified same-repository/);
+  await exercise({ repository: identity, pull_request: pr }, "pull_request_target", "true", []);
+  await exercise({ repository: identity, pull_request: pr }, "workflow_run", "true", []);
+  await exercise({ repository: identity, pull_request: pr }, "pull_request", "true", [
+    "GET",
+    "POST",
+  ]);
+  assert.match(printed.join("\n"), /checks above are unaffected/);
+  deny = false;
+  await exercise({ repository: identity, pull_request: pr }, "pull_request", "true", [
+    "GET",
+    "POST",
+  ]);
+  assert.match(printed.join("\n"), /Comment: created on #7/);
 });

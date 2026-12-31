@@ -283,7 +283,7 @@ export async function installAgentCheck(data: Input, call: Call): Promise<OpenAg
       title: "Check every pull request with Aperture",
       head: AGENT_CHECK_BRANCH,
       base: branch,
-      body: "Adds Aperture Agent Check. Each pull request gets a check result, with one comment when the workflow token can post it.\n\nOpened from Aperture.",
+      body: "Adds Aperture Agent Check. Each pull request gets annotations and a check result in the run summary, with a read-only workflow token.\n\nOpened from Aperture.",
     });
     if (pr.status === 201) {
       return (

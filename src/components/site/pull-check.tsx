@@ -753,7 +753,7 @@ function AddAgentCheck({
         Check every new change in {pull.owner}/{pull.repo}
       </p>
       <p className="mt-1 text-sm text-pretty text-muted">
-        Each pull request gets a check result, with a comment when GitHub permits it.{" "}
+        Each pull request gets annotations and a run summary, with read-only repository access.{" "}
         {installNote(install)}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">

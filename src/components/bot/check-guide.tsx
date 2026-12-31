@@ -68,7 +68,7 @@ const INPUTS: Array<[name: string, fallback: string, what: string]> = [
   [
     "comment",
     "false",
-    "true keeps one comment on the pull request: a Checked by Aperture badge, the verdict and a line per check, updated on every push. Needs pull-requests: write.",
+    "Legacy opt-in: true can update one comment on a verified same-repository pull_request event. Only use with trusted code; never give a job running untrusted PR code write access. Forks and refused comments leave the checks unchanged.",
   ],
   [
     "github-token",
@@ -135,7 +135,7 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
         <section className="rounded-2xl border border-border bg-surface p-5">
           <p className="text-xs font-medium tracking-[0.14em] text-subtle uppercase">On its own</p>
           <p className="mt-2 text-sm text-pretty text-muted">
-            One workflow step, no bot and no token. A red check marks the line in the pull request
+            One workflow step, no bot or extra token. A red check marks the line in the pull request
             and fails the step: make it a required check, and red blocks the merge.
           </p>
           <a
@@ -154,6 +154,11 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
       <div className="mt-3">
         <CopyBlock title=".github/workflows/aperture-agent-check.yml">{WORKFLOW}</CopyBlock>
       </div>
+      <p className="mt-3 text-sm text-pretty text-muted">
+        This workflow uses a read-only token, does not keep the checkout credential in Git, and
+        leaves results in Checks and the run summary. Update older workflows that grant write
+        access. Never give untrusted pull request code write permissions or secrets.
+      </p>
 
       <h3 className="mt-14 text-xl font-medium tracking-tight">What it checks</h3>
       <ul className="mt-3 space-y-3">
@@ -249,13 +254,14 @@ export function CheckGuide({ children }: { children?: ReactNode }) {
         looks up each newly added package name on the public npm registry. It sends only the package
         name, never the project&apos;s code. Turn it off with{" "}
         <span className="font-mono text-xs">check-registry: false</span>. With{" "}
-        <span className="font-mono text-xs">comment</span> on, one comment goes to GitHub&apos;s own
-        API with the workflow&apos;s token, and nowhere else. With tests on, it runs the pull
-        request&apos;s code, as any test step does, so use it on{" "}
-        <span className="font-mono text-xs">pull_request</span>, never{" "}
-        <span className="font-mono text-xs">pull_request_target</span>, where that code would run
-        with your repository&apos;s secrets. The bot checks only pull requests from branches of the
-        repository itself, never a fork&apos;s.
+        <span className="font-mono text-xs">comment</span> on in a trusted workflow, a
+        same-repository comment may go to GitHub&apos;s API. With tests on, the action runs pull
+        request code, as any test step does. It is not a sandbox. Use{" "}
+        <span className="font-mono text-xs">pull_request</span> with read-only permissions and no
+        secrets; never run untrusted code under{" "}
+        <span className="font-mono text-xs">pull_request_target</span> or{" "}
+        <span className="font-mono text-xs">workflow_run</span> with elevated permissions. The bot
+        checks only pull requests from branches of the repository itself, never a fork&apos;s.
       </p>
 
       <h3 className="mt-14 text-xl font-medium tracking-tight">How good is it</h3>

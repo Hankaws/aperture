@@ -82,11 +82,11 @@ export function agentCheckWorkflow(install: Install = NPM_LOCKED): string {
     "    runs-on: ubuntu-latest",
     "    permissions:",
     "      contents: read",
-    "      pull-requests: write # for the one comment with the result",
     "    steps:",
     "      - uses: actions/checkout@v4",
     "        with:",
     "          fetch-depth: 0 # it compares against the pull request's base",
+    "          persist-credentials: false # do not leave the checkout token in git",
   ];
   if (install) {
     lines.push(
@@ -98,7 +98,7 @@ export function agentCheckWorkflow(install: Install = NPM_LOCKED): string {
   }
   lines.push(`      - uses: ${ACTION_USES}`, "        with:");
   if (!install) lines.push("          run-tests: false # no package.json at the root to test with");
-  lines.push("          comment: true # one comment on the pull request, updated on each push");
+  lines.push("          comment: false # results stay in Checks and the run summary");
   return lines.join("\n");
 }
 

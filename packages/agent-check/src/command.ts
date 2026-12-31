@@ -34,7 +34,7 @@ Options:
   --baseline-dir <dir>
   --adapter <name>          hook only: claude, cursor, codex or copilot
   --mode maintainer         Also run the opt-in maintainer reviews (amber, never red)
-  --comment                 GitHub Action: keep one comment on the pull request
+  --comment                 GitHub Action: legacy trusted-workflow comment opt-in
 
 Exit codes:
   0  clear, or red with --fail-on never

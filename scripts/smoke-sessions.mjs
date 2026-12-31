@@ -74,7 +74,7 @@ async function savedFromBoth(first, base) {
 
 /**
  * A folder takes the project's place. What was typed a moment before is saved first, and the person
- * reads beforehand what goes for good: nothing here, and the last words while no save gets through.
+ * reads beforehand who keeps it: the account, or this browser while no save gets through.
  */
 async function replacedWithoutLoss(page, project) {
   const folder = mkdtempSync(join(tmpdir(), "another-project-"));
@@ -90,7 +90,9 @@ async function replacedWithoutLoss(page, project) {
   try {
     await page.route("**/_serverFn/**", (route) => route.abort("connectionfailed"));
     await typed("cut off ");
-    await asks.getByText("Your last changes are not in your account, so they go.").waitFor();
+    await asks
+      .getByText("It stays in this browser. The Open project menu lists the last three.")
+      .waitFor();
     await asks.getByRole("button", { name: "Download it", exact: true }).waitFor();
     await choose("Keep this project");
     await page.unroute("**/_serverFn/**");

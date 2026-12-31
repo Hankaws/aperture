@@ -36,8 +36,10 @@ export const deleteAccount = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, error: "Account deletion is temporarily unavailable. Contact support." };
     }
+    let stage: "billing-claim" | "billing-settlement" | "journaled-purge" = "billing-claim";
     try {
       await withBillingOperation(sql, userId, "delete", async (operation) => {
+        stage = "billing-settlement";
         const [billing] = await sql<{
           billing_checkout_txn: string | null;
           billing_subscription_id: string | null;
@@ -69,6 +71,7 @@ export const deleteAccount = createServerFn({ method: "POST" })
             },
           });
         }
+        stage = "journaled-purge";
         await journaledAccountDeletion(sql, journal, userId, operation, async (jobs) => {
           if (!jobs.length) return;
           try {
@@ -82,6 +85,7 @@ export const deleteAccount = createServerFn({ method: "POST" })
         });
       });
     } catch (error) {
+      console.warn("[account] deletion stopped:", stage);
       return {
         ok: false,
         error:

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fixtureAccounts, previewEnvironment, previewAnnounced } from "./smoke-projects.mjs";
+import {
+  deletionRefusal,
+  fixtureAccounts,
+  previewEnvironment,
+  previewAnnounced,
+} from "./smoke-projects.mjs";
 
 test("project acceptance uses only newly generated local account credentials", () => {
   const first = fixtureAccounts();
@@ -68,4 +73,21 @@ test("preview readiness accepts ANSI-colored Vite output only for the chosen exa
   assert(!previewAnnounced(log, 4568));
   assert(!previewAnnounced(log, 45686));
   assert(!previewAnnounced("http://another.test:45685/", 45685));
+});
+
+test("deletion refusal diagnostics never expose arbitrary server text", () => {
+  assert.equal(
+    deletionRefusal("Account deletion is temporarily unavailable. Contact support."),
+    "journal preflight refused",
+  );
+  assert.equal(
+    deletionRefusal("Another billing operation is pending."),
+    "billing operation pending",
+  );
+  assert.equal(
+    deletionRefusal("Could not confirm payment cancellation or finish account deletion."),
+    "billing or purge could not finish",
+  );
+  assert.equal(deletionRefusal("You are signed out. Sign in again."), "session was not accepted");
+  assert.equal(deletionRefusal("secret-value"), "unclassified request error");
 });

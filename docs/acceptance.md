@@ -92,3 +92,17 @@ The initial run cannot pass until the journal is bound.
 - Preserve CI and acceptance evidence for the exact candidate commit. Do
   not publish to production before all required checks pass; production
   PostgreSQL engine upgrades require a separate migration/rollback plan.
+
+## If deletion is refused
+
+Do not weaken journal requirements or retry a possibly fenced account.
+The browser test reports a fixed, non-sensitive refusal category. In the
+acceptance deployment's server logs, look for `[account] deletion journal
+preflight failed:` followed by configuration, primary-binding, connect or
+probe and a fixed error category. Verify the journal connection URL has
+exactly `sslmode=verify-full` (no additional parameters), separate host and
+correct bound identity, and the writer has schema USAGE plus the two
+required function EXECUTE grants. Keep verified TLS; never copy driver error
+details or connection secrets into an issue. A later billing or purge
+failure requires checking the durable claim, fence and journal before any
+retry. Do not publish until the acceptance run passes.

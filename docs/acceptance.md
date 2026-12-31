@@ -77,6 +77,10 @@ The initial run cannot pass until the journal is bound.
 
 - The protected site serves the candidate's exact twelve-character commit
   prefix, with a real database, and denies unauthenticated health requests.
+  A 401 or 403 is accepted; Vercel Authentication may instead return a 302
+  to its HTTPS `vercel.com/sso-api` endpoint with the exact health URL and
+  a single 64-hex-character nonce. The test validates this redirect without
+  following it, and rejects all other redirects and publicly accessible health.
 - PostgreSQL app source, disposable restore and dump/restore tools match
   the selected major. Full acceptance requires schedule and bypass secrets,
   a bound deletion journal, and a staging-marked database with no real users.

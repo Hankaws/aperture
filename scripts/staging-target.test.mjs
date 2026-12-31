@@ -186,3 +186,68 @@ test("strict readiness needs the actual twelve-character commit and protection r
   anonymousStatus = 401;
   await requireProtectedSite(base);
 });
+
+test("protection accepts only the exact Vercel authentication redirect without following it", async (t) => {
+  let status = 302;
+  let location;
+  let requests = 0;
+  const site = createServer((req, res) => {
+    requests++;
+    assert.equal(req.url, "/api/health");
+    assert.equal(req.headers["x-vercel-protection-bypass"], undefined);
+    res.writeHead(status, location ? { location } : {}).end();
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  t.after(() => site.close());
+  const base = `http://127.0.0.1:${site.address().port}`;
+  const target = encodeURIComponent(`${base}/api/health`);
+  const nonce = "a".repeat(64);
+  const auth = `https://vercel.com/sso-api?url=${target}&nonce=${nonce}`;
+  for (location of [auth, `https://vercel.com/sso-api?nonce=${nonce}&url=${target}`])
+    await requireProtectedSite(base);
+  for (status of [401, 403]) {
+    location = undefined;
+    await requireProtectedSite(base);
+  }
+  for (status of [200, 204, 301, 303, 307, 308, 500]) {
+    location = auth;
+    await assert.rejects(requireProtectedSite(base), /not protected/);
+  }
+  status = 302;
+  for (location of [
+    undefined,
+    "https://vercel.com/sso-api",
+    auth.replace("https:", "http:"),
+    auth.replace("vercel.com", "vercel.com:443"),
+    auth.replace("vercel.com", "vercel.com:444"),
+    auth.replace("vercel.com", "vercel.com.example.test"),
+    auth.replace("vercel.com", "name@vercel.com"),
+    auth.replace("vercel.com", "vercel.com@other.example"),
+    auth.replace("vercel.com", "VERCEL.COM"),
+    auth.replace("/sso-api", "/other"),
+    auth.replace("/sso-api", "/other/../sso-api"),
+    auth.replace("/sso-api", "/%73so-api"),
+    auth.replace(target, encodeURIComponent(`${base}/other`)),
+    auth.replace(target, encodeURIComponent(`${base}/api/health?extra=1`)),
+    auth.replace(target, encodeURIComponent("https://different.example/api/health")),
+    auth.replace(nonce, ""),
+    auth.replace(nonce, "a".repeat(63)),
+    auth.replace(nonce, "z".repeat(64)),
+    auth + "#",
+    auth + "#extra",
+    auth + "&",
+    auth + "&redirect=https%3A%2F%2Fother.example",
+    auth + "&nonce=" + nonce,
+    auth + "&url=" + target,
+    auth + "&%75rl=" + target,
+  ]) {
+    const before = requests;
+    await assert.rejects(requireProtectedSite(base), (error) => {
+      assert.match(error.message, /not protected.*HTTP 302/);
+      assert(!error.message.includes(nonce));
+      assert(!error.message.includes(target));
+      return true;
+    });
+    assert.equal(requests, before + 1, "Redirect must not be followed");
+  }
+});

@@ -218,15 +218,42 @@ export async function stagingReady({ base, commit, headers, fullAcceptance }, ms
   }
 }
 
+/** Vercel Authentication redirects to its SSO endpoint, not the site's public health page. */
+function vercelAuthenticationRedirect(location, requested) {
+  // Check the literal prefix before URL normalization: default ports, dot
+  // segments, alternate spellings, and userinfo must not be accepted.
+  if (
+    !location?.startsWith("https://vercel.com/sso-api?") ||
+    location.includes("#") ||
+    /\s/.test(location)
+  )
+    return false;
+  const redirect = parse(location);
+  if (!redirect) return false;
+  const parameters = [...redirect.searchParams];
+  // Reject even encoded duplicate names and empty extra query segments.
+  return (
+    location.slice(location.indexOf("?") + 1).split("&").length === 2 &&
+    parameters.length === 2 &&
+    redirect.searchParams.getAll("url").length === 1 &&
+    redirect.searchParams.get("url") === requested &&
+    redirect.searchParams.getAll("nonce").length === 1 &&
+    /^[0-9a-f]{64}$/i.test(redirect.searchParams.get("nonce") ?? "")
+  );
+}
+
 /** Confirm the host itself denies an unauthenticated request, before any fixtures are created. */
 export async function requireProtectedSite(base) {
-  const reply = await fetch(`${base}/api/health`, {
+  const requested = `${base}/api/health`;
+  const reply = await fetch(requested, {
     redirect: "manual",
     signal: AbortSignal.timeout(15_000),
   });
   assert(
-    [401, 403].includes(reply.status),
-    "Full acceptance site is not protected (expected HTTP 401 or 403 without bypass)",
+    [401, 403].includes(reply.status) ||
+      (reply.status === 302 &&
+        vercelAuthenticationRedirect(reply.headers.get("location"), requested)),
+    `Full acceptance site is not protected (HTTP ${reply.status}; expected HTTP 401, 403 or verified Vercel authentication redirect without bypass)`,
   );
 }
 

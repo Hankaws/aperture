@@ -71,7 +71,7 @@ function setBearerToken(token: string | null): void {
  * host, where a full-page redirect to the broker can't work — so sign-in uses a
  * popup there and a normal redirect everywhere else.
  */
-function inLivePreview(): boolean {
+export function inLivePreview(): boolean {
   return typeof window !== "undefined" && window.location.hostname.endsWith(".grok-sandbox.com");
 }
 
@@ -148,6 +148,24 @@ export async function signIn(
     callbackURL,
     errorCallbackURL,
   });
+  if (error) throw new Error(signInProblem(error));
+  if (data?.url) window.location.href = data.url;
+}
+
+/**
+ * Add Google to the account that is signed in, and come back to Settings. The session stays: Better
+ * Auth joins the two only while it lasts, and only for the same address (`./confirm-email`).
+ */
+export async function addGoogle(provider: string): Promise<void> {
+  const { data, error } = await authClient
+    .linkSocial({
+      provider,
+      callbackURL: "/settings?tab=plan&google=added",
+      errorCallbackURL: "/settings?tab=plan",
+      // The client would go there as well, and one of the two would be cut off.
+      disableRedirect: true,
+    })
+    .catch((reason: unknown) => ({ data: null, error: reason }));
   if (error) throw new Error(signInProblem(error));
   if (data?.url) window.location.href = data.url;
 }

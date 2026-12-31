@@ -133,6 +133,56 @@ export function pullFromEvent(eventPath: string | undefined, repository?: string
   }
 }
 
+/** Commenting is a trusted-workflow opt-in; never attempt it on forks or other events. */
+export function commentPullFromEvent(env: NodeJS.ProcessEnv): PullRef | null {
+  if (
+    env.GITHUB_ACTIONS !== "true" ||
+    env.GITHUB_EVENT_NAME !== "pull_request" ||
+    !env.GITHUB_EVENT_PATH ||
+    !env.GITHUB_REPOSITORY
+  )
+    return null;
+  try {
+    const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")) as {
+      pull_request?: {
+        number?: number;
+        head?: { repo?: { id?: number; full_name?: string } };
+        base?: { repo?: { id?: number; full_name?: string } };
+      };
+      repository?: { id?: number; full_name?: string };
+    };
+    const repo = event.repository;
+    const pr = event.pull_request;
+    const number = pr?.number;
+    const fullName = repo?.full_name;
+    const id = repo?.id;
+    if (
+      typeof number !== "number" ||
+      !Number.isSafeInteger(number) ||
+      number < 1 ||
+      typeof fullName !== "string" ||
+      !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(fullName) ||
+      fullName.split("/").some((part) => part === "." || part === "..") ||
+      fullName.toLowerCase() !== env.GITHUB_REPOSITORY.toLowerCase() ||
+      typeof id !== "number" ||
+      !Number.isSafeInteger(id) ||
+      id < 1
+    )
+      return null;
+    for (const identity of [pr?.base?.repo, pr?.head?.repo]) {
+      if (
+        identity?.id !== id ||
+        typeof identity.full_name !== "string" ||
+        identity.full_name.toLowerCase() !== fullName.toLowerCase()
+      )
+        return null;
+    }
+    return { repo: fullName, number };
+  } catch {
+    return null;
+  }
+}
+
 /** The pull request's title, body and author, for maintainer mode. A push has none. */
 export function pullContextFromEvent(
   eventPath: string | undefined,
@@ -607,6 +657,9 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
   pendingComment = null;
   let options: Options;
   let result: Result;
+  // Read comment eligibility before any project scripts run. This is a
+  // conservative behavior check, not a sandbox for untrusted code.
+  const commentTarget = commentPullFromEvent(env);
   try {
     options = parseOptions(argv, env);
     const ctx = pullContextFromEvent(env.GITHUB_EVENT_PATH, env.GITHUB_REPOSITORY);
@@ -660,23 +713,35 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv): Promise<numb
   }
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `verdict=${result.verdict}\n`);
   if (options.comment && result.rows.length > 0) {
-    if (!pull) console.log("Comment: not posted, this run is not for a pull request.");
-    else if (!options.token)
+    if (!commentTarget)
       console.log(
-        'Comment: not posted, no token. Pass "github-token" (the default is the workflow\'s own).',
+        "Comment: not posted, this is not a verified same-repository pull_request event. The checks above are unaffected.",
       );
+    else if (!options.token)
+      console.log("Comment: not posted, no token. The checks above are unaffected.");
     else {
       const runUrl =
         env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID
           ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`
           : null;
       pendingComment = upsertComment(
-        { api: env.GITHUB_API_URL ?? "https://api.github.com", token: options.token, ...pull },
-        commentMarkdown(result.rows, result.meta, pull, runUrl),
+        {
+          api: env.GITHUB_API_URL ?? "https://api.github.com",
+          token: options.token,
+          ...commentTarget,
+        },
+        commentMarkdown(
+          result.rows,
+          result.meta,
+          env.GITHUB_SERVER_URL
+            ? { ...commentTarget, server: env.GITHUB_SERVER_URL }
+            : commentTarget,
+          runUrl,
+        ),
       ).then((outcome) =>
         console.log(
           outcome.ok
-            ? `Comment: ${outcome.action} on #${pull.number}.`
+            ? `Comment: ${outcome.action} on #${commentTarget.number}.`
             : `Comment: ${outcome.note}`,
         ),
       );

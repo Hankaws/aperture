@@ -17,23 +17,23 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write # for the one comment with the result
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # it compares against the pull request's base
+          persist-credentials: false # do not leave the checkout token in git
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci # for the tests, and your packages' real types
       - uses: hankaws/aperture-agent-check@v1
         with:
-          comment: true # one comment on the pull request, updated on each push`;
+          comment: false # results stay in Checks and the run summary`;
 
 test("the default workflow is the npm one, on the action's newest release", () => {
   assert.equal(agentCheckWorkflow(), NPM);
   assert.equal(agentCheckWorkflow({ manager: "npm", locked: true }), NPM);
-  // `comment` is an input from v1.10 on: a pinned older tag would ignore it.
+  // The safe workflow tracks the supported major release.
   assert.doesNotMatch(agentCheckWorkflow(), /aperture-agent-check@v1\.\d/);
 });
 
@@ -67,7 +67,7 @@ test("the install steps follow the repository's package manager", () => {
     "- uses: actions/checkout@v4",
     "- uses: hankaws/aperture-agent-check@v1",
   ]);
-  assert.match(bare, /\n {10}run-tests: false #[^\n]*\n {10}comment: true #/);
+  assert.match(bare, /\n {10}run-tests: false #[^\n]*\n {10}comment: false #/);
 });
 
 test("every line of every workflow is indented in steps of two spaces, with no tabs", () => {
@@ -124,9 +124,7 @@ test("the link opens GitHub's new-file page on the branch, with the workflow fil
   // The path is the file's name there, so the text starts at `name:` and ends with a newline.
   const value = parsed.searchParams.get("value")!;
   assert.ok(value.startsWith("name: Aperture Agent Check\n"), value);
-  assert.ok(
-    value.endsWith("comment: true # one comment on the pull request, updated on each push\n"),
-  );
+  assert.ok(value.endsWith("comment: false # results stay in Checks and the run summary\n"));
   assert.equal(`# ${AGENT_CHECK_WORKFLOW_PATH}\n${value}`, `${workflow}\n`);
   // A branch with a slash keeps it as a path; one with a character that needs escaping is escaped.
   assert.equal(
@@ -137,4 +135,26 @@ test("the link opens GitHub's new-file page on the branch, with the workflow fil
   assert.equal(installUrl({ owner: "a", repo: "b" }, null, workflow), null);
   for (const bad of ["", "../x", "a//b", "/main", "main/", "a b", "a?b", "a#b", "x@{1}"])
     assert.equal(installUrl({ owner: "a", repo: "b" }, bad, workflow), null, bad);
+});
+
+test("every generated workflow is read-only and never keeps checkout credentials or passes a token", () => {
+  for (const install of [
+    null,
+    ...(["npm", "pnpm", "yarn", "bun"] as const).flatMap((manager) =>
+      [true, false].map((locked) => ({ manager, locked })),
+    ),
+  ]) {
+    const workflow = agentCheckWorkflow(install);
+    assert.match(workflow, /^on: pull_request$/m);
+    assert.match(workflow, /permissions:\n {6}contents: read\n {4}steps:/);
+    assert.match(
+      workflow,
+      /actions\/checkout@v4\n {8}with:\n {10}fetch-depth: 0[^\n]*\n {10}persist-credentials: false/,
+    );
+    assert.match(workflow, /comment: false/);
+    assert.doesNotMatch(
+      workflow,
+      /pull-requests: write|contents: write|write-all|pull_request_target|workflow_run|github-token:|secrets\./,
+    );
+  }
 });

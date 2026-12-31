@@ -9,6 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Agent Check workflows use read-only access by default.** The setup workflow no longer requests comment write access or keeps checkout credentials in Git. Results remain in Checks and the run summary; legacy trusted-only comments skip forks and never reveal transport error details. Update older installed workflows to use the new defaults.
 - **Agent Check setup never reuses an unrelated branch.** It verifies the exact workflow-only change and matching pull request before reusing a setup branch, leaves existing workflow files untouched, and offers manual setup when GitHub cannot confirm the change. ([#842](https://github.com/Hankaws/aperture/pull/842))
 
 ## 0.59.0 - 2026-12-31

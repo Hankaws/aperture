@@ -4,8 +4,8 @@
  * by someone of the repository, and updated in place, so a pull request pushed
  * ten times still has one. With `comment: true` it
  * is posted through GitHub's own API with the workflow's token, and it never
- * fails the run: without `pull-requests: write`, or on a
- * fork's pull request, it says how to turn it on and the checks stand.
+ * fails the run: when GitHub refuses, the checks stand. The action only
+ * attempts this for an explicit trusted-workflow opt-in on a same-repository PR.
  */
 import { COMMENT_MARKER } from "./report.ts";
 
@@ -45,7 +45,7 @@ function isOurs(comment: Comment): boolean {
 /** What to tell the person when GitHub refused, in a line they can act on. */
 export function refusalNote(status: number): string {
   if (status === 403 || status === 404)
-    return "Not posted: the workflow's token cannot write to the pull request. Add \"permissions: pull-requests: write\" to the job (a fork's pull request never can). The checks above are unaffected.";
+    return "Not posted: the workflow's token cannot write to the pull request. The checks above are unaffected; keep untrusted PR jobs read-only.";
   if (status === 401)
     return "Not posted: GitHub did not accept the token. The checks above are unaffected.";
   return `Not posted: GitHub answered ${status}. The checks above are unaffected.`;
@@ -88,10 +88,10 @@ export async function upsertComment(
         });
     if (!res.ok) return { ok: false, note: refusalNote(res.status) };
     return { ok: true, action: existing ? "updated" : "created" };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
-      note: `Not posted: ${error instanceof Error ? error.message : String(error)}. The checks above are unaffected.`,
+      note: "Not posted: could not reach GitHub or read its response. The checks above are unaffected.",
     };
   }
 }

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { CheckRow } from "../../../src/lib/workspace/checks.ts";
 import { refusalNote, upsertComment } from "./comment.ts";
-import { parseOptions, pullFromEvent } from "./main.ts";
+import { commentPullFromEvent, parseOptions, pullFromEvent } from "./main.ts";
 import {
   badgeMarkdown,
   checkLink,
@@ -218,18 +218,47 @@ test("only a comment the check can have posted is updated: anyone can write its 
   }
 });
 
-test("a refusal or a network failure says how to fix it and never throws", async () => {
+test("a refusal or a network failure keeps checks unchanged and never exposes details", async () => {
   const refused = fakeGithub([], 403);
   const outcome = await upsertComment(target, "x", refused.impl);
   assert.equal(outcome.ok, false);
-  assert.match(!outcome.ok ? outcome.note : "", /permissions: pull-requests: write/);
+  assert.match(!outcome.ok ? outcome.note : "", /keep untrusted PR jobs read-only/);
   assert.match(refusalNote(401), /did not accept the token/);
   const down = (async () => {
-    throw new Error("getaddrinfo ENOTFOUND api.github.com");
+    throw new Error("private-marker-must-not-appear");
   }) as unknown as typeof fetch;
   const failed = await upsertComment(target, "x", down);
   assert.deepEqual(failed, {
     ok: false,
-    note: "Not posted: getaddrinfo ENOTFOUND api.github.com. The checks above are unaffected.",
+    note: "Not posted: could not reach GitHub or read its response. The checks above are unaffected.",
   });
+});
+
+test("optional comments require explicit same-repo pull_request identity", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agent-check-comment-event-"));
+  const event = join(dir, "event.json");
+  const identity = { id: 42, full_name: "acme/shop" };
+  const pr = { number: 42, head: { repo: identity }, base: { repo: identity } };
+  const env = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_REPOSITORY: "acme/shop",
+    GITHUB_EVENT_PATH: event,
+  };
+  writeFileSync(event, JSON.stringify({ repository: identity, pull_request: pr }));
+  assert.deepEqual(commentPullFromEvent(env), pull);
+  for (const name of ["pull_request_target", "workflow_run", "push", ""]) {
+    assert.equal(commentPullFromEvent({ ...env, GITHUB_EVENT_NAME: name }), null);
+  }
+  for (const changed of [
+    { ...pr, head: { repo: { id: 43, full_name: "fork/shop" } } },
+    { ...pr, head: { repo: { ...identity, id: 43 } } },
+    { ...pr, head: {} },
+    { ...pr, base: { repo: { ...identity, full_name: "other/shop" } } },
+    { ...pr, number: -1 },
+  ]) {
+    writeFileSync(event, JSON.stringify({ repository: identity, pull_request: changed }));
+    assert.equal(commentPullFromEvent(env), null);
+  }
+  assert.equal(commentPullFromEvent({ ...env, GITHUB_REPOSITORY: "" }), null);
 });

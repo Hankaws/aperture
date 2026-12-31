@@ -13,6 +13,8 @@ release notes are every line from there down to the previous version.
 
 ### Changed
 
+- **Aperture team-bot roles use new native focus presets.** The eight familiar role choices now offer Aperture-specific instructions grounded in read-only evidence and task proposals. Existing saved bot focuses are unchanged, and earlier third-party attribution remains.
+
 - **Admin is in the Settings navigation for staff.** It follows Appearance and opens the administration console; other accounts do not see it. ([#844](https://github.com/Hankaws/aperture/pull/844))
 
 ### Fixed

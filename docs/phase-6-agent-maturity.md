@@ -31,7 +31,7 @@ The check benchmark says whether a bad edit is caught. Nothing said whether the 
 
 **Fixed on the way:** a model often sends several edits at once. When one of them matched nothing in the file, the turn ended with the others, and neither the model nor the person was told. Now the model hears which edit was refused and can put it right. That takes one more call.
 
-**Found on the way:** when a project already has failing tests, the loop tells the agent that its own edits do not pass and spends one more model call on it. It costs that extra call in three of the four `harbor-api` jobs. The editor's own check tells old failures from new ones; the server's does not.
+**Found on the way:** when a project already has failing tests, the loop tells the agent that its own edits do not pass and spends one more model call on it. It costs that extra call in three of the four `harbor-api` jobs. The editor's own check tells old failures from new ones; the server's did not. **Fixed since:** after a failure the server runs the same script once without the edits, and only new failures go back to the agent. Two of those jobs now take one call less. The third keeps its second try, because the failing test there says what the job asks for.
 
 ## Phase 6.2 — Jobs that survive a server restart
 

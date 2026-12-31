@@ -6,6 +6,10 @@ test("a reply ends on the check, and a model's done is not the last word", () =>
   assert.equal(closeLine({ status: "passed" }), "Checked. Nothing new failed. Apply is yours.");
   assert.equal(closeLine({ status: "failed" }), "Not done. A check is red, so Apply stays off.");
   assert.equal(
+    closeLine({ status: "failed", preexisting: true }),
+    "Checked. Nothing new failed. Apply is yours.",
+  );
+  assert.equal(
     replyClose("I updated the total.\n\nDone.", { status: "failed" }),
     "I updated the total.\n\nNot done. A check is red, so Apply stays off.",
   );

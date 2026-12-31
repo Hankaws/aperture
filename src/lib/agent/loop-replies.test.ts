@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "rolldown";
 import type { ChatMessage, Completion } from "./complete.server.ts";
 import type { AgentStreamEvent } from "./events.ts";
+import type { LoopHost } from "./loop.ts";
 import type { AgentInput } from "./types.ts";
 import { PrivacyModePolicy } from "../security/privacy-mode.ts";
 import { EnterpriseBoundary } from "../security/privacy-mode.server.ts";
@@ -37,7 +38,11 @@ const { runLoop, ProviderFailure } = await load();
 const FILE = "export const price = 1;\nexport const name = 'tea';\n";
 
 /** One build turn in which the model answers with `replies`, in order. */
-async function turn(replies: Array<Completion | Error>, input: Partial<AgentInput> = {}) {
+async function turn(
+  replies: Array<Completion | Error>,
+  input: Partial<AgentInput> = {},
+  runScript?: LoopHost["runScript"],
+) {
   const asked: ChatMessage[][] = [];
   const events: AgentStreamEvent[] = [];
   const answer = async (messages: ChatMessage[]) => {
@@ -64,6 +69,7 @@ async function turn(replies: Array<Completion | Error>, input: Partial<AgentInpu
     {
       complete: (_cfg, messages) => answer(messages),
       completeStreaming: (_cfg, messages) => answer(messages),
+      ...(runScript ? { runScript } : {}),
     },
   );
   return { result, asked, events };
@@ -238,4 +244,112 @@ test("Enterprise: of a whole turn only the typed words, the rules and the model'
     assert.ok(out.some((m) => m.content === "Add a page for prices."));
     assert.ok(out.some((m) => m.content === "Earlier words"));
   }
+});
+
+/** The project's tests: `before` is what fails without the edits, `now` what fails with them, run by run. */
+function tests(before: string[] | "passes" | "cannot run", ...now: string[][]) {
+  const runs: Array<{ edits: number; shop: string }> = [];
+  const failed = (names: string[]) => ({
+    text: `Run failed at "test" with exit code 1.\n\n✖ failing tests:\n\n${names
+      .map((name) => `test at tests/shop.test.ts:1:1\n✖ ${name} (1ms)`)
+      .join("\n\n")}`,
+    passed: false,
+    ran: true,
+  });
+  const passed = { text: "Run passed (test ok).", passed: true, ran: true };
+  const runScript: LoopHost["runScript"] = async (...args) => {
+    const edits = args[7] ?? [];
+    runs.push({ edits: edits.length, shop: args[1]["src/shop.ts"]! });
+    if (edits.length) {
+      const names = now.shift();
+      assert(names, "The tests ran once more than expected");
+      return names.length ? failed(names) : passed;
+    }
+    if (before === "cannot run") return { text: "Out of runs.", passed: false, ran: false };
+    return before === "passes" ? passed : failed(before);
+  };
+  return { runs, runScript };
+}
+const SHOP = {
+  files: [
+    { path: "src/shop.ts", content: FILE },
+    { path: "package.json", content: '{"scripts":{"test":"node --test"}}' },
+  ],
+};
+const raise = { content: "", tool_calls: edit("price = 1", "price = 2") };
+const rename = { content: "", tool_calls: edit("'tea'", "'coffee'") };
+
+test("a test that failed before the edits costs no fix, and does not hold them back", async () => {
+  const { runs, runScript } = tests(["adds up"], ["adds up"]);
+  const { result, asked } = await turn([raise], SHOP, runScript);
+  assert(result.ok);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(
+    runs.map((run) => run.edits),
+    [1, 0],
+  );
+  assert.equal(runs[1]!.shop, FILE, "the second run is of the project as it is");
+  assert.equal(result.verify?.status, "failed");
+  assert.equal(result.verify?.preexisting, true);
+  assert.match(result.text, /`npm run test` was failing before these edits/);
+  assert.doesNotMatch(result.text, /Not verified/);
+});
+
+test("the agent is told which failures are its own, and the project is run without edits once", async () => {
+  const { runs, runScript } = tests(["adds up"], ["adds up", "has a name"], ["adds up"]);
+  const { result, asked } = await turn([raise, rename], SHOP, runScript);
+  assert(result.ok);
+  const prompt = asked[1]!.at(-1)!.content!;
+  assert.match(prompt, /did not fail before your edits:\n- tests\/shop\.test\.ts › has a name\n/);
+  assert.match(prompt, /These did, so leave them[^\n]*:\n- tests\/shop\.test\.ts › adds up\n/);
+  assert.deepEqual(
+    runs.map((run) => run.edits),
+    [1, 0, 1],
+  );
+  assert.deepEqual(
+    [result.verify?.status, result.verify?.preexisting, result.verify?.rechecked],
+    ["failed", true, true],
+  );
+});
+
+test("a failure the edits brought is red, and gets its one fix as before", async () => {
+  for (const before of ["passes", "cannot run"] as const) {
+    const { runs, runScript } = tests(before, ["adds up"], ["adds up"]);
+    const { result, asked } = await turn([raise, rename], SHOP, runScript);
+    assert(result.ok);
+    assert.match(asked[1]!.at(-1)!.content!, /^Your edits do not pass `npm run test`/);
+    assert.equal(runs.length, 3);
+    assert.equal(result.verify?.preexisting, undefined);
+    assert.match(result.text, /Not verified: `npm run test` fails against these edits/);
+  }
+});
+
+test("when the task is the failing test, the agent gets its second try at it", async () => {
+  const { runScript } = tests(["adds up"], ["adds up"], []);
+  const { result, asked } = await turn(
+    [raise, rename],
+    { ...SHOP, instruction: "Fix the failing test." },
+    runScript,
+  );
+  assert(result.ok);
+  assert.match(
+    asked[1]!.at(-1)!.content!,
+    /part of the task, so they are not fixed yet:\n- tests\/shop\.test\.ts › adds up\n/,
+  );
+  assert.equal(result.verify?.status, "passed");
+});
+
+test("the same goes for a tool that does not name its failures", async () => {
+  const lint = async (task: string) => {
+    const says = { text: 'Run failed at "lint" with exit code 1.\n\n3 links are dead' };
+    const runScript = async () => ({ ...says, passed: false, ran: true });
+    const files = [SHOP.files[0]!, { path: "package.json", content: '{"scripts":{"lint":"x"}}' }];
+    const replies = [raise, rename];
+    const { result, asked } = await turn(replies, { files, instruction: task }, runScript);
+    assert(result.ok);
+    assert.equal(result.verify?.preexisting, true);
+    return asked.length;
+  };
+  assert.equal(await lint("Raise the price."), 1);
+  assert.equal(await lint("The lint is broken, repair it."), 2);
 });

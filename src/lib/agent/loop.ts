@@ -69,6 +69,7 @@ import {
   shouldAutoVerify,
   verifiedLine,
 } from "@/lib/sandbox/auto-verify";
+import { askedFor, blameFor } from "@/lib/sandbox/old-failures";
 import {
   MIN_STEP_MS,
   StepTimeExpired,
@@ -776,7 +777,7 @@ export async function runLoop(
       verify?.script && verify.status === "passed"
         ? verifiedLine(verify.script)
         : verify?.script && verify.status === "failed"
-          ? failedLine(verify.script)
+          ? failedLine(verify.script, verify.preexisting)
           : "";
     const skillLines = skillResults ? skillCheckLines(skillResults).join("\n") : "";
     const verifiedText = [
@@ -881,11 +882,49 @@ export async function runLoop(
     skillResults = [...results, ...checks.missing.map(missingResult)];
     return fix;
   };
+  /** The scripts that ran without the edits this turn. The files they ran on stay the same. */
+  const ranBefore = new Map<string, ScriptOutcome | null>();
+  /** The same script on the project without the edits, once a turn. Null: not here, or no time left. */
+  const runBefore = async (script: string): Promise<ScriptOutcome | null> => {
+    const known = ranBefore.get(script);
+    if (known !== undefined) return known;
+    const files = sanitizeFileMap(baseFileMap);
+    const allowed = host.replaying?.() ? null : runAllowance(deadline);
+    let before: ScriptOutcome | null = null;
+    // A script a person has to allow was allowed for one run, with the edits.
+    if (runnableScripts(files).includes(script) && !sandboxAsk(files, script) && allowed !== 0) {
+      emit({ type: "status", text: `Checking whether ${script} failed before…` });
+      before = await host.runScript!(
+        cfg.userId!,
+        files,
+        script,
+        stepSignal,
+        // Half of what is left: a new failure still has to be fixed after this.
+        allowed === null ? undefined : Math.floor(allowed / 2),
+        undefined,
+        input.projectId ?? null,
+        [],
+      );
+    }
+    ranBefore.set(script, before);
+    return before;
+  };
+  /** The task in the person's own words, and the plan a Build follows. */
+  const taskText = [
+    input.instruction,
+    // "Build it" says nothing of its own: the task is the message the plan was made for.
+    ...(input.approvedPlan?.length
+      ? [
+          input.history.filter((turn) => turn.role === "user").at(-1)?.content ?? "",
+          ...input.approvedPlan.map((entry) => entry.content),
+        ]
+      : []),
+  ].join("\n");
   /**
    * The project's own check and the loaded skills' checks on the edits as
    * staged now, under one bound (`shouldAutoVerify`): at most two runs, the
-   * second only after the edits changed. Leaves `verify` and `skillResults`
-   * saying what ran, or why not. Returns the first failure's fix prompt on
+   * second only after the edits changed, and after a failure one without them.
+   * Leaves `verify` and `skillResults` saying what ran, or why not. Returns the first failure's fix prompt on
    * the first run (the one try to fix), else null; undefined when stopped.
    */
   const checkStaged = async (staged: ProposedEdit[]): Promise<string | null | undefined> => {
@@ -929,7 +968,20 @@ export async function runLoop(
       if (signal?.aborted) return undefined;
       verify = reportFromRun(verifyScript, check, verifyRuns);
       // A run that never started is reported, not "fixed".
-      if (verify.status === "failed") fix = fixPrompt(verifyScript, check.text);
+      if (verify.status === "failed") {
+        const before = await runBefore(verifyScript);
+        if (signal?.aborted) return undefined;
+        const blame = before?.ran ? blameFor(check, before, staged) : undefined;
+        if (blame?.kind === "old") verify = { ...verify, preexisting: true };
+        // What was failing already is left alone, unless making it pass is the task.
+        const asked =
+          blame?.kind === "old"
+            ? askedFor(taskText, blame.failures.length ? blame.failures : [verify.detail])
+            : [];
+        if (blame?.kind !== "old") fix = fixPrompt(verifyScript, check.text, blame);
+        else if (asked.length)
+          fix = fixPrompt(verifyScript, check.text, { kind: "old", failures: asked });
+      }
     }
     if (sandboxHold) return null;
     if (wantsSkillChecks) {

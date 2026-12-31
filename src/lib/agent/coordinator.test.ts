@@ -107,6 +107,18 @@ test("budget denial, partial work, consent and conflicts block descendants only"
     assert.equal(result[2]?.ok, true);
   }
 });
+test("a builder whose tests were failing before its change does not hold up the next", async () => {
+  const calls: number[] = [];
+  await execute([worker("a"), worker("b", "a")], async (i) => {
+    calls.push(i);
+    if (i > 0) return success(edit("b"));
+    return {
+      ...success(edit("a")),
+      verify: { script: "test", status: "failed", detail: "failed", preexisting: true },
+    };
+  });
+  assert.deepEqual(calls, [0, 1]);
+});
 test("deadline, rejection and cancellation do not start downstream work", async () => {
   const team = [worker("a"), worker("b", "a")];
   const controller = new AbortController();

@@ -74,7 +74,9 @@ export function executeApart(root: string) {
 export async function runProjectScript(root: string, files: Files, script: string) {
   const run = await runTests(files, executeApart(root), script);
   if (!run.ok) return { text: run.reason, passed: false, ran: false };
-  const lines = run.passed ? [`${run.pass} passed`] : [run.detail, ...run.failures];
+  const lines = run.passed
+    ? [`${run.pass} passed`]
+    : [...run.failures.map((name) => `✖ ${name}`), run.detail];
   return { text: lines.filter(Boolean).join("\n"), passed: run.passed, ran: true };
 }
 

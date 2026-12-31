@@ -10,9 +10,11 @@
  * Bounded on purpose: at most one fix attempt per run, and one re-run to check
  * that fix, only if the agent actually changed its edits. An agent that could
  * keep re-running would spend the day's allowance chasing a failure it cannot
- * fix.
+ * fix. A failure costs one more run a turn, of the project without the edits:
+ * what was failing before is not the agent's to fix, and does not hold them back.
  */
 import type { VerifyReport } from "../workspace/types.ts";
+import type { Blame } from "./old-failures.ts";
 import { runnableScripts } from "./policy.ts";
 
 /** The first check, plus one re-check after a fix. */
@@ -126,9 +128,17 @@ export function verifiedLine(script: string): string {
 }
 
 /** Appended when the check still fails, so no answer reads as done when it is not. */
-export function failedLine(script: string): string {
+export function failedLine(script: string, preexisting = false): string {
+  if (preexisting)
+    return `\`npm run ${script}\` was failing before these edits, and still fails the same way. They bring no new failure.`;
   return `Not verified: \`npm run ${script}\` fails against these edits. See the check results before applying.`;
 }
+
+const list = (names: string[]) =>
+  [
+    ...names.slice(0, 10).map((name) => `- ${name.slice(0, 200)}`),
+    ...(names.length > 10 ? [`- and ${names.length - 10} more`] : []),
+  ].join("\n");
 
 /**
  * What the agent is told when its own check fails.
@@ -136,12 +146,28 @@ export function failedLine(script: string): string {
  * Phrased as the next task rather than a report, because this text is the
  * turn's instruction: it has one attempt to fix what it just broke.
  */
-export function fixPrompt(script: string, output: string): string {
+export function fixPrompt(script: string, output: string, blame: Blame = { kind: "new" }): string {
+  const known =
+    blame.kind === "mixed"
+      ? [
+          `These did not fail before your edits:\n${list(blame.brought)}`,
+          ...(blame.before.length
+            ? [`These did, so leave them unless the task is about them:\n${list(blame.before)}`]
+            : []),
+        ]
+      : blame.kind === "unclear"
+        ? ["It failed before your edits too, though maybe not in the same way."]
+        : blame.kind === "old"
+          ? [
+              `These failed before your edits and are part of the task, so they are not fixed yet:\n${list(blame.failures)}`,
+            ]
+          : [];
   return [
     `Your edits do not pass \`npm run ${script}\`:`,
     "",
     output,
     "",
+    ...known.flatMap((line) => [line, ""]),
     "Fix this now with propose_edit. Change only what the failure requires — do not restart the plan or widen the scope. If the failure is unrelated to your edits, say so plainly instead of editing.",
   ].join("\n");
 }

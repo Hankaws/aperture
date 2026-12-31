@@ -873,6 +873,13 @@ function testsRow(verify: VerifyReport | null, browser: BrowserTests): CheckRow 
       detail: `npm run ${verify.script} passed${after}.`,
     };
   }
+  if (verify.preexisting)
+    return {
+      id: "tests",
+      label: "Tests",
+      status: "warn",
+      detail: `Already failing before this change: ${verify.detail}`,
+    };
   return {
     id: "tests",
     label,

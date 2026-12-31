@@ -404,6 +404,12 @@ that did not run reads "not run" with the reason and never counts as a pass.
     line. With several failing tests, a fix for one changes the first error
     line, which must not blame the change for the rest. The report turn names
     the tests the edits fixed ("Now passing").
+  - The server's own run is judged the same way. After a failure the loop runs
+    the script once more on the project without the edits (one run a turn, from
+    the same allowance), and `sandbox/old-failures.ts` compares the two
+    outputs. Old only: `verify.preexisting`, amber, no fix prompt. It says
+    "old" only when every failure is accounted for; anything uncertain stays
+    red. An old failure still goes back to the agent when the task is about it.
   - The report turn and the automatic fix are sent with `automatic: true`.
     The chat shows them as "Automatic", not "You".
 - `runScript` returns `ran`. A run that never executed (no sandbox, no

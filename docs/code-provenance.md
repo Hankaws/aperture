@@ -56,6 +56,21 @@ The following explicit real-PR references warrant targeted review or fresh synth
 | `packages/agent-check/src/main.test.ts:1452,1473,1571` | Benchmark-inspired install tests already use internally fabricated packages and paths; no copied-code evidence was found. |
 | `src/components/site/landing/catch-demo.tsx` | A real-PR story uses a short generic erroneous await-in-synchronous-callback example; retain honest distinction between recorded example and actual PR, no substantial copied code identified. |
 
+### Selected real-PR fixture license checks
+
+A subsequent pinned PR-head license lookup produced the following evidence for the `public-check.test.ts` cases. These are upstream repository-level license records at the identified commit, not a conclusion about the specific expression in a short test fixture, its rights, or a license violation. Per-file terms and the expression comparison still need review.
+
+| Triggering PR | Pinned head and upstream license finding |
+| --- | --- |
+| Grafana #138983 (generic JSX argument) | [AGPL-3.0 root LICENSE](https://github.com/grafana/grafana/blob/de49514a759ba86423e361eb64d2557fabcaf288/LICENSE), head `de49514a759ba86423e361eb64d2557fabcaf288`. |
+| ha-bridge #171 (JSON import attribute) | [Apache-2.0 root LICENSE](https://github.com/timmo001/ha-bridge/blob/32a5f8b62403daf98a40cc62682569013de90d23/LICENSE), head `32a5f8b62403daf98a40cc62682569013de90d23`. |
+| Tagline #43 (syntax failure) | [MIT LICENSE.md](https://github.com/Julieisbaka/Tagline/blob/02b2d7bb88951aa75c830b52f1e83f6bb88befc7/LICENSE.md), head `02b2d7bb88951aa75c830b52f1e83f6bb88befc7`. |
+| Money-Honey-Clean #12 (leading-semicolon swap) | [LICENSE](https://github.com/elainemay84/Money-Honey-Clean/blob/3a63265744d9402880f753c81d81f2fc3e92efd5/LICENSE), head `3a63265744d9402880f753c81d81f2fc3e92efd5`; GitHub reports `NOASSERTION`, so terms remain unverified. |
+
+Pinned license endpoint lookups returned 404 for TicketAI #7 (`283aca7f6790760ebee44f971f68b59c17fdc3bf`), js-ddd-inventory #957 (`bde081a981b00492cb15ea28d647d72fc6f44b13`), akina-admin-dashboard #11 (`9edb394ae550f4860e6fb624e2113b1fa7394e68`), CurriculumServer #19 (`41431516ad2bc0f98fd547a27df871dba8f555ae`), camp-candor cauldron #10 (`881b4c2742372a51feb6063265657d45d87987e3`) and testingRepo #10 (`ba621fa990546c347311a364036b4f8af6a1388f`); the schlutte #55 PR lookup also returned 404. Access/rate limits prevented completing celestial-archives #2, dsh-imagegen-video #11, PACS-AI #573 and ClaudeAutoPM #885. These licenses remain **unverified**; no absence or permission can be inferred from these responses.
+
+Prioritize independently authored synthetic replacements for the explicitly cut-down code examples, particularly where an upstream license is restrictive or unknown. Retain factual links and test evidence; do not infer that common language syntax, diagnostic facts or simple configuration patterns are themselves copied implementation.
+
 `src/lib/bot/chat.ts::handoffRules`, [PR #526](https://github.com/Hankaws/aperture/pull/526) and [release 0.54.7](./releases/0.54.7.md) credit ideas from The Agency, OpenBot and Grok (specialization, a single task owner and evidence-backed replies). The PR also adjusts the GitHub bot instructions. These are documented behavioral influences, not evidence by themselves of literal upstream copying. Preserve historical credits, independently review prompt wording against source if necessary, and do not relabel an inspired idea as borrowed source without evidence. The actual OpenBot fixture is a separate confirmed adaptation.
 
 ## Dependencies and generated files are a different category

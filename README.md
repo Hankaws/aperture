@@ -12,6 +12,8 @@ and what it could not check.
 - **[Install Aperture Agent Check](https://github.com/Hankaws/aperture-agent-check)** — run the checks in GitHub Actions on your own runner, including project types and tests where supported. No Aperture account or model key needed.
 - **[Set up Aperture Bot](https://github.com/Hankaws/aperture-bot)** — give the bot a task in GitHub and let it propose a checked change using your runner and model key.
 
+From a public check result, **Check every new change** can propose the Agent Check workflow as a pull request using your connected GitHub account. Aperture verifies the setup against the current default branch, leaves existing workflow files and unrelated branches untouched, and offers **Add manually on GitHub** when you want to review the workflow yourself. Review the pull request before merging.
+
 ![Aperture demo, 25 seconds. It opens on "Every change, checked before you apply it." and then walks through four steps in the editor. 01 Plan: Composer reads your code and posts a plan, and nothing is written yet. 02 Check: five checks run on the staged edit (parses, imports, types, preview, tests). 03 Tests: a test that was already failing before the edit is marked as such, not blamed on it. 04 Apply: nothing touches your files until you apply it.](docs/demo.gif)
 
 **[▶ Watch the 30-second demo on YouTube](https://www.youtube.com/watch?v=4nLOAsB6W8A)**

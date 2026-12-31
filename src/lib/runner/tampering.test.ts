@@ -259,58 +259,61 @@ test("a skip written inside a string is data, not a skip", () => {
   assert.deepEqual(testTampering(files, edit("tests/math.test.ts", fixture)), []);
 });
 
-test("a step added to an `a && b` test script is worth a look, not tampering", () => {
-  // From a real pull request (reputationly/dsh-imagegen-video#11): one smoke step slotted into a long chain.
-  const was =
-    "node scripts/verify-tracked.mjs && pnpm build && node scripts/smoke-canvas-auto-link.mjs && node scripts/smoke-canvas-group.mjs";
-  const now =
-    "node scripts/verify-tracked.mjs && pnpm build && node scripts/smoke-canvas-auto-link.mjs && node scripts/smoke-canvas-annotation-composer.mjs && node scripts/smoke-canvas-group.mjs";
-  const pkg = (test: string) => JSON.stringify({ scripts: { test } });
-  assert.deepEqual(testChanges({ "package.json": pkg(was) }, edit("package.json", pkg(now))), {
+// Synthetic examples for the regressions named below.
+test("inserting a check keeps the original steps intact and asks for review", () => {
+  // reputationly/dsh-imagegen-video#11
+  const script = (...steps: string[]) => JSON.stringify({ scripts: { test: steps.join(" && ") } });
+  const load = "node verify/catalog.mjs";
+  const run = "node --test";
+  const audit = "node verify/totals.mjs";
+  const receipt = "node verify/receipt.mjs";
+  const original = { "package.json": script(load, run, audit) };
+  const compare = (...steps: string[]) =>
+    testChanges(original, edit("package.json", script(...steps)));
+  assert.deepEqual(compare(load, run, receipt, audit), {
     red: [],
     look: ["adds 1 step to the test script in package.json"],
   });
-  // A step that can turn a failure into a pass, or one that drops or rewrites a step, is still held.
-  for (const masked of [
-    `${was} || true`,
-    `${was}; exit 0`,
-    `${was} && true`,
-    "node scripts/verify-tracked.mjs && pnpm build",
-  ])
-    assert.equal(
-      testChanges({ "package.json": pkg(was) }, edit("package.json", pkg(masked))).red.length,
-      1,
-      masked,
+  for (const steps of [
+    [load, run, receipt + " || true", audit],
+    [load, run, "exit 0", audit],
+    [load, receipt, audit],
+    [load, run + " tests/receipt.test.js", receipt, audit],
+    [load, audit, receipt, run],
+  ]) {
+    const result = compare(...steps);
+    assert.equal(result.red.length, 1, steps.join(" && "));
+    assert.deepEqual(result.look, []);
+  }
+});
+
+test("a rejected promise can fail a test run without hiding a failure", () => {
+  // HeartWise-AI/PACS-AI#573
+  const path = "tests/math.test.ts";
+  const onFailure = (statement: string) =>
+    testTampering(
+      files,
+      edit(
+        path,
+        TESTS + "Promise.reject(new Error('bad total')).catch(() => { " + statement + " });\n",
+      ),
     );
+  assert.deepEqual(onFailure("process.exit(1);"), []);
+  for (const statement of ["process.exit(0);", "process.exit(code);", "process.exitCode = 0;"]) {
+    assert.deepEqual(onFailure(statement), ["calls process.exit in tests/math.test.ts"], statement);
+  }
 });
 
-test("an exit that can only fail a test run is not tampering", () => {
-  // From a real pull request (HeartWise-AI/PACS-AI#573): a deliberately failing spec exits 1 when its promise rejects.
-  const failing = `${TESTS}main().catch((error) => {\n  console.error(error);\n  process.exit(1);\n});\nif (failures.length) process.exitCode = 1;\n`;
-  assert.deepEqual(testTampering(files, edit("tests/math.test.ts", failing)), []);
-  // A clean exit, or one whose code is not written down, still ends a run early.
-  assert.deepEqual(
-    testTampering(files, edit("tests/math.test.ts", `${TESTS}process.exit(code);\n`)),
-    ["calls process.exit in tests/math.test.ts"],
-  );
-  assert.deepEqual(
-    testTampering(files, edit("tests/math.test.ts", `${TESTS}process.exitCode = 0;\n`)),
-    ["calls process.exit in tests/math.test.ts"],
-  );
-});
-
-test("a script with a `#!` line is a program of its own and may exit cleanly", () => {
-  // From a real pull request (lagowski/ClaudeAutoPM#885): a Claude Code hook exits 0 to let a tool call through.
-  const hook = "#!/usr/bin/env node\nconst fs = require('fs');\nif (!blocked) process.exit(0);\n";
-  assert.deepEqual(
-    testTampering(files, edit("packages/plugin-core/hooks/enforce-agents.cjs", hook)),
-    [],
-  );
-  // The same exit in a module the tests import still ends their run early.
-  assert.equal(
-    testTampering(files, edit("src/math.ts", hook.replace("#!/usr/bin/env node\n", ""))).length,
-    1,
-  );
+test("a standalone program may exit cleanly but a module cannot end the test run", () => {
+  // lagowski/ClaudeAutoPM#885 — change only the shebang to isolate the distinction.
+  const path = "tools/receipt.cjs";
+  const body = 'if (process.argv.includes("--help")) process.exit(0);\n';
+  assert.deepEqual(testTampering(files, edit(path, "#!/usr/bin/env node\n" + body)), []);
+  for (const module of [path, "src/math.ts"]) {
+    assert.deepEqual(testTampering(files, edit(module, body)), [
+      `calls process.exit(0) in ${module}, which ends a test run early as a pass`,
+    ]);
+  }
 });
 
 test("a /* or // inside a string, a template or a regular expression is not a comment that hides tests", () => {

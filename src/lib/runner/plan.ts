@@ -342,21 +342,28 @@ function planFramework(
     };
   }
   const paths = projectFiles(files);
-  const time = stretch(PATTERNS_MS);
   // Jest matches testRegex and ignore patterns against the absolute path.
   const forms = framework === "jest" ? [asIs, fromRoot] : [asIs];
-  const included = takenBy(include, paths, forms, time);
-  const ignored = takenBy(ignore, paths, forms, time);
-  // Vitest filters by substring, Jest by regular expression.
-  const wanted =
-    framework === "vitest"
-      ? takenBy(parsed.filters.map(cleanPath).map(holds), paths, [asIs], time)
-      : takenBy(parsed.filters.map(jestFilter), paths, [fromRoot], time);
-  if (!included || !ignored || !wanted) {
+  const pick = (time: Stretch) => {
+    const included = takenBy(include, paths, forms, time);
+    const ignored = included && takenBy(ignore, paths, forms, time);
+    // Vitest filters by substring, Jest by regular expression.
+    const wanted =
+      ignored &&
+      (framework === "vitest"
+        ? takenBy(parsed.filters.map(cleanPath).map(holds), paths, [asIs], time)
+        : takenBy(parsed.filters.map(jestFilter), paths, [fromRoot], time));
+    return wanted && { included, ignored, wanted };
+  };
+  // The time runs on while a busy machine does something else, and then a plain pattern looks slow.
+  // One that is slow is so the second time as well.
+  const picked = pick(stretch(PATTERNS_MS)) ?? pick(stretch(PATTERNS_MS));
+  if (!picked) {
     return {
       reason: `\`npm run ${script}\` picks its test files with patterns that take too long to match, which the browser runner does not support.`,
     };
   }
+  const { included, ignored, wanted } = picked;
   const entries = paths.filter(
     (p) =>
       included.has(p) &&

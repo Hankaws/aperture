@@ -11,6 +11,10 @@ release notes are every line from there down to the previous version.
 
 - **Confirm the email of an older password account.** An account made with a password never had its address confirmed, so Google could not sign in to it and staff could not open `/admin` with it. Settings → Plan now offers Confirm with Google: sign in with your password, add the Google account with the same address, and both open the account from then on. A sign-in with Google from outside still never joins an unconfirmed account. ([#843](https://github.com/Hankaws/aperture/pull/843))
 
+### Fixed
+
+- **A busy computer no longer makes a test script look too slow.** Patterns that pick a project's test files get half a second. When the computer stood still for that long, Aperture refused to run the tests and blamed a plain pattern. It now tries once more first. ([#843](https://github.com/Hankaws/aperture/pull/843))
+
 ## 0.59.0 - 2026-12-31
 
 ### Fixed

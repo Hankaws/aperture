@@ -1149,12 +1149,17 @@ try {
     await page.getByRole("button", { name: "Retry check", exact: true }).click();
     await page.getByRole("button", { name: "Retry check", exact: true }).waitFor();
     check(checks === 2, "a failed check retries the same pull request");
+    // A user who backed out of sign-in may still have this return saved.
+    await page.evaluate(() =>
+      sessionStorage.setItem("aperture-check-return", "example/harbor-api/12"),
+    );
     await page.getByRole("button", { name: "Start a new check" }).click();
     await page.waitForURL(`${base}/check`);
     check(
       (await page.getByLabel("GitHub pull request link").inputValue()) === "" &&
-        (await page.locator("[data-pull-check]").count()) === 0,
-      "start a new check clears the result and input",
+        (await page.locator("[data-pull-check]").count()) === 0 &&
+        (await page.evaluate(() => sessionStorage.getItem("aperture-check-return"))) === null,
+      "start a new check clears the result, input and abandoned sign-in return",
     );
     await page.locator("[data-check-sample-toggle] summary").click();
     check(

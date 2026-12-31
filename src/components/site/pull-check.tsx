@@ -44,7 +44,7 @@ import {
 import type { CheckRow } from "@/lib/workspace/checks";
 import { cn } from "@/lib/utils";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { rememberCheckReturn, rememberOpenRepo } from "@/lib/workspace/project";
+import { rememberCheckReturn, rememberOpenRepo, takeCheckReturn } from "@/lib/workspace/project";
 
 /**
  * Real agent pull requests, red first: the first thing a visitor sees is a catch. Picked from the
@@ -197,6 +197,9 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
   }
 
   function reset() {
+    // Leaving a sign-in attempt via Back may have left a pending return.
+    // An explicit new check should not reopen it; normal auth returns still do.
+    takeCheckReturn();
     clearOutcome(false);
     setText("");
     field.current?.focus();

@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Check the same pull request again.** The public checker can retry a failed read or refresh the same result, start a new check without keeping the old result, and shows a clearer recorded example without a GitHub request.
+- **Check the same pull request again.** The public checker can retry a failed read or refresh the same result, start a new check without keeping the old result, and shows a clearer recorded example without a GitHub request. ([#840](https://github.com/Hankaws/aperture/pull/840))
 - **Hosted acceptance explains a refused deletion.** The browser check reports the safe failure category instead of waiting for a navigation that will not happen, and the server records the journal preflight stage without revealing database connection details. ([#839](https://github.com/Hankaws/aperture/pull/839))
 - **Protected acceptance recognises Vercel sign-in.** The anonymous protection check accepts the verified Vercel authentication redirect without following it; other redirects and public health pages are refused. ([#837](https://github.com/Hankaws/aperture/pull/837))
 - **Composer's Plan button is no longer cut off in a narrow window.** Signed in, in a window up to about 1,000 pixels wide, it ran past the right edge and the model picker shrank to an arrow. The button now takes a line of its own there. ([#819](https://github.com/Hankaws/aperture/pull/819))

@@ -7,9 +7,14 @@ release notes are every line from there down to the previous version.
 
 ## Unreleased
 
+### Added
+
+- **Confirm the email of an older password account.** An account made with a password never had its address confirmed, so Google could not sign in to it and staff could not open `/admin` with it. Settings → Plan now offers Confirm with Google: sign in with your password, add the Google account with the same address, and both open the account from then on. A sign-in with Google from outside still never joins an unconfirmed account. ([#843](https://github.com/Hankaws/aperture/pull/843))
+
 ### Fixed
 
 - **Agent Check workflows use read-only access by default.** The setup workflow no longer requests comment write access or keeps checkout credentials in Git. Results remain in Checks and the run summary; legacy trusted-only comments skip forks and never reveal transport error details. Update older installed workflows to use the new defaults. ([#845](https://github.com/Hankaws/aperture/pull/845))
+- **A busy computer no longer makes a test script look too slow.** Patterns that pick a project's test files get half a second. When the computer stood still for that long, Aperture refused to run the tests and blamed a plain pattern. It now tries once more first. ([#843](https://github.com/Hankaws/aperture/pull/843))
 - **Agent Check setup never reuses an unrelated branch.** It verifies the exact workflow-only change and matching pull request before reusing a setup branch, leaves existing workflow files untouched, and offers manual setup when GitHub cannot confirm the change. ([#842](https://github.com/Hankaws/aperture/pull/842))
 
 ## 0.59.0 - 2026-12-31

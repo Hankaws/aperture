@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { createServerFn } from "@tanstack/react-start";
+import { getDirectGoogleMode } from "@/lib/auth/sign-in-modes.api";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { pageHead } from "@/lib/page-head";
 import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
@@ -45,15 +45,10 @@ const REPORT_URL = "https://github.com/Hankaws/aperture/security/advisories/new"
 
 function providerErrorMessage(code: string): string {
   if (code === "account_not_linked")
-    return "An account with this email was already made with a password, and its email was never confirmed, so Aperture won't join this sign-in to it. Sign in with that email and password below.";
+    return "An account with this email was already made with a password, and its email was never confirmed, so Aperture won't join this sign-in to it. Sign in with that email and password below. Then you can add Google in Settings, under Plan.";
   if (OAuthState.isGone(code)) return OAuthState.GONE_MESSAGE;
   return "That sign-in didn't complete. Try again.";
 }
-
-const getDirectGoogleMode = createServerFn({ method: "GET" }).handler(async () => {
-  const { directGoogleEnabled, brokerAuthEnabled } = await import("@/lib/auth/server");
-  return { direct: directGoogleEnabled, broker: brokerAuthEnabled };
-});
 
 export const Route = createFileRoute("/login")({
   loader: () => getDirectGoogleMode(),

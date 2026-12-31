@@ -62,6 +62,8 @@ type Ports = {
   /** What waits was done in another tab of this browser, which saves it itself while it is open. */
   elsewhere?: () => boolean;
   retryMs?: readonly number[];
+  /** One tab of this browser after another, each knowing what the ones before it did. */
+  inTurn?: (workspaceInstanceId: string, work: () => Promise<boolean>) => Promise<boolean>;
 };
 
 /** Pauses before a save without an answer is tried again; the last one repeats. */
@@ -275,6 +277,23 @@ export function createWorkspaceSync(ports: Ports) {
   const isOwnSave = (projectId: string, baseRevision: number | null, saved: ProjectWorkspace) =>
     isSentSave(ports.read().sentSaves ?? [], projectId, baseRevision, saved);
 
+  /**
+   * The first save makes the project in the account. Two tabs with the same new project would make
+   * two, and from then on be two projects: so they take turns, and the second goes on with the first's.
+   */
+  function firstSave(view: SyncView, token: number): Promise<boolean> {
+    const work = async () => {
+      if (!live(token)) return false;
+      const now = ports.read();
+      if (!sameInstance(view, token)) return write(view, token);
+      if (!now.projectId || now.revision === null || now.syncedHash === null || !clean(now))
+        return write(now, token);
+      ports.markSynced(now.revision, now.syncedHash);
+      return true;
+    };
+    return ports.inTurn ? ports.inTurn(view.workspaceInstanceId, work) : write(view, token);
+  }
+
   async function write(view: SyncView, token: number): Promise<boolean> {
     let scope = view;
     const files = withoutSecrets(view.files);
@@ -354,7 +373,7 @@ export function createWorkspaceSync(ports: Ports) {
       return Promise.resolve(false);
     }
     ports.state("saving");
-    const operation = write(view, token).finally(() => {
+    const operation = (view.projectId ? write : firstSave)(view, token).finally(() => {
       flights.delete(key);
     });
     flights.set(key, operation);

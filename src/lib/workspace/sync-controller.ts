@@ -9,7 +9,14 @@ import {
 } from "@/lib/projects/api";
 import { PROJECTS_EVENT, type KeptBy } from "./project";
 import { saveSignedOutWork, type SignedOutWork } from "./signed-out-work";
-import { DEMO_SYNC_HASH, doneInOtherTab, flushWorkspacePersist, useWorkspace } from "./store";
+import { oneAfterAnother } from "./one-tab";
+import {
+  DEMO_SYNC_HASH,
+  doneInOtherTab,
+  flushWorkspacePersist,
+  knowOtherTab,
+  useWorkspace,
+} from "./store";
 import { createWorkspaceSync } from "./sync-engine";
 import { keepSecrets } from "./sync";
 import { hydrateProjectOnce } from "./use-project-face";
@@ -59,6 +66,14 @@ const engine = createWorkspaceSync({
   notify: (message, description) => toast.error(message, { description, duration: 12_000 }),
   demoHash: DEMO_SYNC_HASH,
   elsewhere: doneInOtherTab,
+  inTurn: (instance, work) =>
+    oneAfterAnother(`aperture-first-save-${instance}`, async () => {
+      knowOtherTab();
+      const saved = await work();
+      // The tab whose turn is next reads it from the browser.
+      flushWorkspacePersist();
+      return saved;
+    }),
 });
 
 export const savedBaseline = engine.savedBaseline;

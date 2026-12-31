@@ -100,8 +100,12 @@ export function PullCheck({ pr, example = false }: { pr?: string; example?: bool
   useLayoutEffect(() => {
     request.current++;
     if (previousPr.current !== pr) {
-      const link = pr ? pullLinkFromPath(pr) : null;
-      setText(link ? pullUrl(link) : (pr ?? ""));
+      // Browser Back returns to the same pasted link. Only an explicit
+      // "Start a new check" clears the input.
+      if (pr) {
+        const link = pullLinkFromPath(pr);
+        setText(link ? pullUrl(link) : pr);
+      }
       setInputError(null);
       setBusy(Boolean(pr));
       setError(null);

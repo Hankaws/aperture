@@ -557,19 +557,23 @@ try {
         await route.fallback().catch(() => {});
       });
       await field.fill(link);
+      const checking = tab.waitForRequest(
+        (req) => /_serverFn/.test(req.url()) && /harbor-api/.test(req.postData() ?? ""),
+      );
       await tab.getByRole("button", { name: "Check it" }).click();
       await tab.waitForURL(/pr=/);
+      await checking;
       await tab.goBack();
       await tab.waitForURL((url) => !url.search);
       check(
-        await tab
+        (await tab
           .getByRole("button", { name: "Check it" })
           .and(tab.locator(":enabled"))
           .waitFor({ timeout: 5000 })
           .then(
             () => true,
             () => false,
-          ),
+          )) && (await field.inputValue()) === link,
         `${who}: Back while a check is read leaves a form that can be sent again`,
       );
       answer();

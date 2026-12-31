@@ -1123,7 +1123,7 @@ try {
       check((await page.title()) === title, `${path} is titled "${title}" (${await page.title()})`);
     }
     // The check page reads a link before it asks GitHub anything: a wrong one is answered on the page.
-    await page.getByLabel("Link someone sent you").fill("https://github.com/acme/shop/issues/4");
+    await page.getByLabel("GitHub pull request link").fill("https://github.com/acme/shop/issues/4");
     await page.getByRole("button", { name: "Check it" }).click();
     check(
       await page
@@ -1131,6 +1131,40 @@ try {
         .filter({ hasText: "That link is not a change on GitHub" })
         .isVisible(),
       "the check page says when a link is not a change",
+    );
+    // A network refusal must be retryable without contacting GitHub. Count
+    // only the checker request, not unrelated account/metrics calls.
+    let checks = 0;
+    await page.route("**/_serverFn/**", async (route) => {
+      if (route.request().postData()?.includes("example/harbor-api/12")) {
+        checks++;
+        await route.abort();
+      } else {
+        await route.continue();
+      }
+    });
+    await page.getByLabel("GitHub pull request link").fill("example/harbor-api#12");
+    await page.getByRole("button", { name: "Check it" }).click();
+    await page.getByRole("button", { name: "Retry check", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Retry check", exact: true }).click();
+    await page.getByRole("button", { name: "Retry check", exact: true }).waitFor();
+    check(checks === 2, "a failed check retries the same pull request");
+    // A user who backed out of sign-in may still have this return saved.
+    await page.evaluate(() =>
+      sessionStorage.setItem("aperture-check-return", "example/harbor-api/12"),
+    );
+    await page.getByRole("button", { name: "Start a new check" }).click();
+    await page.waitForURL(`${base}/check`);
+    check(
+      (await page.getByLabel("GitHub pull request link").inputValue()) === "" &&
+        (await page.locator("[data-pull-check]").count()) === 0 &&
+        (await page.evaluate(() => sessionStorage.getItem("aperture-check-return"))) === null,
+      "start a new check clears the result, input and abandoned sign-in return",
+    );
+    await page.locator("[data-check-sample-toggle] summary").click();
+    check(
+      (await page.locator("[data-check-sample]").isVisible()) && checks === 2,
+      "a recorded example can be opened without reading GitHub",
     );
     const missing = await page.goto(`${base}/no-such-page`, { waitUntil: "networkidle" });
     check(missing?.status() === 404, `an unknown address answers 404 (${missing?.status()})`);

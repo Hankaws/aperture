@@ -61,9 +61,9 @@ function CheckPage() {
           <p className={SitePage.eyebrow}>Check a pull request</p>
           <h1 className={SitePage.title}>What did the agent get wrong?</h1>
           <p className="mt-4 max-w-xl text-pretty text-muted">
-            Paste any public pull request. Deterministic checks say what the agent got wrong,
-            including tests weakened to get a pass, and what could not be checked. No sign-in,
-            nothing to install.
+            Paste any public pull request to see checks on its changed files, including tests
+            weakened to get a pass and what could not be checked. No sign-in or installation. None
+            of the pull request's code runs here.
           </p>
         </div>
         {outcome && (

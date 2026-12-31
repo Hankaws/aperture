@@ -81,8 +81,13 @@ function absent(path) {
 }
 
 /** The pinned TanStack and Nitro plugins both bypass Vite's envDir setting. */
-export function preflightNodeBuild(root) {
+export function rejectNodeBuildInputs(root) {
   rejectDotenv(root, "production");
+  // c12 also auto-discovers executable Nitro config below this directory.
+  // Do not inspect its contents or follow a link to it.
+  if (metadata(join(root, ".config"))) {
+    refuse("Standalone builds require a checkout without additional Nitro configuration.");
+  }
   for (const name of readdirSync(root)) {
     if (/^nitro\.config(?:\.|$)/i.test(name) || /^\.nitrorc(?:\.|$)/i.test(name)) {
       refuse("Standalone builds require a checkout without additional Nitro configuration.");
@@ -92,8 +97,12 @@ export function preflightNodeBuild(root) {
   if (Object.hasOwn(pkg, "nitro")) {
     refuse("Standalone builds require a checkout without additional Nitro configuration.");
   }
+  directory(join(root, "node_modules"));
+}
+
+export function preflightNodeBuild(root) {
+  rejectNodeBuildInputs(root);
   const modules = join(root, "node_modules");
-  directory(modules);
   const nitro = join(modules, ".nitro");
   if (metadata(nitro)) {
     directory(nitro);
@@ -117,7 +126,7 @@ export function allocateNodeOutput(root) {
 }
 
 /** Only a fresh, empty, generated container inside this checkout is eligible for Nitro's cleanup. */
-export function validateNodeOutput(root, output) {
+function outputContainer(root, output) {
   const parent = artifactParent(root);
   const folder = dirname(output);
   if (
@@ -131,12 +140,29 @@ export function validateNodeOutput(root, output) {
   directory(folder);
   const config = join(folder, "config");
   directory(config);
+  if (readdirSync(config).length !== 0) {
+    refuse("The standalone configuration directory is not empty.");
+  }
+  return folder;
+}
+
+export function validateNodeOutput(root, output) {
+  const folder = outputContainer(root, output);
   const entries = readdirSync(folder);
-  if (entries.length !== 1 || entries[0] !== "config" || readdirSync(config).length !== 0) {
+  if (entries.length !== 1 || entries[0] !== "config") {
     refuse("The standalone output container is not empty.");
   }
   absent(output);
   return output;
+}
+
+/** Nitro may have created its own output already; no other path may appear. */
+export function validateActiveNodeOutput(root, output) {
+  const folder = outputContainer(root, output);
+  if (readdirSync(folder).some((entry) => entry !== "config" && entry !== "output")) {
+    refuse("The standalone output container has unexpected files.");
+  }
+  if (metadata(output)) directory(output);
 }
 
 /**

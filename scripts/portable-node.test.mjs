@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   lstatSync,
   mkdirSync,
@@ -97,6 +98,44 @@ test("production dotenv, extra Nitro config and prior preview pointer are refuse
   assert.throws(() => clearNodePreviewPointer(root, join(root, "different")), /left untouched/);
   assert.equal(readFileSync(pointer, "utf8"), '{"outputDir":"elsewhere"}');
 });
+
+test("c12's hidden config directory is rejected without opening it", (t) => {
+  const root = buildRoot(t);
+  const hidden = join(root, ".config");
+  mkdirSync(hidden);
+  const config = join(hidden, "nitro.config.mjs");
+  const text = 'throw new Error("synthetic config must not execute");';
+  writeFileSync(config, text);
+  assert.throws(() => preflightNodeBuild(root), /without additional Nitro configuration/);
+  assert.equal(readFileSync(config, "utf8"), text);
+  rmSync(hidden, { recursive: true });
+  writeFileSync(hidden, "synthetic");
+  assert.throws(() => preflightNodeBuild(root), /without additional Nitro configuration/);
+  rmSync(hidden);
+  try {
+    symlinkSync(join(root, "missing-dir"), hidden, "dir");
+  } catch (error) {
+    if (["EPERM", "EACCES", "ENOSYS"].includes(error.code)) return;
+    throw error;
+  }
+  assert.throws(() => preflightNodeBuild(root), /without additional Nitro configuration/);
+});
+
+test(
+  "a hidden config FIFO is rejected by metadata without blocking",
+  { skip: process.platform === "win32" },
+  (t) => {
+    const root = buildRoot(t);
+    const made = spawnSync("mkfifo", [join(root, ".config")], { shell: false, timeout: 5000 });
+    if (made.error?.code === "ENOENT") {
+      t.skip("mkfifo is unavailable on this runner.");
+      return;
+    }
+    assert.equal(made.error, undefined);
+    assert.equal(made.status, 0);
+    assert.throws(() => preflightNodeBuild(root), /without additional Nitro configuration/);
+  },
+);
 
 test("only a fresh generated output is accepted and only its own pointer is removed", (t) => {
   const root = buildRoot(t);

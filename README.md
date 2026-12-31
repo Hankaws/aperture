@@ -93,7 +93,8 @@ node artifacts/portable-node/build-XXXXXX/output/launch.mjs --port 8081
 
 The build uses the pinned Nitro Node middleware preset, not Grok's Vercel build,
 and never runs the repository's database migration command. It refuses existing
-production-mode dotenv files, additional Nitro config, or a previous Nitro
+production-mode dotenv files, additional Nitro config (including a root `.config`
+directory), or a previous Nitro
 preview pointer, and only clears the pointer created by its own build. It does
 not reuse or delete another output directory. The isolated runtime validates the
 artifact's file manifest before loading the app; this detects missing or changed

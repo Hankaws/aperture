@@ -571,17 +571,22 @@ test("a nested package resolves local data through its own baseUrl before lookin
   const product = "market/catalog/tea.json";
   const local = "catalog/tea.json";
   const files = {
+    "package.json": "{}",
     "tsconfig.json": '{"compilerOptions":{"baseUrl":"."}}',
-    "market/tsconfig.json": JSON.stringify({
-      compilerOptions: { baseUrl: "./", paths: { "@views/*": ["views/*"] } },
-    }),
+    "market/tsconfig.json":
+      '{\n  // package paths\n  "compilerOptions": { "baseUrl": "./", "paths": { "@views/*": ["views/*"] } },\n}',
     "market/package.json": '{"dependencies":{"zod":"^3"}}',
-    [page]: `import tea from "${local}";\nimport { z } from "zod";`,
+    "market/views/panel.ts": "export const panel = 'Cart';",
+    [page]: `import tea from "${local}";\nimport { z } from "zod";\nimport { panel } from "@views/panel";`,
   };
   const stocked = { ...files, [product]: '{"price":90}' };
   assert.deepEqual(readAliases(stocked, page), [["@views/", "market/views/"]]);
   assert.deepEqual(resolveSpecifier(page, local, stocked), { kind: "file", path: product });
   assert.deepEqual(resolveSpecifier(page, "zod", stocked), { kind: "external", pkg: "zod" });
+  assert.deepEqual(resolveSpecifier(page, "@views/panel", stocked), {
+    kind: "file",
+    path: "market/views/panel.ts",
+  });
   assert.deepEqual(importIssues(page, stocked), []);
   assert.match(importIssues(page, files).join("\n"), /"catalog" .* not in package\.json/);
 });
@@ -589,18 +594,21 @@ test("a nested package resolves local data through its own baseUrl before lookin
 test("a JavaScript module can declare an exported type in a sibling declaration file", () => {
   // jefersonreinert/bklit-ui#132
   const page = "store/register.ts";
-  const runtime = {
-    [page]: 'import { scan, type Receipt } from "./generated/till.js";',
-    "store/generated/till.js": "export function scan() { return 42; }",
-  };
-  assert.deepEqual(
-    importIssues(page, {
-      ...runtime,
-      "store/generated/till.d.ts": "export type Receipt = { total: number };",
-    }),
-    [],
-  );
-  assert.match(importIssues(page, runtime).join("\n"), /Receipt.*does not export it/);
+  for (const spec of ["./generated/till", "./generated/till.js"]) {
+    const runtime = {
+      [page]: `import { scan, type Receipt } from "${spec}";`,
+      "store/generated/till.js": "export function scan() { return 42; }",
+    };
+    assert.deepEqual(
+      importIssues(page, {
+        ...runtime,
+        "store/generated/till.d.ts": "export type Receipt = { total: number };",
+      }),
+      [],
+      spec,
+    );
+    assert.match(importIssues(page, runtime).join("\n"), /Receipt.*does not export it/, spec);
+  }
 });
 
 test("missing build products are left unjudged while missing source files are reported", () => {
@@ -617,6 +625,9 @@ test("missing build products are left unjudged while missing source files are re
     kind: "missing",
     path: "shop/print.js",
   });
+  assert.deepEqual(resolveSpecifier("shop/__generated__/daily/ledger.ts", "./daily-total.js", {}), {
+    kind: "unknown",
+  });
 });
 
 test("an Nx app inherits exact and wildcard aliases and tries the longest prefix first", () => {
@@ -624,17 +635,21 @@ test("an Nx app inherits exact and wildcard aliases and tries the longest prefix
   const page = "apps/till/src/receipt.tsx";
   const config = "apps/till/tsconfig.json";
   const files = {
-    [config]: '{"extends":"../../tsconfig.base.json"}',
-    "tsconfig.base.json": JSON.stringify({
-      compilerOptions: {
-        baseUrl: ".",
-        paths: {
+    [config]: JSON.stringify({
+      extends: "../../tsconfig.base.json",
+      compilerOptions: { strict: false },
+    }),
+    "tsconfig.base.json": `{
+      // shared paths
+      "compilerOptions": {
+        "baseUrl": ".",
+        "paths": {
           "@shop/*": ["packages/general/*"],
           "@shop/ui/*": ["packages/widgets/*"],
-          "@shop/ui/total": ["packages/cost/index.ts"],
+          "@shop/ui/total": ["packages/cost"],
         },
       },
-    }),
+    }`,
     "packages/cost/index.ts": "export const total = 42;",
     "packages/widgets/label.ts": "export const label = 'Total';",
     [page]: [

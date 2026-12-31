@@ -277,6 +277,9 @@ test("inserting a check keeps the original steps intact and asks for review", ()
   for (const steps of [
     [load, run, receipt + " || true", audit],
     [load, run, "exit 0", audit],
+    [load, run, audit + " || true"],
+    [load, run, audit + "; exit 0"],
+    [load, run, audit, "true"],
     [load, receipt, audit],
     [load, run + " tests/receipt.test.js", receipt, audit],
     [load, audit, receipt, run],
@@ -298,7 +301,9 @@ test("a rejected promise can fail a test run without hiding a failure", () => {
         TESTS + "Promise.reject(new Error('bad total')).catch(() => { " + statement + " });\n",
       ),
     );
-  assert.deepEqual(onFailure("process.exit(1);"), []);
+  for (const statement of ["process.exit(1);", "process.exitCode = 1;"]) {
+    assert.deepEqual(onFailure(statement), [], statement);
+  }
   for (const statement of ["process.exit(0);", "process.exit(code);", "process.exitCode = 0;"]) {
     assert.deepEqual(onFailure(statement), ["calls process.exit in tests/math.test.ts"], statement);
   }

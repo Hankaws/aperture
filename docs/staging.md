@@ -6,7 +6,7 @@ A copy of Aperture on real hosting, with its own database and made-up accounts, 
 
 The owner does the steps that involve an account or a secret. Nobody pastes a secret into a chat, an issue or a file in this repository.
 
-1. **Two new databases** on the PostgreSQL version production uses, or 16. One is for the app and one is for the deletion journal. Both start empty. Never use a production database, or a copy of one.
+1. **Two new databases** on PostgreSQL 16 (default) or 18. Use the same major for both. For PostgreSQL 18, set the repository variable below. One is for the app and one is for the deletion journal. Both start empty. Never use a production database, or a copy of one.
 2. **A new hosting project** that builds only the `staging` branch. Every build migrates the database it is given, so no other branch may see this one's `DATABASE_URL`.
 3. **Settings for that project**, all new and none shared with production:
 
@@ -21,7 +21,9 @@ The owner does the steps that involve an account or a secret. Nobody pastes a se
    Leave every payment setting unset.
 
 4. **Keep strangers out** with the host's own sign-in on every address of the project, and create its bypass secret for the tests.
-5. **A GitHub environment named `staging`**, limited to the `staging` branch, with:
+5. **A repository Actions variable** (Settings → Secrets and variables → Actions → Variables), `APERTURE_STAGING_PG_MAJOR`: set to `18` for a PostgreSQL 18 staging app and journal, or leave unset / set to `16` for PostgreSQL 16. This variable must be at repository level, because GitHub selects the restore service image before environment-level variables are available. It is only read by the staging workflow.
+
+   **A GitHub environment named `staging`**, limited to the `staging` branch, with:
 
    | Kind     | Name                               | Value                                                                                              |
    | -------- | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -45,10 +47,14 @@ Push the candidate to `staging`. The "Staging" workflow waits until the site is 
 ## What counts as a pass
 
 - **Acceptance:** the workflow is green _and_ its log does not say `NOT TESTED`.
-- **Backup:** the log says `Staging backup and restore passed.` The run backs up the staging database with `pg_dump`, restores it into an empty PostgreSQL 16 on the runner, and compares every table's rows and the functions, triggers, constraints, indexes and sequences. It only reads the staging database. It does not test the database host's own backups, or replaying the deletion journal onto a restored copy, which CI rehearses.
+- **Backup:** the log says `Staging backup and restore passed.` The run backs up the staging database with `pg_dump`, restores it into an empty PostgreSQL of the configured major on the runner, and compares every table's rows and the functions, triggers, constraints, indexes and sequences. Before acceptance and backup, the workflow verifies the app database, disposable restore target, pg_dump and pg_restore use the selected major. It only reads the staging database. It does not test the database host's own backups, or replaying the deletion journal onto a restored copy, which CI rehearses.
 - **Load:** every step up to 100 people passes. A step fails with more than 1% errors, or if one in twenty requests takes over three seconds. The steps read pages, sessions and the database. They do not save files or run agents.
 - **Distance:** put the site and its database in the same region. One save makes about fifteen trips to the database, one after the other. Measured on one server on 2026-12-24 with a 300 KB project: with the database on the same machine, 100 people saving every two seconds took under 40 ms for 19 saves in 20. With 30 ms to the database, one save took half a second, and 100 people waited three to five seconds.
 - **More connections:** if the database has to be further away, set `APERTURE_DB_CONNECTIONS` on the server, 10 unless you say otherwise. Each server has two pools of that size, one of them for sign-in, and together they must stay under what the database allows (100 on a plain PostgreSQL). Measured on 2026-12-25 with 20 ms to the database and 100 people who save and run the agent: 40 instead of 10 brought 19 saves in 20 from 3.2 seconds to 0.6, and a run from 15 seconds to 6.7. With the database nearby it makes no difference.
+
+## PostgreSQL versions
+
+CI rehearses the staging acceptance and backup tools and encrypted recovery on PostgreSQL 16 and 18 with disposable databases. Existing deployments remain on 16 unless their owner chooses otherwise. This is not a rehearsal of an in-place PostgreSQL engine upgrade or a cross-major restore. Migrate production only after a separate tested cutover and rollback plan. With Docker, PostgreSQL 18 stores its data by default under `/var/lib/postgresql/18/docker` and mounts `/var/lib/postgresql`, unlike PostgreSQL 16's `/var/lib/postgresql/data`. Never reuse a PostgreSQL 16 data volume for 18. The CI services are fresh and ephemeral.
 
 ## The same on your own machine
 

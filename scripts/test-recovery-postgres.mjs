@@ -1,5 +1,5 @@
 /**
- * PostgreSQL 16 backup/restore rehearsal against a dedicated CI service only.
+ * PostgreSQL 16/18 backup/restore rehearsal against a dedicated CI service only.
  * The source and each restore are freshly generated database names. The
  * driver never invokes the app, provider APIs, or a user's configured DB.
  */
@@ -20,6 +20,7 @@ import {
   remoteDeletionJournal,
 } from "../src/lib/account/deletion-journal.ts";
 import { recoveryTarget, rehearseRecovery } from "./recovery-fixture.mjs";
+import { postgresMajor, requireServerMajor, requireToolMajor } from "./postgres-major.mjs";
 import { assertRestoreIsolation } from "../src/lib/account/isolated-recovery.ts";
 
 const { url, container } = recoveryTarget(process.env);
@@ -271,8 +272,10 @@ async function verifyRuntimeDatabaseGuard() {
 async function main() {
   try {
     await admin.connect();
-    assert.match((await admin.query("show server_version")).rows[0].server_version, /^16\./);
-    assert.match(tool(["pg_dump", "--version"]).toString(), /PostgreSQL\) 16\./);
+    const major = postgresMajor(process.env.APERTURE_RECOVERY_TEST_PG_MAJOR || undefined);
+    await requireServerMajor(admin, major, "Recovery service");
+    for (const name of ["pg_dump", "pg_restore"])
+      requireToolMajor(tool([name, "--version"]).toString(), major, name);
     await verifyJournalConcurrency();
     await verifyRestoreIsolation();
     await verifyRuntimeDatabaseGuard();
@@ -309,7 +312,7 @@ async function main() {
       destroy,
       log: (message) => console.log(message),
     });
-    console.log("PostgreSQL 16 disposable backup and recovery rehearsal passed.");
+    console.log(`PostgreSQL ${major} disposable backup and recovery rehearsal passed.`);
   } finally {
     // Also clean databases if a driver failed before handing them back to the fixture.
     try {

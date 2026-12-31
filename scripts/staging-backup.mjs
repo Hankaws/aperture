@@ -4,6 +4,7 @@
  * PostgreSQL database on this machine, which nothing else uses.
  *
  *   APERTURE_STAGING_RESTORE_DATABASE_URL  that empty database, on loopback
+ *   APERTURE_STAGING_PG_MAJOR  16 (default) or 18, matching both databases and tools.
  *   APERTURE_STAGING_PG_IMAGE  a Docker image to take pg_dump and pg_restore from.
  *     Newer tools than the server write settings it does not know, and GitHub's
  *     machines come with newer ones. Without it, the ones on the PATH are used.
@@ -21,10 +22,15 @@ import {
   restoreConfiguration,
   stagingConfiguration,
 } from "./staging-target.mjs";
+import { postgresMajor, requireServerMajor, requireToolMajor } from "./postgres-major.mjs";
 
 const config = stagingConfiguration(process.env);
 const target = restoreConfiguration(process.env);
 const image = process.env.APERTURE_STAGING_PG_IMAGE;
+const major = postgresMajor(process.env.APERTURE_STAGING_PG_MAJOR || undefined);
+const args = process.argv.slice(2);
+const preflight = args.length === 1 && args[0] === "--check-versions";
+assert(args.length === 0 || preflight, "Use staging-backup.mjs [--check-versions]");
 const AUTHORITIES = "/etc/ssl/certs/ca-certificates.crt";
 
 /** Credentials go in the environment: arguments are visible to other processes. */
@@ -56,14 +62,17 @@ async function tool(name, args, address) {
       ]
     : [name, ...args];
   const child = spawn(command[0], command.slice(1), {
-    stdio: ["ignore", "ignore", "pipe"],
+    stdio: ["ignore", "pipe", "pipe"],
     timeout: 10 * 60_000,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env },
   });
+  let output = "";
+  child.stdout.on("data", (chunk) => (output = (output + chunk).slice(-2000)));
   let problems = "";
   child.stderr.on("data", (chunk) => (problems = (problems + chunk).slice(-2000)));
   const [code] = await once(child, "close");
   if (code !== 0) throw new Error(`${name} failed (${code ?? "timed out"}): ${problems.trim()}`);
+  return output;
 }
 
 const connect = async (connectionString) => {
@@ -120,6 +129,11 @@ try {
   clients.push(source);
   const copy = await connect(target);
   clients.push(copy);
+  await requireServerMajor(source, major, "Source");
+  await requireServerMajor(copy, major, "Restore target");
+  for (const name of ["pg_dump", "pg_restore"])
+    requireToolMajor(await tool(name, ["--version"], target), major, name);
+  console.log(`PostgreSQL ${major}: source, restore target and backup tools match.`);
   const [{ used }] = (
     await copy.query(
       `select exists (select 1 from pg_class where relnamespace = 'public'::regnamespace) as used`,
@@ -127,59 +141,61 @@ try {
   ).rows;
   assert(!used, "The database to restore into is not empty");
 
-  // The backup and the comparison see the same moment, whatever the site does meanwhile.
-  await source.query("begin transaction isolation level repeatable read read only");
-  await requireStagingMark(source, config.id);
-  const [{ snapshot }] = (await source.query("select pg_export_snapshot() as snapshot")).rows;
-  const before = await contents(source);
-  assert(
-    Object.keys(before).length > 20,
-    "The staging database has too few tables to be the app's",
-  );
+  if (!preflight) {
+    // The backup and the comparison see the same moment, whatever the site does meanwhile.
+    await source.query("begin transaction isolation level repeatable read read only");
+    await requireStagingMark(source, config.id);
+    const [{ snapshot }] = (await source.query("select pg_export_snapshot() as snapshot")).rows;
+    const before = await contents(source);
+    assert(
+      Object.keys(before).length > 20,
+      "The staging database has too few tables to be the app's",
+    );
 
-  let start = Date.now();
-  await tool(
-    "pg_dump",
-    [
-      "--format=custom",
-      "--no-owner",
-      "--no-privileges",
-      `--snapshot=${snapshot}`,
-      `--file=${archive}`,
-    ],
-    config.database,
-  );
-  const backupSeconds = (Date.now() - start) / 1000;
-  await source.query("rollback");
+    let start = Date.now();
+    await tool(
+      "pg_dump",
+      [
+        "--format=custom",
+        "--no-owner",
+        "--no-privileges",
+        `--snapshot=${snapshot}`,
+        `--file=${archive}`,
+      ],
+      config.database,
+    );
+    const backupSeconds = (Date.now() - start) / 1000;
+    await source.query("rollback");
 
-  start = Date.now();
-  await tool(
-    "pg_restore",
-    [
-      "--no-owner",
-      "--no-privileges",
-      "--single-transaction",
-      "--exit-on-error",
-      `--dbname=${new URL(target).pathname.slice(1)}`,
-      archive,
-    ],
-    target,
-  );
-  const restoreSeconds = (Date.now() - start) / 1000;
+    start = Date.now();
+    await tool(
+      "pg_restore",
+      [
+        "--no-owner",
+        "--no-privileges",
+        "--single-transaction",
+        "--exit-on-error",
+        `--dbname=${new URL(target).pathname.slice(1)}`,
+        archive,
+      ],
+      target,
+    );
+    const restoreSeconds = (Date.now() - start) / 1000;
 
-  const after = await contents(copy);
-  const different = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (name) => before[name] !== after[name],
-  );
-  assert.deepEqual(different, [], "The restored copy differs from staging");
-  const { size } = await stat(archive);
-  console.log(
-    `Backed up ${Math.ceil(size / 1024)} KB in ${backupSeconds.toFixed(1)}s and restored it in ${restoreSeconds.toFixed(1)}s.`,
-  );
-  console.log(
-    `${Object.keys(before).filter((name) => name.startsWith("table ")).length} tables, their rows, functions, triggers, constraints and indexes match.`,
-  );
-  console.log("Staging backup and restore passed.");
+    const after = await contents(copy);
+    const different = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+      (name) => before[name] !== after[name],
+    );
+    assert.deepEqual(different, [], "The restored copy differs from staging");
+    const { size } = await stat(archive);
+    console.log(
+      `Backed up ${Math.ceil(size / 1024)} KB in ${backupSeconds.toFixed(1)}s and restored it in ${restoreSeconds.toFixed(1)}s.`,
+    );
+    console.log(
+      `${Object.keys(before).filter((name) => name.startsWith("table ")).length} tables, their rows, functions, triggers, constraints and indexes match.`,
+    );
+    console.log("Staging backup and restore passed.");
+  }
 } finally {
   await Promise.all(clients.map((client) => client.end().catch(() => {})));
   await rm(folder, { recursive: true, force: true });

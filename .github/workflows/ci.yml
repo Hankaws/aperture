@@ -382,12 +382,16 @@ jobs:
           APERTURE_FENCE_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_fence_test
 
   staging-postgres:
-    name: background work across servers (PostgreSQL 16)
+    name: background work across servers (PostgreSQL ${{ matrix.pg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 18]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.pg }}
         env:
           POSTGRES_DB: aperture_staging_test
           POSTGRES_USER: aperture_test
@@ -400,6 +404,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      APERTURE_STAGING_PG_MAJOR: ${{ matrix.pg }}
       APERTURE_STAGING_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_test
     steps:
       - uses: actions/checkout@v4
@@ -412,6 +417,7 @@ jobs:
       - run: npm ci
 
       - name: Competing workers, budgets, schedules and lost connections
+        if: matrix.pg == 16
         run: node --experimental-strip-types scripts/test-jobs-postgres.mjs
 
       # No DATABASE_URL here, so the build's migrate step does nothing.
@@ -419,6 +425,7 @@ jobs:
         run: npm run build
 
       - name: Two servers sharing one database
+        if: matrix.pg == 16
         run: node scripts/test-servers-postgres.mjs
 
       - name: Install Chromium
@@ -432,6 +439,7 @@ jobs:
           docker cp "$RUNNER_TEMP/tls/server.crt" "$POSTGRES:/var/lib/postgresql/server.crt"
           docker cp "$RUNNER_TEMP/tls/server.key" "$POSTGRES:/var/lib/postgresql/server.key"
           docker exec "$POSTGRES" chown postgres /var/lib/postgresql/server.crt /var/lib/postgresql/server.key
+          docker exec "$POSTGRES" chmod 600 /var/lib/postgresql/server.key
           docker exec "$POSTGRES" psql -U aperture_test -d aperture_staging_test \
             -c "alter system set ssl_cert_file='/var/lib/postgresql/server.crt'" \
             -c "alter system set ssl_key_file='/var/lib/postgresql/server.key'" \
@@ -442,25 +450,31 @@ jobs:
       - name: Staging tools, with and without a deletion journal
         run: APERTURE_STAGING_TEST_CA="$RUNNER_TEMP/tls/ca.crt" node scripts/test-staging-postgres.mjs
         env:
-          APERTURE_STAGING_PG_IMAGE: postgres:16
+          APERTURE_STAGING_PG_IMAGE: postgres:${{ matrix.pg }}
 
       # The paid model is a stand-in on loopback: nothing is spent.
       - name: Stopping paid work, and spending limits
+        if: matrix.pg == 16
         run: node scripts/test-spending-postgres.mjs
 
       - name: Finishing a killed server's job
+        if: matrix.pg == 16
         run: node scripts/test-job-recovery-postgres.mjs
 
       - name: Agents on someone else's server
+        if: matrix.pg == 16
         run: node scripts/test-external-agents-postgres.mjs
 
       - name: Writes through a connected tool
+        if: matrix.pg == 16
         run: node scripts/test-connected-tools-postgres.mjs
 
       - name: The ways in from Settings to the team console and the administration
+        if: matrix.pg == 16
         run: node scripts/test-consoles-postgres.mjs
 
       - name: The project notes a run is sent
+        if: matrix.pg == 16
         run: node scripts/test-project-notes-postgres.mjs
 
   upgrade-postgres:
@@ -530,12 +544,16 @@ jobs:
           APERTURE_STAGING_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_test
 
   recovery-postgres:
-    name: encrypted backup and restore (PostgreSQL 16)
+    name: encrypted backup and restore (PostgreSQL ${{ matrix.pg }})
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: [16, 18]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16
+        image: postgres:${{ matrix.pg }}
         env:
           POSTGRES_DB: aperture_recovery_test
           POSTGRES_USER: aperture_test
@@ -557,19 +575,22 @@ jobs:
 
       - run: npm ci
 
-      # pg_dump/pg_restore run inside the same PostgreSQL 16 service. No
+      # pg_dump/pg_restore run inside the same PostgreSQL service. No
       # production credentials, archive uploads, or external provider calls.
       - name: Disposable encrypted dump, recovery, deletion replay and re-keyed recovery
         run: node --experimental-strip-types scripts/test-recovery-postgres.mjs
         env:
+          APERTURE_RECOVERY_TEST_PG_MAJOR: ${{ matrix.pg }}
           APERTURE_RECOVERY_TEST_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_recovery_test
           APERTURE_RECOVERY_TEST_CONTAINER_ID: ${{ job.services.postgres.id }}
 
       - name: Install Chromium
+        if: matrix.pg == 16
         run: bash scripts/ci-install-chromium.sh
 
       # docs/backup.md. It builds the app itself, with a key made for this run.
       - name: A lost site comes back from its nightly copy
+        if: matrix.pg == 16
         run: |
           docker exec "$POSTGRES" createdb -U aperture_test aperture_staging_test
           node --experimental-strip-types scripts/test-backup-postgres.mjs

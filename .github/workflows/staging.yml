@@ -23,7 +23,7 @@ jobs:
     # Where the backup is restored to. Gone when the job ends.
     services:
       postgres:
-        image: postgres:16
+        image: ${{ vars.APERTURE_STAGING_PG_MAJOR == '18' && 'postgres:18' || 'postgres:16' }}
         env:
           POSTGRES_DB: aperture_staging_restored
           POSTGRES_USER: aperture_test
@@ -38,6 +38,9 @@ jobs:
     env:
       APERTURE_STAGING_URL: ${{ vars.APERTURE_STAGING_URL }}
       APERTURE_STAGING_ID: ${{ vars.APERTURE_STAGING_ID }}
+      APERTURE_STAGING_PG_MAJOR: ${{ vars.APERTURE_STAGING_PG_MAJOR || '16' }}
+      APERTURE_STAGING_PG_IMAGE: ${{ vars.APERTURE_STAGING_PG_MAJOR == '18' && 'postgres:18' || 'postgres:16' }}
+      APERTURE_STAGING_RESTORE_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_restored
       # The run waits until the site serves this commit.
       APERTURE_STAGING_COMMIT: ${{ github.sha }}
     steps:
@@ -53,6 +56,11 @@ jobs:
       - name: Install Chromium
         run: bash scripts/ci-install-chromium.sh
 
+      - name: Check PostgreSQL versions before acceptance
+        run: node scripts/staging-backup.mjs --check-versions
+        env:
+          APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_STAGING_DATABASE_URL }}
+
       - name: Signed-in acceptance
         run: node scripts/staging-acceptance.mjs
         env:
@@ -65,8 +73,6 @@ jobs:
         run: node scripts/staging-backup.mjs
         env:
           APERTURE_STAGING_DATABASE_URL: ${{ secrets.APERTURE_STAGING_DATABASE_URL }}
-          APERTURE_STAGING_RESTORE_DATABASE_URL: postgresql://aperture_test:local_ci_only@127.0.0.1:5432/aperture_staging_restored
-          APERTURE_STAGING_PG_IMAGE: postgres:16
 
       # Off unless the owner sets the variable: it uses the hosting allowance.
       - name: Load steps

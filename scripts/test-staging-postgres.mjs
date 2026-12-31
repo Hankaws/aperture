@@ -25,8 +25,8 @@ const CA = process.env.APERTURE_STAGING_TEST_CA;
 async function site(port, url, journal) {
   const { at, log } = await serve(port, url, journal);
   const id = randomUUID();
-  return (script, extra = {}) =>
-    run("node", [`scripts/${script}.mjs`], {
+  return (script, extra = {}, args = []) =>
+    run("node", [`scripts/${script}.mjs`, ...args], {
       cwd: ROOT,
       env: {
         PATH: process.env.PATH,
@@ -35,6 +35,7 @@ async function site(port, url, journal) {
         ...(process.env.APERTURE_STAGING_PG_IMAGE
           ? { APERTURE_STAGING_PG_IMAGE: process.env.APERTURE_STAGING_PG_IMAGE }
           : {}),
+        APERTURE_STAGING_PG_MAJOR: process.env.APERTURE_STAGING_PG_MAJOR || "16",
         APERTURE_STAGING_URL: at,
         APERTURE_STAGING_DATABASE_URL: url.href,
         APERTURE_STAGING_ID: id,
@@ -144,7 +145,37 @@ try {
     assert(!result.ok, "The backup tool accepted a database it must refuse");
     assert.match(result.out, reason);
   }
-  const backup = await journaled("staging-backup", restoreTo(empty));
+  const args = restoreTo(empty);
+  const wrongMajor = process.env.APERTURE_STAGING_PG_MAJOR === "18" ? "16" : "18";
+  const mismatch = await journaled("staging-backup", {
+    ...args,
+    APERTURE_STAGING_PG_MAJOR: wrongMajor,
+  });
+  assert(!mismatch.ok, "A backup with the wrong PostgreSQL major was accepted");
+  assert.match(mismatch.out, /Source PostgreSQL major must be/);
+  assert.deepEqual(
+    (
+      await query(
+        empty,
+        "select count(*)::int n from pg_class where relnamespace = 'public'::regnamespace",
+      )
+    ).rows,
+    [{ n: 0 }],
+  );
+  passes(
+    await journaled("staging-backup", args, ["--check-versions"]),
+    /source, restore target and backup tools match/,
+  );
+  assert.deepEqual(
+    (
+      await query(
+        empty,
+        "select count(*)::int n from pg_class where relnamespace = 'public'::regnamespace",
+      )
+    ).rows,
+    [{ n: 0 }],
+  );
+  const backup = await journaled("staging-backup", args);
   passes(backup, /tables, their rows, .* match\./, /Staging backup and restore passed\./);
   console.log(backup.out.trim());
 

@@ -9,7 +9,7 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
-- **Hosted acceptance explains a refused deletion.** The browser check reports the safe failure category instead of waiting for a navigation that will not happen, and the server records the journal preflight stage without revealing database connection details.
+- **Hosted acceptance explains a refused deletion.** The browser check reports the safe failure category instead of waiting for a navigation that will not happen, and the server records the journal preflight stage without revealing database connection details. ([#839](https://github.com/Hankaws/aperture/pull/839))
 - **Protected acceptance recognises Vercel sign-in.** The anonymous protection check accepts the verified Vercel authentication redirect without following it; other redirects and public health pages are refused. ([#837](https://github.com/Hankaws/aperture/pull/837))
 - **Composer's Plan button is no longer cut off in a narrow window.** Signed in, in a window up to about 1,000 pixels wide, it ran past the right edge and the model picker shrank to an arrow. The button now takes a line of its own there. ([#819](https://github.com/Hankaws/aperture/pull/819))
 - **A waiting change is called what you asked for.** Planned while another change waited, a change got a tab called “Build it.” after the button; it now has the name of the request. When the first of several requests in a tab is rejected, the tab takes the name of one that still waits, in the review strip and on the board. ([#812](https://github.com/Hankaws/aperture/pull/812))

@@ -38,8 +38,19 @@ Read [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) before changing a
 file. It already distinguishes Grok App Builder template material (not
 covered by this project's MIT license), UI/UX Pro Max and its upstream MIT
 license, adapted Agency roles, and separately licensed dependencies.
-An independent audit should produce the exact inventory; this roadmap does
-not claim the notice list is exhaustive.
+The independent inventory audit continues; this roadmap does not claim the
+notice list is exhaustive.
+
+**First finding to address:** [the type-check regression fixture](../src/lib/workspace/type-check.test.ts)
+is identified in its source comment as a cut-down example from OpenBot PR
+[#16967](https://github.com/openbot-hub/openbot/pull/16967). At that PR's
+pinned head, the upstream [license](https://github.com/openbot-hub/openbot/blob/8a0a7a57321e6f61640cf58727fd0f93f12d1193/LICENSE)
+is PolyForm Noncommercial 1.0.0. This is evidence about the pinned source,
+not a legal conclusion or an assertion about the current upstream tip.
+Prioritize an independently authored synthetic regression fixture with the
+same test intent. Separately review earlier distributions and remaining
+PR-derived fixtures: replacing the present file does not automatically
+resolve any historical distribution or license obligations.
 
 **Deliverables:**
 
@@ -50,8 +61,10 @@ not claim the notice list is exhaustive.
   verified, license and notice reference, evidence, review state and
   proposed treatment. Unknown stays unknown: a commit author or a
   similar file name is not proof of authorship or redistribution rights.
-- A prioritized replacement issue list. Separate optional imported
-  material from runtime contracts and ordinary dependencies. Treat
+- A prioritized replacement issue list. Start with verified noncommercial
+  or unknown-origin material, before permissively licensed examples.
+  Separate optional imported material from runtime contracts and ordinary
+  dependencies. Treat
   `src/lib/bot/roles.ts` as a candidate for original role specifications
   based on Aperture's actual bot capabilities, keeping stable role IDs
   and validating legacy selections. Consider removing optional
@@ -296,8 +309,8 @@ head, acceptance results (including anything not run) and the next
 decision. Keep partial work draft. Use narrow fixes and independently
 verified behavior rather than a large rewrite.
 
-**Recommended next sequence:** provenance inventory and the first small
-independent replacement; portable-host release evidence; then the
+**Recommended next sequence:** provenance inventory and the synthetic
+OpenBot regression replacement; portable-host release evidence; then the
 baseline-aware verification PR. Run the existing beta pilot once the
 public entry point is verified, and let repeated real user obstacles
 guide subsequent upgrades.

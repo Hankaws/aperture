@@ -39,10 +39,14 @@ Aperture at the top of its `SKILL.md`.
 
 ## The Agency (team bot roles)
 
-The roles a team bot can start from (`src/lib/bot/roles.ts`) are adapted from
-agents in [The Agency](https://github.com/msitarzewski/agency-agents): each
-role's `from` names the agent it comes from. They are rewritten for what a team
-bot can do and much shortened. The Agency is under the MIT License:
+Earlier versions of the team-bot role catalog (`src/lib/bot/roles.ts`) adapted
+agents from [The Agency](https://github.com/msitarzewski/agency-agents). The
+eight default presets have since been independently authored for Aperture's
+team-bot capabilities from a behavioral specification. The original IDs remain
+stable, and previously saved focus text is not changed. Historical releases,
+existing saved focuses, recorded demo examples, and earlier credited bot-chat
+inspirations retain their provenance; this notice does not remove attribution.
+The Agency is under the MIT License:
 
 ```text
 MIT License

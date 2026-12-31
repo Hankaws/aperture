@@ -466,60 +466,91 @@ test("the pull request's page gives its title, author, state and description", (
 });
 
 /**
- * Valid code the fast parser rejects, each cut down from a real agent pull
- * request /check called red (the proof run of 27 Nov 2026). TypeScript's own
- * parser reads every one cleanly.
+ * These station examples are synthetic. Each reference identifies the pull
+ * request that exposed the parser issue in the 27 November 2026 proof run.
  */
 const VALID_BUT_REJECTED: Array<[string, string, string]> = [
   [
-    "AlizSaas/TicketAI#7: a typed catch binding",
-    "src/inngest/function.ts",
-    'export async function analyze() {\n  try {\n    return await fetch("/x");\n  } catch (error: unknown) {\n    console.error(error);\n    return null;\n  }\n}\n',
+    "AlizSaas/TicketAI#7: a catch binding typed as unknown",
+    "station/ticket.ts",
+    `export async function readTicket(ticket: Response) {
+  try { return await ticket.json(); }
+  catch (fault: unknown) { return String(fault); }
+}
+`,
   ],
   [
     "bjohnson1279/js-ddd-inventory#957: catch (e: any)",
-    "src/application/useCases/DisassembleKit.ts",
-    "export function f() {\n  try {\n    return 1;\n  } catch (e: any) {\n    return e.message;\n  }\n}\n",
+    "station/route.ts",
+    `export function destination(input: string) {
+  try { return new URL(input).host; }
+  catch (problem: any) { return problem.message; }
+}
+`,
   ],
   [
     "abOOd-Hj-DeV/akina-admin-dashboard-#11: a definite assignment",
-    "src/screens/Therapists.test.tsx",
-    'export async function pending() {\n  let resolve!: (response: Response) => void;\n  const p = new Promise<Response>((r) => {\n    resolve = r;\n  });\n  resolve(new Response("ok"));\n  return p;\n}\n',
+    "station/platform.tsx",
+    `export function announce() {
+  let display!: (track: number) => void;
+  display = (track) => console.log(track);
+  display(4);
+}
+`,
   ],
   [
     "beresdowds-afk/CurriculumServer-#19: a generic arrow function",
-    "server/authorization/authorizationRepository.test.ts",
-    "interface QueryResultRow { [k: string]: unknown }\nexport const db = {\n  query: async <R extends QueryResultRow>(text: string, values?: unknown[]) => {\n    return { rows: [] as R[], text, values };\n  },\n};\n",
+    "station/bundle.ts",
+    `interface Stop { label: string }
+export const depot = {
+  pair: async <T extends Stop>(left: T, right: T): Promise<T[]> => [left, right],
+};
+`,
   ],
   [
     "camp-candor/000.camp-candor-cauldron#10: export default interface",
-    "packages/001.cauldron/05.drift.unit/fce/drift.bit.ts",
-    "export default interface DriftBit {\n  idx: string;\n  val?: number;\n}\n",
+    "station/pass.ts",
+    `export default interface DayPass { stops: number[]; }
+`,
   ],
   [
     "edmundlaabs/schlutte#55: a destructuring swap",
-    "lib/abnahme/logic.ts",
-    "export function swap(liste: number[], a: number, b: number) {\n  [liste[a], liste[b]] = [liste[b], liste[a]];\n  return liste;\n}\n",
+    "station/track.ts",
+    `export function reverse(track: string[]) {
+  [track[0], track[1]] = [track[1], track[0]];
+}
+`,
   ],
   [
     "elainemay84/Money-Honey-Clean#12: a swap after a leading semicolon",
-    "src/Accounts.jsx",
-    "export function move(list, index, target) {\n  const reordered = [...list]\n  ;[reordered[index], reordered[target]] = [reordered[target], reordered[index]]\n  return reordered\n}\n",
+    "station/switch.jsx",
+    `export function exchange(seats) {
+  const end = seats.length - 1
+  ;[seats[0], seats[end]] = [seats[end], seats[0]]
+}
+`,
   ],
   [
     "grafana/grafana#138983: a JSX element with a type argument",
-    "public/app/features/org/NewOrgPage.tsx",
-    'import { Form } from "./Form";\ninterface CreateOrgFormDTO { name: string }\nexport const NewOrgPage = ({ createOrg }: { createOrg: (d: CreateOrgFormDTO) => void }) => (\n  <div>\n    <Form<CreateOrgFormDTO> onSubmit={createOrg}>\n      {() => <input />}\n    </Form>\n  </div>\n);\n',
+    "station/gate.tsx",
+    `import { Display } from "./display";
+interface Stop { code: string }
+export const sign = <Display<Stop> value={{ code: "C4" }} />;
+`,
   ],
   [
     "timmo001/ha-bridge#171: an import attribute",
-    "src/index.ts",
-    'import packageJson from "../package.json" with { type: "json" };\nexport const version = packageJson.version;\n',
+    "station/fares.ts",
+    `import rates from "./rates.json" with { type: "json" };
+export const fare = rates.local;
+`,
   ],
   [
     "aroragarvit666-hue/testingRepo#10: JSX in a .js file",
-    "src/components/App.js",
-    'import { ErrorBoundary } from "./ErrorBoundary.js";\nexport function App({ onError, fallbackComponent }) {\n  return (\n    <ErrorBoundary onError={onError} FallbackComponent={fallbackComponent}>\n      <main />\n    </ErrorBoundary>\n  );\n}\n',
+    "station/map.js",
+    `import { Stop } from "./stop";
+export const route = <section><Stop /></section>;
+`,
   ],
 ];
 
@@ -527,9 +558,9 @@ const TS_PARSE = tsParseCheck(ts);
 
 test("a parse error the fast parser reports is red only when TypeScript's parser agrees", () => {
   const known = {
-    "src/components/ErrorBoundary.js": "export const ErrorBoundary = () => null;\n",
-    "public/app/features/org/Form.tsx": "export const Form = () => null;\n",
-    "package.json": JSON.stringify({ name: "x", version: "1.0.0" }),
+    "station/display.tsx": "export function Display<T>(props: { value: T }) { return null; }\n",
+    "station/stop.js": "export const Stop = () => null;\n",
+    "station/rates.json": '{"local": 3}',
   };
   for (const [name, path, text] of VALID_BUT_REJECTED) {
     // Without TypeScript at hand the fast parser's word stands: these were the false alarms.
@@ -541,61 +572,52 @@ test("a parse error the fast parser reports is red only when TypeScript's parser
     );
     const rows = check([[path, null, text]], known, TS_PARSE);
     assert.equal(rows.find((row) => row.id === "parse")!.status, "pass", name);
-    // And once it parses, its imports are judged rather than skipped.
-    assert.notEqual(rows.find((row) => row.id === "imports")!.status, "skip", name);
+    // Recovering from the parser error must also allow the import check to run.
+    assert.equal(rows.find((row) => row.id === "imports")!.status, "pass", name);
   }
 });
 
 test("a real syntax error and committed conflict markers are still red, and say what is wrong", () => {
-  // Julieisbaka/Tagline#43: an unbalanced brace in the try block the agent edited.
+  // Julieisbaka/Tagline#43 — an extra closing brace leaves a try without a handler.
   const broken = [
-    "async function run() {",
-    "  try {",
-    "    if (upgrade) {",
-    "      await js(\"document.querySelector('.note-title').value\");",
-    "      session.flush();",
-    "  } else {",
-    "    await other();",
-    "  }",
+    "function readBoard() {",
+    "  try { return JSON.parse(process.argv[2]); }",
+    "  } catch { return []; }",
     "}",
-    "run();",
     "",
   ].join("\n");
-  const tagline = check([["tests/installation-smoke.cjs", null, broken]], {}, TS_PARSE);
-  const parse = tagline.find((row) => row.id === "parse")!;
+  const schedule = check([["tools/board.cjs", null, broken]], {}, TS_PARSE);
+  const parse = schedule.find((row) => row.id === "parse")!;
   assert.equal(parse.status, "fail");
   assert.match(
     parse.detail,
-    /tests\/installation-smoke\.cjs: parse error at line \d+: 'catch' or 'finally' expected/,
+    /tools\/board\.cjs: parse error at line \d+: 'catch' or 'finally' expected/,
   );
-  assert.equal(verdictOf(tagline), "red");
-  // AbdullahKhetran/celestial-archives#2: a merge's conflict markers committed in a component.
+  assert.equal(verdictOf(schedule), "red");
+
+  // AbdullahKhetran/celestial-archives#2 — unresolved conflict in a TSX component.
   const conflicted = [
-    "export function Explorer() {",
-    "  return (",
-    "<<<<<<< HEAD",
-    '    <ArchiveExplorer initial="all" />',
+    "export function Arrival() {",
+    "<<<<<<< local",
+    "  return <time>08:15</time>;",
     "=======",
-    "    <ArchiveExplorer />",
-    ">>>>>>> origin/main",
-    "  );",
+    "  return <time>08:30</time>;",
+    ">>>>>>> timetable",
     "}",
     "",
   ].join("\n");
-  const archives = check([["app/page.tsx", null, conflicted]], {}, TS_PARSE);
-  assert.equal(archives.find((row) => row.id === "parse")!.status, "fail");
-  assert.match(
-    archives.find((row) => row.id === "parse")!.detail,
-    /Merge conflict marker encountered/,
-  );
+  const arrival = check([["station/arrival.tsx", null, conflicted]], {}, TS_PARSE);
+  const conflict = arrival.find((row) => row.id === "parse")!;
+  assert.equal(conflict.status, "fail");
+  assert.match(conflict.detail, /Merge conflict marker encountered/);
+  assert.equal(verdictOf(arrival), "red");
 });
 
 test("an image the change imports is there, read or not", () => {
-  // dxxpcode/dxxpcode#389: `./assets/art/starry-night_van-gogh.jpg` is in the repository; its bytes are not text.
-  const app =
-    'import art from "./assets/art/starry-night_van-gogh.jpg";\nexport const src = art;\n';
-  const rows = check([["apps/desktop/src/App.tsx", null, app]], {
-    "apps/desktop/src/assets/art/starry-night_van-gogh.jpg": "",
+  // dxxpcode/dxxpcode#389 — an existing binary file has a path but no text.
+  const preview = 'import plan from "./maps/terminal.jpg";\nexport const map = { plan };\n';
+  const rows = check([["kiosk/src/preview.tsx", null, preview]], {
+    "kiosk/src/maps/terminal.jpg": "",
   });
   assert.equal(rows.find((row) => row.id === "imports")!.status, "pass");
   // One the change adds in the same pull request counts too.
@@ -613,36 +635,36 @@ test("an image the change imports is there, read or not", () => {
 });
 
 test("an undeclared bare import is looked for under the package's tsconfig `baseUrl`", () => {
-  // Official-MoonDao/MoonDAO#1913: `const/abis/…` is a folder under `ui/`, whose tsconfig sets `"baseUrl": "./"`.
+  // Official-MoonDao/MoonDAO#1913 — a local JSON path and a declared package.
   const diff = parseDiff(
     diffOf(
-      "ui/lib/picks.ts",
+      "kiosk/src/board.ts",
       null,
-      'import ABI from "const/abis/ConditionalTokens.json";\nimport { z } from "zod";\nexport const a = [ABI, z];\n',
+      'import names from "data/lines.json";\nimport { z } from "zod";\nexport const lines = z.array(z.string()).parse(names);\n',
     ),
   );
-  assert.ok(firstReads(diff).includes("ui/tsconfig.json"));
+  assert.ok(firstReads(diff).includes("kiosk/tsconfig.json"));
   const assembled = assemble(diff, {
     "package.json": "{}",
-    "ui/package.json": PKG,
-    "ui/tsconfig.json": '{"compilerOptions":{"baseUrl":"./"}}',
+    "kiosk/package.json": PKG,
+    "kiosk/tsconfig.json": '{"compilerOptions":{"baseUrl":"./"}}',
   });
-  const probes = importProbes(assembled);
   assert.deepEqual(
-    probes.map((probe) => [probe.spec, probe.candidates[0]]),
-    [["const/abis/ConditionalTokens.json", "ui/const/abis/ConditionalTokens.json"]],
+    importProbes(assembled).map((probe) => [probe.spec, probe.candidates[0]]),
+    [["data/lines.json", "kiosk/data/lines.json"]],
   );
-  assembled.known["ui/const/abis/ConditionalTokens.json"] = "[]";
+  assembled.known["kiosk/data/lines.json"] = '["north"]';
   assert.equal(publicRows({ diff, assembled }).find((row) => row.id === "imports")!.status, "pass");
 });
 
 test("past the import limit, an import already missing before the change is not judged either", () => {
-  // FelipeTavaresCE/rpg-crazy#8: `./quests` exists as quests.ts, but was past the 60 files looked for.
-  const before = 'import { quests } from "./quests";\nexport const q = quests;\n';
-  const diff = parseDiff(diffOf("src/engine.ts", before, `${before}export const more = 1;\n`));
+  // FelipeTavaresCE/rpg-crazy#8 — the reader stopped before reaching an existing file.
+  const before = 'import { zones } from "./zones";\nexport const count = zones.length;\n';
+  const after = before + "export const express = true;\n";
+  const diff = parseDiff(diffOf("station/lines.ts", before, after));
   const assembled = assemble(diff, {
     "package.json": PKG,
-    "src/engine.ts": `${before}export const more = 1;\n`,
+    "station/lines.ts": after,
   });
   assert.equal(publicRows({ diff, assembled }).find((row) => row.id === "imports")!.status, "warn");
   const imports = publicRows({ diff, assembled, partial: true }).find(
@@ -652,20 +674,22 @@ test("past the import limit, an import already missing before the change is not 
 });
 
 test("the page's full description names the agent, and a draft is open", () => {
-  // JesusFilm/core#10664: the summary stops before the "Generated with Claude Code" footer.
-  const html = [
-    "<html><head><title>Media validation form by tataihono · Pull Request #10664 · JesusFilm/core · GitHub</title>",
-    '<meta property="og:description" content="Closes #10628 Adds the Media Validation form (Formik + yup) to videos-admin…">',
-    '</head><body><clipboard-copy role="menuitem" data-dd-action-name="pr.description.copy_markdown" value="Closes #10628',
-    "",
-    "Adds the Media Validation form.",
-    "",
-    '🤖 Generated with [Claude Code](https://claude.com/claude-code)" data-view-component="true" class="dropdown-item btn-link">',
-    '<script>{"number":10664,"relayId":"PR_x","state":"DRAFT","title":"Media validation form"}</script></body></html>',
-  ].join("\n");
-  const facts = pullPageFacts(html, 10664)!;
-  assert.match(facts.body, /Generated with \[Claude Code\]/);
-  assert.equal(facts.state, "open");
+  // JesusFilm/core#10664 — only the full description includes the attribution.
+  const heading =
+    "<title>Update departures by robin · Pull Request #24 · demo/station · GitHub</title>";
+  const summary = '<meta property="og:description" content="New timetable…">';
+  const draft = '<script type="application/json">{"number":24,"state":"DRAFT"}</script>';
+  const body = "New timetable for line C.\n\nGenerated with [Claude Code](https://example.org/)";
+  const page = [heading, summary, draft].join("\n");
+  assert.equal(pullPageFacts(page, 24)!.body, "New timetable…");
+  for (const attrs of [
+    `value="${body}" data-dd-action-name="pr.description.copy_markdown"`,
+    `data-dd-action-name="pr.description.copy_markdown" value="${body}"`,
+  ]) {
+    const facts = pullPageFacts(`${page}<button ${attrs}></button>`, 24)!;
+    assert.equal(facts.body, body);
+    assert.equal(facts.state, "open");
+  }
 });
 
 test("maintainer mode on a public pull request is amber and never red", () => {

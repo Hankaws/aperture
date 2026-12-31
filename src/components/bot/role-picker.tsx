@@ -1,9 +1,8 @@
 import { ChevronDown } from "lucide-react";
-import { BOT_ROLES, ROLES_SOURCE, type BotRole } from "@/lib/bot/roles";
+import { BOT_ROLES, type BotRole } from "@/lib/bot/roles";
 
 /**
- * "Start from a role": ways of working a bot can take on, adapted from The Agency, each setting
- * its focus. Folded until opened, so the plain focuses stay the first thing to see.
+ * Aperture role presets set the bot’s editable focus. Kept folded so the simple focuses come first.
  */
 export function RolePicker({
   onPick,
@@ -58,16 +57,16 @@ export function RolePicker({
         })}
       </ul>
       <p className="border-t border-border px-3 py-2 text-xs text-subtle">
-        Adapted from{" "}
+        Aperture role presets. Earlier presets were adapted from{" "}
         <a
-          href={ROLES_SOURCE.url}
+          href="https://github.com/msitarzewski/agency-agents"
           target="_blank"
           rel="noreferrer"
           className="text-accent underline underline-offset-2"
         >
-          {ROLES_SOURCE.name}
+          The Agency
         </a>{" "}
-        ({ROLES_SOURCE.license}). {after}
+        (MIT). {after}
       </p>
     </details>
   );

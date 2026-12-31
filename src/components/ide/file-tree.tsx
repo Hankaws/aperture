@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   ChevronRight,
   CircleAlert,
@@ -10,13 +18,22 @@ import {
   Folder,
   FolderOpen,
   Github,
+  History,
   Pencil,
   Plus,
   Search,
   Trash2,
 } from "lucide-react";
 import { cn, extOf } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace/store";
+import { toast } from "sonner";
+import { abortAgent } from "@/lib/agent/run";
+import { ago } from "@/lib/bot/activity";
+import {
+  earlierProjects,
+  reopenProject,
+  useWorkspace,
+  type EarlierProject,
+} from "@/lib/workspace/store";
 import { pendingPathKey } from "@/lib/workspace/edits";
 import { deleteFileWithUndo } from "@/lib/workspace/delete-file";
 import { useIdeUi } from "@/lib/ui-store";
@@ -214,8 +231,21 @@ function TreeItem({
   );
 }
 
+/** This tab goes on with an earlier project. The page loads again, as with any project it opens with. */
+function openEarlier(project: EarlierProject) {
+  abortAgent();
+  if (reopenProject(project.id)) window.location.reload();
+  else
+    toast.error(`${project.name} was not opened.`, {
+      description:
+        "This browser has no room to keep the open project beside it. Download it first with Download zip.",
+    });
+}
+
 function OpenMenu() {
   const [open, setOpen] = useState(false);
+  // Read when the menu opens: another tab can have put one there a moment ago.
+  const [earlier, setEarlier] = useState<EarlierProject[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -251,7 +281,20 @@ function OpenMenu() {
     { label: "Open zip", icon: FileArchive, run: () => pickZip() },
     { label: "Open GitHub", icon: Github, run: () => setGithubOpen(true) },
     { label: "Download zip", icon: Download, run: () => void downloadOpenProject() },
+    ...earlier.map((project) => ({
+      label: project.name,
+      icon: History,
+      at: project.at,
+      key: project.id,
+      run: () => openEarlier(project),
+    })),
   ];
+  const own = items.length - earlier.length;
+
+  function show() {
+    setEarlier(earlierProjects());
+    setOpen(true);
+  }
 
   function close(refocus: boolean) {
     setOpen(false);
@@ -281,11 +324,11 @@ function OpenMenu() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? "open-project-menu" : undefined}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" && !open) {
             e.preventDefault();
-            setOpen(true);
+            show();
           }
         }}
       >
@@ -299,7 +342,7 @@ function OpenMenu() {
           role="menu"
           aria-label="Open project"
           style={place}
-          className="z-50 w-48 rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]"
+          className="z-50 w-56 rounded-lg border border-border bg-elevated py-1 shadow-[var(--shadow-float)]"
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
@@ -320,26 +363,40 @@ function OpenMenu() {
           }}
         >
           {items.map((item, i) => (
-            <button
-              key={item.label}
-              ref={(el) => {
-                itemRefs.current[i] = el;
-              }}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg hover:bg-bg focus-visible:ring-1 focus-visible:ring-accent/60 focus-visible:ring-inset"
-              onClick={() => {
-                // Focus back on the menu's button before the item runs, as a menu does: a dialog it opens
-                // then gives focus back there when it closes, not to the top of the page.
-                triggerRef.current?.focus();
-                setOpen(false);
-                item.run();
-              }}
-            >
-              <item.icon className="size-3.5 text-subtle" aria-hidden />
-              {item.label}
-            </button>
+            <Fragment key={"key" in item ? item.key : item.label}>
+              {i === own && (
+                <p
+                  role="presentation"
+                  className="mt-1 border-t border-border px-3 pt-2 pb-1 text-xs text-muted"
+                >
+                  Only in this browser
+                </p>
+              )}
+              <button
+                ref={(el) => {
+                  itemRefs.current[i] = el;
+                }}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm text-fg hover:bg-bg focus-visible:ring-1 focus-visible:ring-accent/60 focus-visible:ring-inset"
+                onClick={() => {
+                  // Focus back on the menu's button before the item runs, as a menu does: a dialog it opens
+                  // then gives focus back there when it closes, not to the top of the page.
+                  triggerRef.current?.focus();
+                  setOpen(false);
+                  item.run();
+                }}
+              >
+                <item.icon className="size-3.5 shrink-0 text-subtle" aria-hidden />
+                <span className="truncate">{item.label}</span>
+                {"at" in item && item.at !== null && (
+                  <span className="ml-auto shrink-0 text-xs text-muted">
+                    {ago(new Date(item.at).toISOString(), Date.now())}
+                  </span>
+                )}
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

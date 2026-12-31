@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fixtureAccounts, previewEnvironment, previewAnnounced } from "./smoke-projects.mjs";
+import {
+  waitForAccountDeletion,
+  fixtureAccounts,
+  previewEnvironment,
+  previewAnnounced,
+} from "./smoke-projects.mjs";
 
 test("project acceptance uses only newly generated local account credentials", () => {
   const first = fixtureAccounts();
@@ -68,4 +73,33 @@ test("preview readiness accepts ANSI-colored Vite output only for the chosen exa
   assert(!previewAnnounced(log, 4568));
   assert(!previewAnnounced(log, 45686));
   assert(!previewAnnounced("http://another.test:45685/", 45685));
+});
+
+test("deletion requires the homepage and surfaces a short-lived refusal without the toast body", async () => {
+  const base = "https://acceptance.example";
+  const pending = new Promise(() => {});
+  const page = {
+    waitForURL: (url) => {
+      assert.equal(url, base + "/");
+      return pending;
+    },
+    getByText: (text) => ({
+      waitFor: () =>
+        "Account deletion is temporarily unavailable. Sensitive detail".includes(text)
+          ? Promise.resolve()
+          : pending,
+    }),
+  };
+  await assert.rejects(waitForAccountDeletion(page, base), {
+    message:
+      "Account deletion refused (journal preflight failed). Check the deployment logs before retrying.",
+  });
+  await waitForAccountDeletion(
+    {
+      ...page,
+      getByText: () => ({ waitFor: () => pending }),
+      waitForURL: async (url) => assert.equal(url, base + "/"),
+    },
+    base,
+  );
 });

@@ -362,6 +362,31 @@ async function sendButtonFits(page) {
   await page.setViewportSize(before);
 }
 
+// The error toast can disappear long before waitForURL times out. Only report
+// fixed labels here: an unexpected response may contain account or host details.
+export async function waitForAccountDeletion(page, base) {
+  const failures = [
+    ["Account deletion is temporarily unavailable.", "journal preflight failed"],
+    ["Another billing operation is pending.", "billing operation pending"],
+    [
+      "Could not confirm payment cancellation or finish account deletion.",
+      "settlement or purge failed",
+    ],
+    ["This account cannot be deleted.", "account ineligible"],
+  ];
+  const result = await Promise.race([
+    page.waitForURL(base + "/", { timeout: WAIT }).then(() => null),
+    ...failures.map(async ([message, reason]) => {
+      await page.getByText(message).waitFor({ state: "visible", timeout: WAIT });
+      return reason;
+    }),
+  ]);
+  if (result)
+    throw new Error(
+      `Account deletion refused (${result}). Check the deployment logs before retrying.`,
+    );
+}
+
 /**
  * `headers` reach only the site under test. With `deletion` false the site has no
  * deletion journal, and has to refuse to delete the account. With `existing`, the
@@ -541,7 +566,7 @@ export async function journey(
     console.log("Without a deletion journal, the account was refused deletion and kept whole.");
     return;
   }
-  await a.waitForURL(base + "/", { timeout: WAIT });
+  await waitForAccountDeletion(a, base);
   const signInAgain = () =>
     fetch(base + "/api/auth/sign-in/email", {
       method: "POST",

@@ -354,3 +354,35 @@ test("an independent durable authorization survives append response loss and pri
     await Promise.all([primary.close(), independent.close()]);
   }
 });
+
+test("journal diagnostics expose only fixed stages and known reasons", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const before = { ...process.env };
+  try {
+    Object.assign(process.env, {
+      DATABASE_URL: PRIMARY,
+      APERTURE_DELETION_LEDGER_DATABASE_URL: JOURNAL,
+      APERTURE_DELETION_LEDGER_ID: ID,
+    });
+    for (const code of ["42501", "private-detail"]) {
+      const primary: JournalQuery = {
+        async query() {
+          throw Object.assign(new Error(JOURNAL), { code });
+        },
+      };
+      await assert.rejects(openDeletionJournal(primary));
+    }
+    process.env.APERTURE_DELETION_LEDGER_ID = "private-detail";
+    await assert.rejects(openDeletionJournal({ query: async () => [] }));
+    assert.deepEqual(
+      log.mock.calls.map((call) => call.arguments),
+      [
+        ["[account] deletion journal failed at primary binding (permission denied)"],
+        ["[account] deletion journal failed at primary binding (unavailable)"],
+        ["[account] deletion journal failed at configuration (unavailable)"],
+      ],
+    );
+  } finally {
+    process.env = before;
+  }
+});

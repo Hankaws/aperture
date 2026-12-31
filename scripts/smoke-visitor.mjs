@@ -172,6 +172,8 @@ async function startOwnServer() {
     XAI_API_KEY: "smoke-decoy-key-never-used",
     APERTURE_TEST_PASSWORD_ACCOUNTS: JSON.stringify(accounts),
     GROK_GATE_ORIGIN: gate.origin,
+    // Only the verified identity from the loopback gate below is staff on this test server.
+    APERTURE_ADMIN_OWNER_EMAILS: `grok-${stamp}@example.com`,
     // So a person can save the stand-in model on this computer as their own endpoint.
     APERTURE_LOCAL_ENDPOINTS: "1",
   };
@@ -870,6 +872,23 @@ try {
     }
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");
+    if (!given) {
+      check(
+        (
+          await page
+            .getByRole("navigation", { name: "Settings", exact: true })
+            .getByRole("link")
+            .allTextContents()
+        ).join(",") === "Models,Plan,Limits,Agents,Appearance" &&
+          (await page.getByRole("link", { name: "Admin", exact: true }).count()) === 0,
+        "an ordinary account has the five Settings links and no Admin entry",
+      );
+      await page.goto(`${base}/admin`, { waitUntil: "networkidle" });
+      check(
+        await page.getByRole("heading", { name: "Access denied", exact: true }).isVisible(),
+        "an ordinary account is still refused at /admin",
+      );
+    }
     clean(errors, "plans");
 
     // Connect an agent: a token made in Settings lets an MCP client check a change.
@@ -1430,6 +1449,29 @@ try {
     check(
       opened && !(await page.getByRole("button", { name: "Sign out" }).isVisible()),
       "a gate session offers no Sign out, which would only sign straight back in",
+    );
+    await page.goto(`${base}/settings?tab=appearance`, { waitUntil: "networkidle" });
+    const settings = page.getByRole("navigation", { name: "Settings", exact: true });
+    const admin = settings.getByRole("link", { name: "Admin", exact: true });
+    await admin.waitFor({ timeout: 15_000 });
+    check(
+      (await settings.getByRole("link").allTextContents()).join(",") ===
+        "Models,Plan,Limits,Agents,Appearance,Admin" &&
+        (await page.getByRole("link", { name: "Admin", exact: true }).count()) === 1 &&
+        (await admin.getAttribute("href")) === "/admin",
+      "the verified staff account sees Admin only once, after Appearance in Settings",
+    );
+    await admin.click();
+    await page.waitForURL(/\/admin$/);
+    check(
+      await page
+        .getByRole("heading", { name: "Company console", exact: true })
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "the staff Settings link opens the administration console",
     );
     clean(errors, "gate sign-in");
     await context.close();

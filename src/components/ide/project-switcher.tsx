@@ -91,7 +91,8 @@ export function ProjectSwitcher() {
     // Said before a name is asked for, not after.
     if (!user && !isPending && !projectId) {
       toast("Sign in to create a project", {
-        description: "Without an account, this browser keeps one project at a time.",
+        description:
+          "Without an account, open a folder or a repository. This browser keeps the last three before it.",
         action: {
           label: "Sign in",
           onClick: () => void navigate({ to: "/login", search: { next: "/app" } }),

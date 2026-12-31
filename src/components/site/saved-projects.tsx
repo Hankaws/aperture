@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { deleteProject, listSavedProjects } from "@/lib/projects/api";
 import { MAX_ACCOUNT_BYTES, MAX_PROJECTS } from "@/lib/projects/limits";
 import type { SavedProject } from "@/lib/projects/types";
-import { flushWorkspacePersist, useWorkspace } from "@/lib/workspace/store";
+import { flushWorkspacePersist, forgetProject, useWorkspace } from "@/lib/workspace/store";
 
 /** Never "0 MB": a project always takes some room. */
 function megabytes(bytes: number): string {
@@ -68,6 +68,7 @@ export function SavedProjects() {
         useWorkspace.getState().loadDemo();
         flushWorkspacePersist();
       }
+      forgetProject(project.id);
       setProjects((rows) => rows?.filter((row) => row.id !== project.id) ?? null);
       toast.success(`Deleted ${project.name}`);
     } catch (error) {

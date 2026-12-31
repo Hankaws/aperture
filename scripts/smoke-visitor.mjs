@@ -36,8 +36,10 @@
  */
 import { spawn } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { SignJWT, exportJWK } from "jose";
 import { chromium } from "playwright";
 import { answer, startModelStandIn, told } from "./model-stand-in.mjs";
@@ -804,6 +806,91 @@ try {
       `the copied link opens the same page in the real browser${copied ? "" : ": nothing copied"}`,
     );
     clean(errors, "sign-in inside another app");
+    await context.close();
+  }
+
+  // Without an account, a project that another one is opened in place of stays in the browser, and so does
+  // that of a closed tab. The Open project menu goes back to each.
+  {
+    const context = await profile(browser, { demoHost: true });
+    const page = await context.newPage();
+    const errors = watch(page);
+    const root = mkdtempSync(join(tmpdir(), "earlier-"));
+    const folder = (name, files) => {
+      mkdirSync(join(root, name));
+      for (const [file, text] of Object.entries(files)) writeFileSync(join(root, name, file), text);
+      return join(root, name);
+    };
+    const first = folder("first-app", { "README.md": "# First\n" });
+    const second = folder("second-app", { "README.md": "# Second\n" });
+    const code = (tab) => tab.locator(".cm-content").first();
+    const reads = (tab, text) =>
+      code(tab)
+        .getByText(text)
+        .first()
+        .waitFor({ timeout: 15_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+    const type = async (tab, text) => {
+      await code(tab).click();
+      await tab.keyboard.press("Control+Home");
+      await tab.keyboard.type(text);
+      await tab.waitForTimeout(500);
+    };
+    const openMenu = (tab) =>
+      tab.getByRole("button", { name: "Open project", exact: true }).click();
+    const earlier = (tab, name) =>
+      tab.getByRole("menu", { name: "Open project" }).getByRole("menuitem", { name });
+    const pick = async (tab, path) =>
+      tab.locator("input[webkitdirectory]").setInputFiles(path, { timeout: 15_000 });
+
+    await page.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await pick(page, first);
+    await reads(page, "# First");
+    await type(page, "typed in the first ");
+    await pick(page, second);
+    const asks = page.getByRole("dialog", { name: "Replace this project?" });
+    const said = await asks
+      .getByText("It stays in this browser.")
+      .waitFor({ timeout: 15_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    await asks.getByRole("button", { name: "Replace it", exact: true }).click();
+    check(
+      said && (await reads(page, "# Second")),
+      "without an account, the person reads that a replaced project stays in this browser",
+    );
+    await openMenu(page);
+    const listed = await earlier(page, "first-app").count();
+    await earlier(page, "first-app").click();
+    const back = await reads(page, "typed in the first");
+    check(listed === 1 && back, "the Open project menu goes back to it as it was");
+    await type(page, "and again ");
+
+    // The other one, in a tab of its own that is then closed.
+    const tab = await context.newPage();
+    const tabErrors = watch(tab);
+    await tab.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openMenu(tab);
+    await earlier(tab, "second-app").click();
+    await reads(tab, "# Second");
+    await type(tab, "typed in the second ");
+    await tab.close();
+    await page.reload({ waitUntil: "networkidle" });
+    const own = await reads(page, "and again typed in the first");
+    await openMenu(page);
+    const rows = await page.getByRole("menuitem", { name: /-app/ }).allInnerTexts();
+    await earlier(page, "second-app").click();
+    check(
+      own && rows.length === 1 && (await reads(page, "typed in the second")),
+      `what was typed in a tab that is closed is there too (${rows.join(", ") || "nothing listed"})`,
+    );
+    rmSync(root, { recursive: true, force: true });
+    clean([...errors, ...tabErrors], "going back to an earlier project");
     await context.close();
   }
 

@@ -160,11 +160,12 @@ export function projectOpen(
 }
 
 /** Who still has the open project once another one is in its place. */
-export type KeptBy = "account" | "browser" | "unsaved" | "unknown";
+export type KeptBy = "account" | "earlier" | "browser" | "unsaved" | "unknown";
 
 /**
  * What the person reads before another project takes the place of the open one. `keptBy` is null
- * while its last changes are on their way to the account, and "browser" when there is no account.
+ * while its last changes are on their way to the account, "earlier" when this browser keeps it among
+ * the earlier ones, and "browser" when it has no room for that and there is no account.
  */
 export function replaceWords(
   open: { current: string; next: string; thread: boolean; secrets: boolean },
@@ -180,6 +181,8 @@ export function replaceWords(
       const rest = without.filter(Boolean).join(" and ");
       return `${opening} here. It stays in your account${rest && `, without ${rest}`}.`;
     }
+    case "earlier":
+      return `${opening} here. It stays in this browser${secrets ? ", without its secret files, such as .env" : ""}. The Open project menu lists the last three.`;
     case "browser":
       return `${opening}. ${changes("Your changes")} are only in this browser, so they go.`;
     case "unsaved":

@@ -87,9 +87,9 @@ function PrivacyPage() {
           <h2 className="mt-10 text-lg font-medium tracking-tight">What stays in the tab</h2>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
             <li>
-              Signed out, the project stays in this browser. A send on the public demo is the
-              exception: that turn&apos;s snapshot goes to Aperture&apos;s server, which answers
-              from a recording and saves none of it.
+              Signed out, the project stays in this browser, and so do the last three you had open
+              before it. A send on the public demo is the exception: that turn&apos;s snapshot goes
+              to Aperture&apos;s server, which answers from a recording and saves none of it.
             </li>
             <li>
               Parse, import, and type checks, and the page preview, run in the tab. They do not call

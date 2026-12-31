@@ -130,6 +130,9 @@ export class LocalUserData {
   /** Projects open in other tabs, kept when a tab with another one saved (`tab-projects.ts`). */
   static readonly OTHER_TAB_PREFIX = "aperture-other-tab:";
 
+  /** Projects that another one was opened in place of (`tab-projects.ts`). */
+  static readonly EARLIER_PREFIX = "aperture-earlier:";
+
   /**
    * Credentials that must not be locked into the vault when a session ends.
    * They are dropped from this browser instead. The leftover GitHub token is
@@ -331,11 +334,13 @@ export class LocalUserData {
     const write = (value: LocalVault) =>
       LocalUserData.trySet(stores.local, LocalUserData.VAULT_KEY, JSON.stringify(value));
     if (write(next)) return;
-    // No room for all of it: other tabs' projects stay out first.
-    next.local = Object.fromEntries(
-      Object.entries(next.local).filter(([key]) => !key.startsWith(LocalUserData.OTHER_TAB_PREFIX)),
-    );
-    if (write(next)) return;
+    // No room for all of it: earlier projects stay out first, then those of other tabs.
+    for (const prefix of [LocalUserData.EARLIER_PREFIX, LocalUserData.OTHER_TAB_PREFIX]) {
+      next.local = Object.fromEntries(
+        Object.entries(next.local).filter(([key]) => !key.startsWith(prefix)),
+      );
+      if (write(next)) return;
+    }
     // Then the project goes in without its undo history, or stays out.
     const { [LocalUserData.WORKSPACE_KEY]: project, ...rest } = next.local;
     if (project !== undefined) {
@@ -349,7 +354,8 @@ export class LocalUserData {
     return (
       key === LocalUserData.WORKSPACE_KEY ||
       key.startsWith(LocalUserData.SET_ASIDE_PREFIX) ||
-      key.startsWith(LocalUserData.OTHER_TAB_PREFIX)
+      key.startsWith(LocalUserData.OTHER_TAB_PREFIX) ||
+      key.startsWith(LocalUserData.EARLIER_PREFIX)
     );
   }
 

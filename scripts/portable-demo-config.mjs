@@ -55,8 +55,11 @@ export function portableEnvironment(source) {
  * Reject the exact development-mode paths by metadata, including dangling links
  * and non-regular files. Never open a file to inspect its contents.
  */
-export function rejectDotenv(root) {
-  const names = [".env", ".env.local", ".env.development", ".env.development.local"];
+export function rejectDotenv(root, mode = PORTABLE_MODE) {
+  if (mode !== "development" && mode !== "production") {
+    throw new PortableDemoError("Unsupported portable environment mode.");
+  }
+  const names = [".env", ".env.local", `.env.${mode}`, `.env.${mode}.local`];
   for (const name of names) {
     try {
       if (!lstatSync(join(root, name), { throwIfNoEntry: false })) continue;

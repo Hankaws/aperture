@@ -133,6 +133,14 @@ test("before another project takes its place, the person reads who still has the
     replaceWords({ ...open, secrets: true }, "account"),
     /It stays in your account, without its secret files, such as \.env\.$/,
   );
+  assert.equal(
+    replaceWords(talked, "earlier"),
+    "acme/api is open. Opening photos replaces it here. It stays in this browser. The Open project menu lists the last three.",
+  );
+  assert.match(
+    replaceWords({ ...open, secrets: true }, "earlier"),
+    /It stays in this browser, without its secret files, such as \.env\. The Open/,
+  );
   assert.match(
     replaceWords(open, "browser"),
     / Your changes are only in this browser, so they go\.$/,

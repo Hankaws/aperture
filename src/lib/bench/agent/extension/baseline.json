@@ -1,0 +1,20 @@
+{
+  "tenant-document-isolation": {
+    "finished": true,
+    "modelCalls": 4,
+    "retries": 1,
+    "inputTokens": 11782
+  },
+  "idempotent-stock-reservation": {
+    "finished": true,
+    "modelCalls": 3,
+    "retries": 0,
+    "inputTokens": 8403
+  },
+  "atomic-job-transition-batch": {
+    "finished": true,
+    "modelCalls": 3,
+    "retries": 0,
+    "inputTokens": 8303
+  }
+}

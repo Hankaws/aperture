@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { showPricing } from "./pricing-visible";
 
 const salesOpen = createServerFn({ method: "GET" }).handler(async (): Promise<boolean> => {
+  const { setResponseHeader } = await import("@tanstack/react-start/server");
+  setResponseHeader("Cache-Control", "no-store");
   const { commercialSalesEnabled } = await import("./entitlements");
   return commercialSalesEnabled(process.env);
 });
@@ -13,5 +15,7 @@ const salesOpen = createServerFn({ method: "GET" }).handler(async (): Promise<bo
  */
 export async function readSalesOpen(): Promise<boolean | undefined> {
   if (!showPricing) return undefined;
-  return salesOpen().catch(() => undefined);
+  return salesOpen()
+    .then((open) => (typeof open === "boolean" ? open : undefined))
+    .catch(() => undefined);
 }

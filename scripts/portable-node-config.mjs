@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
+  discardInjectedTextEncoding,
   portableEnvironment,
   portablePort,
   rejectDotenv,
@@ -24,32 +25,12 @@ function refuse(message) {
   throw new PortableDemoError(message);
 }
 
-// Node 22's libuv fills absent Windows process variables from the parent
-// (deps/uv/src/win/process.c, required_vars). Explicit empty values prevent
-// inheriting its search path or profile. Keep the child's exact-key check.
-const windowsMasks = {
-  HOMEDRIVE: "",
-  HOMEPATH: "",
-  LOGONSERVER: "",
-  PATH: "",
-  SYSTEMDRIVE: "",
-  USERDOMAIN: "",
-  USERNAME: "",
-  USERPROFILE: "",
-};
-
 export function nodeEnvironment(source, platform = process.platform) {
-  const env = { ...portableEnvironment(source), NODE_ENV: "production" };
-  return platform === "win32" ? { ...env, ...windowsMasks } : env;
+  return { ...portableEnvironment(source, platform), NODE_ENV: "production" };
 }
 
 export function assertNodeEnvironment(source, marker) {
-  // macOS adds this preference after spawn, even with an explicit environment.
-  // Discard it in the actual child before checking the full set of keys. Never
-  // forward a parent value or accept arbitrary Core Foundation settings.
-  if (process.platform === "darwin" && source === process.env) {
-    delete source.__CF_USER_TEXT_ENCODING;
-  }
+  discardInjectedTextEncoding(source);
   const expected = nodeEnvironment(source);
   const value = source[marker];
   if (typeof value !== "string" || value.length === 0) {

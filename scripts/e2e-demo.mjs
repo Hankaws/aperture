@@ -2648,9 +2648,8 @@ try {
         const text = files["src/store.ts"];
         return text.includes("// unheard of") && text.includes("// from the second tab");
       });
-    await second.waitForTimeout(1_000);
     check(
-      (await holds(first)) &&
+      (await eventually(first, () => holds(first), 10_000)) &&
         (await shows(first, "// unheard of")) &&
         (await shows(second, "// from the second tab")),
       "a tab that saves before it has heard of the other's last save does not take it back",
@@ -2738,6 +2737,57 @@ try {
     check(
       said.length === 0,
       `one project in two tabs has a clean console${said.length ? `: ${said[0]}` : ""}`,
+    );
+    await context.close();
+  }
+
+  // 22b. A new project that is open in two tabs, and an account that takes its time: both tabs have something
+  // to save before either has made the project there. It is made once, and both go on with it.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const code = (page) => page.locator(".cm-content").first();
+    let slow = false;
+    let made = 0;
+    await context.route("**/_serverFn/**", async (route) => {
+      const sent = route.request().postData() ?? "";
+      // Only a request that makes a project says its name.
+      if (slow && sent.includes('"harbor-api"')) made += 1;
+      if (slow && route.request().method() === "POST")
+        await new Promise((done) => setTimeout(done, 4_000));
+      await route.continue().catch(() => {});
+    });
+    const first = await context.newPage();
+    await first.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await openDemo(first);
+    const second = await context.newPage();
+    await second.goto(`${base}/app`, { waitUntil: "networkidle" });
+    await code(second).waitFor();
+    slow = true;
+    const type = async (page, text) => {
+      await page.bringToFront();
+      await code(page).click();
+      await page.keyboard.press("Control+Home");
+      await page.keyboard.type(text);
+    };
+    await type(first, "// one\n");
+    // Longer than a tab waits for a pause in the typing: this one's first save is on its way.
+    await first.waitForTimeout(3_000);
+    await type(second, "// two\n");
+    const isSaved = () =>
+      second.evaluate(() => {
+        const { projectId, revision } = JSON.parse(localStorage.getItem("aperture-workspace-v2"));
+        return Boolean(projectId) && revision > 2;
+      });
+    const saved = await eventually(second, isSaved, 30_000);
+    await type(first, "// three\n");
+    const heard = await eventually(
+      second,
+      async () => (await code(second).innerText()).includes("// three"),
+      5_000,
+    );
+    check(
+      saved && heard && made === 1,
+      `a new project in two tabs is made once in the account (${made}), and stays one`,
     );
     await context.close();
   }

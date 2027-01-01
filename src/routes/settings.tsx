@@ -192,12 +192,21 @@ function SettingsPage() {
               </div>
             </div>
             <BillingCard
+              key={`billing-${user.id}`}
+              userId={user.id}
               account={account}
               justPaid={checkout === "done"}
               switching={switchTarget(switched)}
               refresh={refresh}
             />
-            <BillingUsagePanel key={account.plan} refreshAccount={refresh} />
+            <BillingUsagePanel
+              key={JSON.stringify([user.id, account.plan])}
+              userId={user.id}
+              checkoutOpen={
+                !user.isDevFallback && !loading && !failed && account.checkoutOpen === true
+              }
+              refreshAccount={refresh}
+            />
             <GithubAccountCard onAccount={setGithub} />
             <HostedChecksCard connected={github?.connected ?? null} />
           </section>

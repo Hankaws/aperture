@@ -59,6 +59,9 @@ npm run portable:demo -- --port 8081
 Open <http://127.0.0.1:8080/app> (or your chosen port). This launcher binds only
 to that IPv4 loopback address, does not read `.grok/app-env.json`, and passes
 only a small set of OS variables plus fixed replay settings to its Vite process.
+On Windows the child receives empty masks for OS-injected parent profile and
+search-path variables; on macOS it discards the exact system-injected
+`__CF_USER_TEXT_ENCODING` preference before checking its environment.
 It refuses database or Grok/Vercel deployment configuration and root `.env`, `.env.local`,
 `.env.development` or `.env.development.local` files, without reading their
 contents. Use a separate clean checkout and terminal rather than changing or
@@ -117,12 +120,15 @@ With the checkout's dependencies and Playwright Chromium installed, run
 from this checkout. Keep port 8098 free. The test copies the build to a
 temporary folder, starts its launcher there and checks the embedded database,
 migration count and request guards. Chromium opens the recorded demo and
-stages the sample fix with external page requests blocked. The original
-output stays in place.
+stages the sample fix with off-origin browser HTTP requests blocked (not a server
+network sandbox). The original output stays in place when running this local
+command.
 
 The [Standalone replay workflow](.github/workflows/portable-node.yml) runs
-this check for packaging changes on pull requests. It also supports a manual
-run. It never publishes the artifact or deploys the app.
+this check on all pull requests, on pushes to main, and on manual runs.
+Its Linux job creates a separate disposable build tree and removes it before
+launching the copied artifact, so the original build path cannot satisfy
+runtime lookups. It never publishes the artifact or deploys the app.
 
 ## What it does
 
@@ -381,6 +387,16 @@ per seat a month, with a minimum of two seats. `paidPlansForSale` in
 goes on either way. Polar (polar.sh) is the
 merchant of record and handles payment and VAT. A self-hosted deployment does
 not sell these plans.
+
+New purchases always start through the signed-in account's server checkout.
+The former static `VITE_POLAR_CHECKOUT_PRO` and `VITE_POLAR_CHECKOUT_TEAM` links
+are ignored; set up the hosted server's Polar billing configuration instead.
+A missing availability read disables new purchases, and turning off
+`APERTURE_BILLING_ENABLED` (or live approval) blocks new checkout sessions on
+the updated deployment. Existing subscribers can still manage or cancel their
+own subscriptions. Links previously issued by Polar or older builds, and
+provider-side billing actions, are outside this switch: retire old public links
+and manage outstanding sessions at Polar if sales must stop there too.
 
 ## Development
 

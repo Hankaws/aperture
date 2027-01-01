@@ -123,6 +123,7 @@ function fixture(initial: SyncView, overrides: Partial<Ports> = {}) {
     longestMs: overrides.longestMs,
     retryMs: overrides.retryMs,
     elsewhere: overrides.elsewhere,
+    inTurn: overrides.inTurn,
   });
   return {
     engine,
@@ -1192,4 +1193,69 @@ test("what another tab did waits longer, so that tab saves it, and is saved from
   elsewhere = false;
   f.change({ files: { "app.ts": "typed here" } });
   assert.equal(await after(100), 2);
+});
+
+test("a new project in two tabs is made once in the account, and saved from both", async () => {
+  let turn: Promise<unknown> = Promise.resolve();
+  let account: Pick<SyncView, "projectId" | "revision" | "files"> | null = null;
+  const creates: string[] = [];
+  const tab = (typed: string) => {
+    const f = fixture(localView("new", { "app.ts": "", [typed]: typed }), {
+      create: async () => {
+        await tick();
+        creates.push(typed);
+        return summary("made-by-" + typed);
+      },
+      save: async ({ projectId, files, baseRevision }) => {
+        assert.equal(baseRevision, account?.revision ?? 1, "each save stands on the one before it");
+        account = { projectId, files, revision: baseRevision + 1 };
+        return ok(baseRevision + 1);
+      },
+      // What the browser does: the tabs take turns, and each takes in what the other one saved.
+      inTurn: (_instance, work) => {
+        const mine = turn.then(() => {
+          if (account)
+            f.change({
+              ...account,
+              files: { ...account.files, ...f.read().files },
+              syncedHash: null,
+            });
+          return work();
+        });
+        turn = mine;
+        return mine;
+      },
+    });
+    return f;
+  };
+  const tabs = [tab("one"), tab("two")];
+  const stops = tabs.map((f) => f.engine.start());
+  try {
+    assert.deepEqual(await Promise.all(tabs.map((f) => f.engine.flush())), [true, true]);
+    assert.deepEqual(creates, ["one"]);
+    assert.deepEqual(
+      tabs.map((f) => f.read().projectId),
+      ["made-by-one", "made-by-one"],
+    );
+    assert.deepEqual(account!.files, { "app.ts": "", one: "one", two: "two" });
+  } finally {
+    stops.forEach((stop) => stop());
+  }
+});
+
+test("the second tab saves nothing when the first one has saved it all", async () => {
+  const f = fixture(localView("new"), {
+    inTurn: (_instance, work) => {
+      f.change({ ...savedView("made-elsewhere", "new"), files: f.read().files, syncedHash: null });
+      f.change({ syncedHash: workspaceHash(f.read().name, f.read().files) });
+      return work();
+    },
+  });
+  const stop = f.engine.start();
+  try {
+    assert.equal(await f.engine.flush(), true);
+    assert.deepEqual([f.creates, f.writes, f.state()], [[], [], "saved"]);
+  } finally {
+    stop();
+  }
 });

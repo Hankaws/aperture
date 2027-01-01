@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PLAN_CHECKOUT_URLS, planCheckoutCta, publicCheckoutUrl } from "./checkout-urls.ts";
+import * as checkoutUrls from "./checkout-urls.ts";
+import { publicCheckoutUrl } from "./checkout-urls.ts";
+import { confirmedPricingCheckout } from "./checkout-availability.ts";
 
 test("an unset, blank, or non-https value is not a checkout URL", () => {
   assert.equal(publicCheckoutUrl(undefined), undefined);
@@ -21,44 +24,62 @@ test("an https checkout URL is kept", () => {
   );
 });
 
-test("with no checkout URL the button says Checkout opening soon", () => {
-  const urls = { pro: undefined, team: undefined };
-  assert.deepEqual(planCheckoutCta("pro", "Get Pro", urls), {
-    kind: "soon",
-    label: "Checkout opening soon",
-  });
-  assert.deepEqual(planCheckoutCta("team", "Get Team", urls), {
-    kind: "soon",
-    label: "Checkout opening soon",
-  });
+// The four legacy CTA scenarios are retained below as security controls, not
+// assertions of the retired behavior (configured static links bypassed checkout).
+const absent = {
+  sales: undefined,
+  pending: false,
+  signedIn: false,
+  accountSales: undefined,
+  accountFresh: false,
+};
+
+test("without a URL or an explicit availability read neither paid plan can open checkout", () => {
+  const source = readFileSync(
+    new URL("../../components/site/pricing-table.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.equal(confirmedPricingCheckout(absent), false);
+  assert.match(source, /closed=\{!canBuy\}/);
+  assert.match(source, /if \(closed && isPaidPlan\(plan.id\)\)[\s\S]*?<Button[^>]*disabled>/);
+  assert.match(source, /return id === "pro" \|\| id === "team"/);
 });
 
-test("with a checkout URL the button is a link to it", () => {
-  const urls = {
-    pro: "https://buy.polar.sh/aperture-pro",
-    team: "https://buy.polar.sh/aperture-team",
-  };
-  assert.deepEqual(planCheckoutCta("pro", "Get Pro", urls), {
-    kind: "link",
-    label: "Get Pro",
-    href: "https://buy.polar.sh/aperture-pro",
-  });
-  assert.deepEqual(planCheckoutCta("team", "Get Team", urls), {
-    kind: "link",
-    label: "Get Team",
-    href: "https://buy.polar.sh/aperture-team",
-  });
+test("valid legacy Pro and Team URLs cannot substitute for an explicit server permission", () => {
+  for (const value of ["https://buy.polar.sh/aperture-pro", "https://buy.polar.sh/aperture-team"]) {
+    assert.equal(publicCheckoutUrl(value), value);
+    assert.equal(confirmedPricingCheckout({ ...absent, sales: false }), false);
+    // Parsing an HTTPS address supplies no CTA generator or checkout URL map.
+    assert.deepEqual(Object.keys(checkoutUrls).sort(), ["publicCheckoutUrl"]);
+  }
 });
 
-test("a non-https value in the map is treated as unset, not as a link", () => {
-  const urls = { pro: "http://localhost/pro", team: "  " };
-  assert.equal(planCheckoutCta("pro", "Get Pro", urls).kind, "soon");
-  assert.equal(planCheckoutCta("team", "Get Team", urls).kind, "soon");
+test("malformed static values stay unset and no static checkout configuration is read", () => {
+  for (const value of ["http://localhost/pro", "  "]) {
+    assert.equal(publicCheckoutUrl(value), undefined);
+    assert.equal(confirmedPricingCheckout(absent), false);
+  }
+  const root = new URL("../../../", import.meta.url);
+  for (const path of [
+    "src/lib/billing/checkout-urls.ts",
+    "src/components/site/pricing-table.tsx",
+    "src/components/site/billing-usage.tsx",
+  ]) {
+    const source = readFileSync(new URL(path, root), "utf8");
+    assert.doesNotMatch(source, /PLAN_CHECKOUT_URLS|planCheckoutCta|VITE_POLAR_CHECKOUT_/);
+  }
 });
 
-test("this deployment has no live checkout URLs plugged in yet", () => {
-  assert.equal(PLAN_CHECKOUT_URLS.pro, undefined);
-  assert.equal(PLAN_CHECKOUT_URLS.team, undefined);
-  assert.equal(planCheckoutCta("pro", "Get Pro").kind, "soon");
-  assert.equal(planCheckoutCta("team", "Get Team").kind, "soon");
+test("default deployment cannot expose a static CTA; verified purchases use account-bound server entry points", () => {
+  assert.equal(confirmedPricingCheckout(absent), false);
+  assert.equal(confirmedPricingCheckout({ ...absent, sales: true }), true);
+  const root = new URL("../../../", import.meta.url);
+  for (const path of [
+    "src/components/site/pricing-table.tsx",
+    "src/components/site/billing-usage.tsx",
+  ]) {
+    const source = readFileSync(new URL(path, root), "utf8");
+    assert.match(source, /startPolarCheckout\(\{\s*data:\s*\{[^}]*expectedUserId:/);
+    assert.doesNotMatch(source, /href=\{checkout/);
+  }
 });

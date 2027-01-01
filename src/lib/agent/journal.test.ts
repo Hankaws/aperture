@@ -221,3 +221,25 @@ test("the memory receipt holds only while every server saw the same notes", asyn
   assert.equal(await sameMemory(journal(), undefined), false);
   assert.equal(journaledHost(fakeHost([]), journal()).replaying!(), false);
 });
+
+test("the baseline journal identity is distinct from an ordinary no-edit run and includes the exact applied snapshot", async () => {
+  const { journal } = store();
+  const seen: string[] = [];
+  const host = () => ({
+    ...fakeHost([]),
+    runScript: async (...args: Parameters<NonNullable<LoopHost["runScript"]>>) => {
+      seen.push(`${args[8] ?? "ordinary"}:${args[1].a}`);
+      return { text: seen.at(-1)!, ran: true, passed: false };
+    },
+  });
+  const first = journaledHost(host(), journal());
+  const run = (h: LoopHost, files: Record<string, string>, purpose?: "baseline") =>
+    h.runScript!("u", files, "test", undefined, undefined, undefined, "p", [], purpose);
+  await run(first, { a: "first", b: "same" });
+  await run(first, { a: "first", b: "same" }, "baseline");
+  assert.deepEqual(seen, ["ordinary:first", "baseline:first"]);
+  const second = journaledHost(host(), journal());
+  assert.equal((await run(second, { b: "same", a: "first" }, "baseline")).text, "baseline:first");
+  assert.equal((await run(second, { a: "second", b: "same" }, "baseline")).text, "baseline:second");
+  assert.deepEqual(seen, ["ordinary:first", "baseline:first", "baseline:second"]);
+});

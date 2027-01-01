@@ -3,21 +3,8 @@ name: Standalone replay
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - ".github/workflows/portable-node.yml"
-      - "scripts/portable-*.mjs"
-      - "scripts/smoke-portable-node.mjs"
-      - "scripts/ci-install-chromium.sh"
-      - "scripts/test-browser.mjs"
-      - "scripts/migration-plan.mjs"
-      - "src/routes/api/health.ts"
-      - "src/lib/health.ts"
-      - "src/lib/db.ts"
-      - "migrations/*.sql"
-      - "server/**"
-      - "vite.config.ts"
-      - "package.json"
-      - "package-lock.json"
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -61,13 +48,25 @@ jobs:
       - run: npm ci
       - name: Install Chromium
         run: bash scripts/ci-install-chromium.sh
-      - name: Build standalone artifact
-        run: npm run portable:build
-      - name: Check relocated launcher, database, request guards and editor
+      - name: Build away from the smoke checkout and remove the build tree
         shell: bash
         run: |
-          shopt -s nullglob
-          outputs=(artifacts/portable-node/build-*/output)
-          test "${#outputs[@]}" -eq 1
-          test ! -e node_modules/.nitro/last-build.json
-          node scripts/smoke-portable-node.mjs "${outputs[0]}"
+          # The original build path must not exist when the relocated copy is
+          # launched. Only remove this job's newly allocated disposable tree.
+          temp="$(mktemp -d "$RUNNER_TEMP/aperture-standalone.XXXXXXXX")"
+          build="$temp/build"
+          trap 'git worktree remove --force "$build" 2>/dev/null || true; rm -rf -- "$temp"' EXIT
+          git worktree add --detach "$build" HEAD
+          (
+            cd "$build"
+            npm ci
+            npm run portable:build
+            shopt -s nullglob
+            outputs=(artifacts/portable-node/build-*/output)
+            test "${#outputs[@]}" -eq 1
+            test ! -e node_modules/.nitro/last-build.json
+            cp -a -- "${outputs[0]}" "$temp/output"
+          )
+          git worktree remove --force "$build"
+          test ! -e "$build"
+          node scripts/smoke-portable-node.mjs "$temp/output"

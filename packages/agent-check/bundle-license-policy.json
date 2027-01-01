@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "packages": {
+    "@lezer/common@1.5.7": {
+      "license": "MIT",
+      "files": {
+        "LICENSE": "568902fb66eaf1f11750e966b33fd7b5d7c618e65af09f35ef843635bcf5f1ba"
+      }
+    },
+    "@lezer/highlight@1.2.5": {
+      "license": "MIT",
+      "files": {
+        "LICENSE": "568902fb66eaf1f11750e966b33fd7b5d7c618e65af09f35ef843635bcf5f1ba"
+      }
+    },
+    "@lezer/javascript@1.5.8": {
+      "license": "MIT",
+      "files": {
+        "LICENSE": "568902fb66eaf1f11750e966b33fd7b5d7c618e65af09f35ef843635bcf5f1ba"
+      }
+    },
+    "@lezer/lr@1.4.10": {
+      "license": "MIT",
+      "files": {
+        "LICENSE": "568902fb66eaf1f11750e966b33fd7b5d7c618e65af09f35ef843635bcf5f1ba"
+      }
+    },
+    "rolldown@1.6.0": {
+      "license": "MIT",
+      "files": {
+        "LICENSE": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+        "THIRD-PARTY-LICENSE": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0"
+      }
+    },
+    "typescript@5.9.3": {
+      "license": "Apache-2.0",
+      "files": {
+        "LICENSE.txt": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47",
+        "ThirdPartyNoticeText.txt": "1af3c68039c57e539422da82a4faada506ce6d0ea6f90e0b699d02dbcdb7a90c"
+      }
+    },
+    "typescript@6.0.3": {
+      "license": "Apache-2.0",
+      "files": {
+        "LICENSE.txt": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47",
+        "ThirdPartyNoticeText.txt": "1af3c68039c57e539422da82a4faada506ce6d0ea6f90e0b699d02dbcdb7a90c"
+      }
+    },
+    "undici@7.30.5": {
+      "license": "MIT",
+      "files": {
+        "LICENSE": "a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27",
+        "lib/web/fetch/LICENSE": "a21d6c8d3fc631198b97e57584697f7f9c37805c71c6cf9a12e4442b40394b88"
+      },
+      "supplements": [
+        {
+          "component": "llhttp 9.3.0",
+          "whenModules": [
+            "lib/llhttp/constants.js",
+            "lib/llhttp/llhttp-wasm.js",
+            "lib/llhttp/llhttp_simd-wasm.js",
+            "lib/llhttp/utils.js"
+          ],
+          "source": "packages/agent-check/third-party/llhttp-9.3.0/LICENSE-MIT",
+          "path": "supplemental/llhttp-9.3.0/LICENSE-MIT",
+          "sha256": "ebca854e0134cd256d673627c20499f42577eb74bacf08b9f25b626a73c91277",
+          "upstream": "https://github.com/nodejs/llhttp/blob/86b83a59786caebd581f38d613c64c9e8c52c79e/LICENSE-MIT",
+          "gitBlob": "6c1512dd6bcd6de314673f8c2c7ff3fd6139f28e",
+          "basis": "Vendor C/header blobs match llhttp release/v9.3.0 in Undici v7.30.5 tree e1d7ff73279540f8b217ebd547ae55f00a2901ba; installed WASM wrappers match that tree. Linked compiler-runtime/libc provenance remains unverified.",
+          "moduleHashes": {
+            "lib/llhttp/llhttp-wasm.js": "344f7ae80c983694372d9234584a1261ef5492ab219d6e573e933f5d1c715b00",
+            "lib/llhttp/llhttp_simd-wasm.js": "52c16227482700834512f2c2257eb44652f39b11f868600562274f476025e4bd"
+          }
+        },
+        {
+          "component": "fetch-blob pinned source",
+          "whenModules": ["lib/core/util.js"],
+          "source": "packages/agent-check/third-party/fetch-blob-8ab587d/LICENSE",
+          "path": "supplemental/fetch-blob-8ab587d/LICENSE",
+          "sha256": "a5edccac92c3aa845694dcfaa72a0c098c1ae40d5ca6a37e4e59d778cf8e29bd",
+          "upstream": "https://github.com/node-fetch/fetch-blob/blob/8ab587d34080de94140b54f07168451e7d0b655e/LICENSE",
+          "gitBlob": "0d317232f7e1b9a9d64690c39956b436a10131fe",
+          "basis": "Exact upstream revision identified in Undici source attribution."
+        },
+        {
+          "component": "ws reference MIT license",
+          "whenModules": ["lib/web/websocket/frame.js", "lib/web/websocket/receiver.js"],
+          "source": "packages/agent-check/third-party/ws-8.18.3-reference/LICENSE",
+          "path": "supplemental/ws-8.18.3-reference/LICENSE",
+          "sha256": "2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef",
+          "upstream": "https://github.com/websockets/ws/blob/dabbdec92f4c1f1777689733d477344e3c6c2e67/LICENSE",
+          "gitBlob": "1da5b96a11ac2c83160e3085188f04eba7e3dd7d",
+          "basis": "Verified reference license text matches the three copyright lines in Undici receiver attribution; exact original import revision not established."
+        },
+        {
+          "component": "formdata-polyfill reference MIT license",
+          "whenModules": ["lib/web/fetch/body.js"],
+          "source": "packages/agent-check/third-party/formdata-4.0.10-reference/LICENSE",
+          "path": "supplemental/formdata-4.0.10-reference/LICENSE",
+          "sha256": "435a6437e47e5e479942255680e7fbe5f333d55234ada1c35f6115ca641d5bb4",
+          "upstream": "https://github.com/jimmywarting/FormData/blob/fbb503396bfda85e255a2adb3711c44ff1544c7b/LICENSE",
+          "gitBlob": "fd0f555a65aad5adef63c2b1ec48c7d1bbce64a0",
+          "basis": "Verified reference MIT license text, corresponding to Undici formdata-polyfill attribution; exact original import revision not established."
+        }
+      ],
+      "sourceNotices": [
+        {
+          "module": "lib/core/util.js",
+          "firstLine": 85,
+          "lastLine": 89,
+          "path": "attributions/fetch-blob.txt",
+          "sha256": "7c55fbb1ad2d94f4a00e3a3db71a88cac59a731c5fa8886ee8d289ff4d2377ab"
+        },
+        {
+          "module": "lib/web/fetch/body.js",
+          "firstLine": 145,
+          "lastLine": 145,
+          "path": "attributions/formdata-polyfill.txt",
+          "sha256": "7fa377ab6e27b05efb0caec2d0cc5b6961fd4a55e73f6645021ed622ce134016"
+        },
+        {
+          "module": "lib/web/websocket/frame.js",
+          "firstLine": 61,
+          "lastLine": 61,
+          "path": "attributions/ws-frame.txt",
+          "sha256": "004046beebf1b1cf8f96eec0dfb739822bd5561a1bb5a7eb2485a8b7e0b261ea"
+        },
+        {
+          "module": "lib/web/websocket/receiver.js",
+          "firstLine": 20,
+          "lastLine": 23,
+          "path": "attributions/ws-receiver.txt",
+          "sha256": "7f8c2cd5e0500f2ea0841317412aa210d293ce5d62ff1301ca434944116aecc8"
+        }
+      ]
+    },
+    "zod@4.6.7": {
+      "license": "MIT",
+      "files": {
+        "LICENSE": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"
+      },
+      "sourceNotices": [
+        {
+          "module": "v4/core/regexes.js",
+          "firstLine": 35,
+          "lastLine": 35,
+          "path": "attributions/html-email-source.txt",
+          "sha256": "91142e4745a9471725160a703b6190396e8b1e8d18bef003b48746025257b99d",
+          "basis": "Reference citation retained; applicability of any external terms not established."
+        },
+        {
+          "module": "v4/core/regexes.js",
+          "firstLine": 43,
+          "lastLine": 43,
+          "path": "attributions/emoji-source.txt",
+          "sha256": "aea880d4c1be8542bdda7a125de1d5b2bef99f2779ddc833f0566b70579d5200",
+          "basis": "Reference citation retained; applicability of external terms not established."
+        },
+        {
+          "module": "v4/core/regexes.js",
+          "firstLine": 57,
+          "lastLine": 57,
+          "path": "attributions/base64-stackoverflow-question.txt",
+          "sha256": "f32f3b5480dce9e27cb7f06eb5f17d61e1487cee06be3d0f27cf1d2996c30953",
+          "basis": "Question citation only; original answer/revision and applicable rights not established."
+        },
+        {
+          "module": "v4/core/regexes.js",
+          "firstLine": 60,
+          "lastLine": 60,
+          "path": "attributions/hostname-stackoverflow-question.txt",
+          "sha256": "468e0bd712bf030d0345ac90dbc09320695bcbcdd2e6f484fa4d915702d3a2c3",
+          "basis": "Question citation only; original answer/revision and applicable rights not established."
+        },
+        {
+          "module": "v4/core/regexes.js",
+          "firstLine": 65,
+          "lastLine": 65,
+          "path": "attributions/e164-source.txt",
+          "sha256": "07d761a09fb83ffd507499f54ddfb519677b96df7d56f4fa566110f03e0141dd",
+          "basis": "Reference citation retained; applicability of external terms not established."
+        },
+        {
+          "module": "v4/core/regexes.js",
+          "firstLine": 97,
+          "lastLine": 97,
+          "path": "attributions/datetime-stackoverflow-answer.txt",
+          "sha256": "d8318f633999b88bf260bf7b40403ae36b60b38856a904d1b55908723698c56e",
+          "basis": "Undici-independent Zod source cites Stack Overflow answer 3143231, Brock Adams (2010-06-29), API content_license CC BY-SA 2.5. Whether a protected adaptation or other terms apply to the emitted expression remains unresolved; this is attribution, not a grant or relicensing."
+        }
+      ]
+    }
+  }
+}

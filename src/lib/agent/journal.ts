@@ -82,7 +82,21 @@ export function journaledHost(host: LoopHost, journal: StepJournal): LoopHost {
     ...(runScript
       ? {
           runScript: (...args: Parameters<typeof runScript>) =>
-            step(asked("run", args[2]), () => runScript(...args)),
+            step(
+              asked(
+                "run",
+                args[2],
+                ...(args[8] === "baseline"
+                  ? [
+                      "baseline",
+                      JSON.stringify(
+                        Object.entries(args[1]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+                      ),
+                    ]
+                  : []),
+              ),
+              () => runScript(...args),
+            ),
         }
       : {}),
     ...(webFetch

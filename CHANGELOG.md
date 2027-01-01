@@ -2,8 +2,9 @@
 
 What changed in Aperture, newest first. Every pull request adds its line
 under **Unreleased**; the site shows this file at `/changelog`. A heading
-with a version number is the day that version was released, and its
-release notes are every line from there down to the previous version.
+with a version number records the prepared release and date; an explicitly
+withdrawn entry was never published. Release notes are every line from there
+down to the previous version.
 
 ## Unreleased
 
@@ -24,12 +25,22 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **Paid checkout stays closed when the site cannot confirm it is open.** Pricing and Settings no longer use static payment links or start a checkout for an outdated account; the server rechecks sales before opening a new session. Existing subscribers can still manage or cancel their plan.
+
+- **The local portable replay starts with an isolated environment on Windows and macOS.** The Vite child and standalone launcher share empty Windows environment masks and discard the macOS-injected text-encoding preference before validating the exact environment. Existing deployment restrictions are unchanged.
+
+- **A proven pre-existing test failure need not block the agent's change.** Server verification compares complete Node test assertion failures with the same direct test script on the applied project, before pending edits. Only matching diagnostics on unchanged test machinery may be amber. New, changed and uncertain failures stay red, as do checks the task or a loaded skill requires; unsupported reporters do not spend an extra comparison run. ([#855](https://github.com/Hankaws/aperture/pull/855))
+- **A new project open in two tabs is made once in your account.** With a slow connection, a tab in which you typed before the other tab's first save had arrived made the project a second time. The account then had it twice, and the two tabs could go on as two projects, each without what was typed in the other. The tabs now take turns with the first save, and the second goes on with the project the first one made. ([#855](https://github.com/Hankaws/aperture/pull/855))
 - **Google sign-in starts authorization only once.** The browser follows the authentication client’s redirect instead of starting the same authorization twice, preventing one navigation from interrupting another. ([#846](https://github.com/Hankaws/aperture/pull/846))
 - **Agent Check workflows use read-only access by default.** The setup workflow no longer requests comment write access or keeps checkout credentials in Git. Results remain in Checks and the run summary; legacy trusted-only comments skip forks and never reveal transport error details. Update older installed workflows to use the new defaults. ([#845](https://github.com/Hankaws/aperture/pull/845))
 - **A busy computer no longer makes a test script look too slow.** Patterns that pick a project's test files get half a second. When the computer stood still for that long, Aperture refused to run the tests and blamed a plain pattern. It now tries once more first. ([#843](https://github.com/Hankaws/aperture/pull/843))
 - **Agent Check setup never reuses an unrelated branch.** It verifies the exact workflow-only change and matching pull request before reusing a setup branch, leaves existing workflow files untouched, and offers manual setup when GitHub cannot confirm the change. ([#842](https://github.com/Hankaws/aperture/pull/842))
 
 ## 0.59.0 - 2026-12-31
+
+### Security
+
+- **v0.59.0 was withdrawn before publication.** Its original release merge contains a removed noncommercial fixture. Do not publish, retag, backfill or build distributions from that target. The next planned release is v0.60.0, subject to a separate preflight and approval. ([#850](https://github.com/Hankaws/aperture/pull/850))
 
 ### Fixed
 

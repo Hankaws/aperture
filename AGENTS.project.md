@@ -19,7 +19,13 @@ pull request (`.github/workflows/changelog-line.yml`) and fails a change to
 
 ## Releasing a version
 
-A release is one pull request and one tag:
+A release is one pull request and one tag. **Never publish withdrawn
+v0.59.0** (including manual release links, backfill, Action builds or npm
+tags from its historical target). Read [docs/release-withdrawal.md](docs/release-withdrawal.md)
+for the reviewed record, its limits and remaining v0.60.0 preflight. The
+next version is not prepared or approved yet.
+
+For eligible releases:
 
 1. In `CHANGELOG.md`, move the Unreleased lines under `## X.Y.Z - YYYY-MM-DD`
    (the merge day; if that day already has a heading, give it the version).
@@ -66,7 +72,8 @@ A release is one pull request and one tag:
    anyone can have rebuilt. It warns when merged releases are waiting to be
    published, naming each one oldest first, and fails on one skipped since the
    release before last. `npm run release:publish -- --all` publishes all of
-   them in one go, oldest first: skipped ones without becoming the latest,
+   eligible versions in one go, oldest first (explicitly withdrawn versions
+   are never backfilled): skipped ones without becoming the latest,
    and the builds and npm tag only from the newest, which has the older ones'
    code. The "Release check" workflow runs it every day
    too. Locally it reads through the GitHub CLI when that is signed in, like
@@ -404,6 +411,19 @@ that did not run reads "not run" with the reason and never counts as a pass.
     line. With several failing tests, a fix for one changes the first error
     line, which must not blame the change for the rest. The report turn names
     the tests the edits fixed ("Now passing").
+  - The server's own run is judged more strictly (`sandbox/old-failures.ts`).
+    After a failure the loop runs the script once more on the applied project,
+    without any waiting edit (one run a script and turn, from the same
+    allowance). Old only: `verify.preexisting`, amber, no fix prompt.
+    - Only complete TAP or spec output of a direct `node --test` script counts
+      as proof, and only when each failed assertion is the same in both runs,
+      with its place, plain values and stack. Vitest, Jest, Mocha, `tsc`, ESLint and
+      cut-off output stay red, and cost no second run.
+    - So do edits outside ordinary source files (tests, config, scripts,
+      `package.json`), scripts that need an approval, and a script that a
+      loaded skill asks for.
+    - An old failure the task is about goes back to the agent, and stays red
+      until it passes.
   - The report turn and the automatic fix are sent with `automatic: true`.
     The chat shows them as "Automatic", not "You".
 - `runScript` returns `ran`. A run that never executed (no sandbox, no

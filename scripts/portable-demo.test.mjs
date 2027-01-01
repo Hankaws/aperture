@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -14,6 +22,16 @@ import {
 
 const script = fileURLToPath(new URL("./portable-demo.mjs", import.meta.url));
 const worker = fileURLToPath(new URL("./portable-demo-server.mjs", import.meta.url));
+const windowsMasks = {
+  HOMEDRIVE: "",
+  HOMEPATH: "",
+  LOGONSERVER: "",
+  PATH: "",
+  SYSTEMDRIVE: "",
+  USERDOMAIN: "",
+  USERNAME: "",
+  USERPROFILE: "",
+};
 const canary = "SYNTHETIC_PRIVATE_VALUE_NOT_FOR_OUTPUT";
 const launched = (file, args, env) =>
   spawnSync(process.execPath, [file, ...args], {
@@ -66,6 +84,8 @@ test("the child environment includes only OS necessities and fixed replay values
     Path: canary,
     HOME: canary,
     USERPROFILE: canary,
+    __CF_USER_TEXT_ENCODING: canary,
+    __CF_OTHER: canary,
     NODE_OPTIONS: canary,
     NODE_PATH: canary,
     npm_config_registry: canary,
@@ -96,8 +116,8 @@ test("the child environment includes only OS necessities and fixed replay values
       throw new Error("An ignored value must not be read.");
     },
   });
-  const env = portableEnvironment(poison);
-  assert.deepEqual(env, {
+  const clean = portableEnvironment(poison, "linux");
+  assert.deepEqual(clean, {
     NODE_ENV: "development",
     APERTURE_MODEL: "replay",
     VITE_AUTH_ENABLED: "false",
@@ -105,7 +125,23 @@ test("the child environment includes only OS necessities and fixed replay values
     TEMP: "C:\\Temp",
     TMPDIR: "/tmp",
   });
+  assert.deepEqual(portableEnvironment(poison, "darwin"), clean);
+  assert.deepEqual(portableEnvironment(poison, "win32"), { ...clean, ...windowsMasks });
+  const env = portableEnvironment(poison);
+  assert.deepEqual(env, process.platform === "win32" ? { ...clean, ...windowsMasks } : clean);
   assert.doesNotThrow(() => assertPortableEnvironment(env));
+  for (const key of Object.keys(windowsMasks)) {
+    assert.throws(() => assertPortableEnvironment({ ...env, [key]: canary }));
+    assert.throws(() => assertPortableEnvironment({ ...env, [key.toLowerCase()]: "" }));
+    if (process.platform === "win32") {
+      const missing = { ...env };
+      delete missing[key];
+      assert.throws(() => assertPortableEnvironment(missing));
+    }
+  }
+  assert.throws(() => assertPortableEnvironment({ ...env, __CF_USER_TEXT_ENCODING: canary }));
+  assert.throws(() => assertPortableEnvironment({ ...env, __cf_user_text_encoding: canary }));
+  assert.throws(() => assertPortableEnvironment({ ...env, __CF_OTHER: canary }));
   assert.throws(() => assertPortableEnvironment({ ...env, VITE_SENSITIVE: canary }));
   assert.throws(() => assertPortableEnvironment({ ...env, APERTURE_MODEL: "xai" }));
   assert.throws(() => assertPortableEnvironment({ ...env, NODE_OPTIONS: canary }));
@@ -156,6 +192,8 @@ test("the launcher and direct worker fail closed before starting Vite", () => {
     ],
     [worker, [], { ...env, VITE_SENSITIVE: canary }, /isolated environment/],
     [worker, [], { ...env, APERTURE_MODEL: "xai" }, /isolated environment/],
+    [worker, [], { ...env, PATH: canary }, /isolated environment/],
+    [worker, [], { ...env, __CF_OTHER: canary }, /isolated environment/],
   ]) {
     const run = launched(file, args, supplied);
     assert.equal(run.error, undefined);
@@ -165,6 +203,74 @@ test("the launcher and direct worker fail closed before starting Vite", () => {
     assert.doesNotMatch(output, new RegExp(canary));
     assert.doesNotMatch(output, /Portable replay demo: http/);
   }
+});
+
+test("the actual launcher reaches the isolated Vite worker on every supported OS", (t) => {
+  const root = disposableRoot(t);
+  const scripts = join(root, "scripts");
+  const vite = join(root, "node_modules", "vite");
+  const entry = join(vite, "dist", "node");
+  mkdirSync(scripts);
+  mkdirSync(entry, { recursive: true });
+  for (const name of [
+    "portable-demo.mjs",
+    "portable-demo-server.mjs",
+    "portable-demo-config.mjs",
+  ]) {
+    copyFileSync(fileURLToPath(new URL(name, import.meta.url)), join(scripts, name));
+  }
+  mkdirSync(join(root, ".grok"));
+  writeFileSync(join(root, ".grok", "app-env.json"), canary);
+  writeFileSync(join(vite, "package.json"), '{"type":"module"}');
+  // A synthetic API verifies the environment at the import boundary and
+  // exercises the real worker's guard hooks and listener confirmation without
+  // starting a network server or depending on a dev-server startup timeout.
+  writeFileSync(
+    join(entry, "index.js"),
+    `import assert from "node:assert/strict";
+const fixed = { NODE_ENV: "development", APERTURE_MODEL: "replay", VITE_AUTH_ENABLED: "false" };
+const masks = process.platform === "win32" ? ${JSON.stringify(windowsMasks)} : {};
+const allowed = new Set([...Object.keys(fixed), ...Object.keys(masks), "SYSTEMROOT", "WINDIR", "TMP", "TEMP", "TMPDIR"]);
+assert.ok(Object.keys(process.env).every((key) => allowed.has(key)), "unexpected environment key");
+for (const [key, value] of Object.entries({ ...fixed, ...masks })) {
+  assert.ok(process.env[key] === value, "unexpected fixed environment");
+}
+export async function createServer(options) {
+  assert.ok(options.envDir === false && options.mode === "development", "unexpected Vite mode");
+  assert.deepEqual(options.server, { host: "127.0.0.1", port: 8081, strictPort: true, open: false, cors: false });
+  const guard = options.plugins[0];
+  guard.configResolved.handler({ ...options, env: { VITE_AUTH_ENABLED: "false" } });
+  guard.configureServer.handler();
+  console.log("isolated replay worker reached");
+  return {
+    async listen() {},
+    async close() {},
+    httpServer: { address: () => ({ address: "127.0.0.1", port: 8081 }) },
+  };
+}
+`,
+  );
+  const run = launched(join(scripts, "portable-demo.mjs"), ["--port", "8081"], {
+    SYSTEMROOT: process.env.SYSTEMROOT,
+    WINDIR: process.env.WINDIR,
+    TMP: process.env.TMP,
+    TEMP: process.env.TEMP,
+    TMPDIR: process.env.TMPDIR,
+    PATH: canary,
+    USERPROFILE: canary,
+    HOME: canary,
+    NODE_OPTIONS: "--no-warnings",
+    NODE_PATH: canary,
+    VITE_SENSITIVE: canary,
+    XAI_API_KEY: canary,
+    HTTP_PROXY: canary,
+    __CF_OTHER: canary,
+  });
+  assert.equal(run.error, undefined);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /isolated replay worker reached/);
+  assert.match(run.stdout, /Portable replay demo: http:\/\/127\.0\.0\.1:8081\/app/);
+  assert.doesNotMatch(run.stdout + run.stderr, new RegExp(canary));
 });
 
 test("all development-mode dotenv paths are rejected by existence, not contents", (t) => {

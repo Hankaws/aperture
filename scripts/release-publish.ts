@@ -13,7 +13,7 @@
  *
  *   npm run release:publish                  # the newest version on main; asks first
  *   npm run release:publish -- 0.49.1        # a given version; never takes "Latest" from a newer one
- *   npm run release:publish -- --all         # every merged release not out yet, oldest first
+ *   npm run release:publish -- --all         # every eligible merged release not out yet, oldest first
  *   npm run release:publish -- --dry-run     # only say what it would do
  *   npm run release:publish -- --yes         # do not ask
  *
@@ -27,15 +27,18 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { latestVersion, parseChangelog, parseHeading } from "../src/lib/changelog.ts";
+import { parseChangelog, parseHeading } from "../src/lib/changelog.ts";
 import {
+  assertEligiblePlan,
   COMPARE_JQ,
+  GH_MAX_BUFFER,
   GhRefused,
   ghRead,
   planText,
   publishAllPlan,
   publishPlan,
   staleFilesSince,
+  selectReleaseVersions,
   type CompareSummary,
   type OlderRelease,
   type Plan,
@@ -44,11 +47,16 @@ import {
 } from "../src/lib/release-publish.ts";
 import { releaseCommit } from "../src/lib/release-url.ts";
 import {
-  newerPublished,
-  releaseBuiltFrom,
-  skippedVersions,
-  waitingVersions,
-} from "../src/lib/release-verify.ts";
+  assertEligibleRelease,
+  readStrictMetadata,
+  releaseMetadata,
+  strictTagCommit,
+  unexpectedWithdrawals,
+  validReleaseVersion,
+  withdrawnTagRefs,
+  WITHDRAWN_RELEASES,
+} from "../src/lib/release-withdrawal.ts";
+import { newerPublished, releaseBuiltFrom } from "../src/lib/release-verify.ts";
 import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
 
 class Stop extends Error {}
@@ -77,6 +85,24 @@ function api<T>(path: string, jq?: string): T | null {
     if (error instanceof GhRefused) throw new Stop(error.message);
     throw error;
   }
+}
+
+const strictMetadata = (path: string) =>
+  readStrictMetadata((p) => gh(["api", p], { maxBuffer: GH_MAX_BUFFER }), path);
+
+/** Recheck before committing to the plan (including after an interactive prompt). */
+async function publicationMetadata() {
+  const releases = await releaseMetadata(strictMetadata, APERTURE);
+  const refs = await withdrawnTagRefs(strictMetadata, APERTURE);
+  const unexpected = unexpectedWithdrawals(
+    releases.map((r) => r.tag_name),
+    refs,
+  );
+  if (unexpected.length > 0)
+    throw new Stop(
+      `Unexpected withdrawn GitHub tag or release: ${unexpected.join(", ")}. Stop and investigate; no publication is allowed.`,
+    );
+  return releases;
 }
 
 async function tagCommit(repo: string, tag: string): Promise<string | null> {
@@ -182,7 +208,7 @@ function run(step: Step) {
       "-R",
       step.repo,
       "-f",
-      `aperture-ref=${step.ref}`,
+      `aperture-ref=${step.target}`,
       "-f",
       `release=${step.release}`,
     ]);
@@ -210,9 +236,11 @@ function done(step: Step): string {
 
 /** A merged release's commit on main, and its notes written out for `gh release create`. */
 function releaseFiles(version: string): { target: string; notesFile: string } {
+  assertEligibleRelease(version);
   const target = releaseCommit(git, version, "origin/main");
   if (!target)
     throw new Stop(`${version} is not on main yet. Merge its release pull request first.`);
+  assertEligibleRelease(version, target);
   let notes: string;
   try {
     notes = git(["show", `${target}:docs/releases/${version}.md`]);
@@ -227,7 +255,13 @@ function releaseFiles(version: string): { target: string; notesFile: string } {
 }
 
 /** Asks (unless `yes`), then runs the steps in order, stopping at the first that fails. */
-async function carryOut(plan: Plan, yes: boolean): Promise<number> {
+type CheckedRelease = { version: string; target: string; tagged: boolean; released: boolean };
+async function carryOut(
+  plan: Plan,
+  yes: boolean,
+  checked: readonly CheckedRelease[],
+): Promise<number> {
+  assertEligiblePlan(plan);
   if (plan.steps.length === 0) return 0;
   if (!yes) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -239,6 +273,21 @@ async function carryOut(plan: Plan, yes: boolean): Promise<number> {
     }
   }
 
+  // Do not perform even the first mutation if any selected release tag moved
+  // or a withdrawn release appeared after planning.
+  const releases = await publicationMetadata();
+  for (const release of checked) {
+    const tagged = await checkReleaseTag(release.version, release.target);
+    const matches = releases.filter((r) => r.tag_name === `v${release.version}`);
+    if (
+      tagged !== release.tagged ||
+      matches.some((r) => r.draft) ||
+      matches.some((r) => !r.draft) !== release.released
+    )
+      throw new Stop(
+        `v${release.version} release or tag state changed since planning. Re-run the dry run.`,
+      );
+  }
   console.log("");
   for (const step of plan.steps) {
     try {
@@ -258,52 +307,90 @@ async function carryOut(plan: Plan, yes: boolean): Promise<number> {
   return 0;
 }
 
+async function checkReleaseTag(version: string, target: string): Promise<boolean> {
+  assertEligibleRelease(version, target);
+  const existing = await strictTagCommit(strictMetadata, APERTURE, `v${version}`);
+  if (existing !== null && existing !== target)
+    throw new Stop(
+      `v${version} is tagged on a different commit; do not publish or rebuild from it.`,
+    );
+  return existing !== null;
+}
+
 async function main(): Promise<number> {
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
   const yes = args.includes("--yes");
   const all = args.includes("--all");
-  const asked = args.find((a) => !a.startsWith("--"))?.replace(/^v/, "");
+  const positional = args.filter((a) => !a.startsWith("--"));
+  if (
+    positional.length > 1 ||
+    args.some((a) => a.startsWith("--") && !["--all", "--yes", "--dry-run"].includes(a))
+  )
+    throw new Stop("Give one release version or --all, with --yes or --dry-run.");
+  const asked = positional[0]?.replace(/^v/, "");
+  if (asked !== undefined) {
+    if (!validReleaseVersion(asked)) throw new Stop("Expected a release version X.Y.Z.");
+    assertEligibleRelease(asked);
+  }
   if (all && asked) throw new Stop("Give a version or --all, not both.");
 
   checkSignIn();
   git(["fetch", "-q", "origin", "main"]);
   const log = parseChangelog(git(["show", "origin/main:CHANGELOG.md"]));
-  const published = (
-    api<Array<{ tag_name: string; draft: boolean }>>(`repos/${APERTURE}/releases?per_page=100`) ??
-    []
-  )
-    .filter((r) => !r.draft)
-    .map((r) => r.tag_name);
-  let skipped: OlderRelease[] = [];
-  let versions: string[];
-  if (all) {
-    const merged = log.sections
-      .map((s) => parseHeading(s.title).version)
-      .filter((v): v is string => v !== null);
-    skipped = skippedVersions(merged, published).map((v) => ({ version: v, ...releaseFiles(v) }));
-    versions = waitingVersions(merged, published);
-    if (skipped.length === 0 && versions.length === 0) {
-      console.log("Nothing is waiting: every release on main is published.");
+  for (const entry of WITHDRAWN_RELEASES)
+    if (releaseCommit(git, entry.version, "origin/main") !== entry.target)
+      throw new Stop(
+        `Could not verify the recorded withdrawn v${entry.version} target on origin/main.`,
+      );
+  const releases = await publicationMetadata();
+  const published = releases.filter((r) => !r.draft).map((r) => r.tag_name);
+  const merged = log.sections
+    .map((s) => parseHeading(s.title).version)
+    .filter((v): v is string => v !== null);
+  const selection = selectReleaseVersions({ merged, published, asked, all });
+  const skipped: OlderRelease[] = selection.skipped.map((version) => ({
+    version,
+    ...releaseFiles(version),
+  }));
+  const versions = selection.waiting;
+  const checked: CheckedRelease[] = [];
+  async function remember(release: OlderRelease): Promise<boolean> {
+    const tagged = await checkReleaseTag(release.version, release.target);
+    const matches = releases.filter((r) => r.tag_name === `v${release.version}`);
+    if (matches.some((r) => r.draft) || (matches.length > 0 && !tagged))
+      throw new Stop(
+        `v${release.version} has a draft or unresolved release/tag; investigate before publishing.`,
+      );
+    const released = matches.some((r) => !r.draft);
+    checked.push({ version: release.version, target: release.target, tagged, released });
+    return released;
+  }
+  for (const release of skipped) await remember(release);
+  if (all)
+    for (const entry of WITHDRAWN_RELEASES)
+      if (merged.includes(entry.version))
+        console.log(
+          `Aperture v${entry.version}: intentionally withdrawn; excluded from publication and backfill.`,
+        );
+  if (versions.length === 0) {
+    if (skipped.length === 0) {
+      console.log("Nothing is waiting: every eligible release on main is published.");
       return 0;
     }
-    if (versions.length === 0) {
-      const plan = publishAllPlan({ skipped, older: [], newest: null });
-      console.log(
-        `Aperture ${skipped.map((r) => r.version).join(", ")}: merged, never published. Oldest first.\n\n${planText(plan)}`,
-      );
-      return dryRun ? 0 : await carryOut(plan, yes);
-    }
-  } else {
-    const one = asked ?? latestVersion(log);
-    if (!one) throw new Stop("CHANGELOG.md on main names no version yet.");
-    versions = [one];
+    const plan = publishAllPlan({ skipped, older: [], newest: null });
+    console.log(
+      `Aperture ${skipped.map((r) => r.version).join(", ")}: merged, never published. Oldest first.\n\n${planText(plan)}`,
+    );
+    return dryRun ? 0 : await carryOut(plan, yes, checked);
   }
   const version = versions.at(-1)!;
   const older: OlderRelease[] = versions
     .slice(0, -1)
     .map((v) => ({ version: v, ...releaseFiles(v) }));
   const { target, notesFile } = releaseFiles(version);
+  for (const release of older) await remember(release);
+  const released = await remember({ version, target, notesFile });
 
   const actions: PublishAction[] = [];
   try {
@@ -321,7 +408,7 @@ async function main(): Promise<number> {
   const newestPlan = publishPlan({
     version,
     target,
-    released: (await tagCommit(APERTURE, `v${version}`)) !== null,
+    released,
     newerOut: newerPublished(version, published),
     notesFile,
     actions,
@@ -338,7 +425,7 @@ async function main(): Promise<number> {
       : `Aperture ${version}, merged as ${target.slice(0, 9)}.`;
   console.log(`${heading}\n\n${planText(plan)}`);
   if (dryRun) return 0;
-  return await carryOut(plan, yes);
+  return await carryOut(plan, yes, checked);
 }
 
 main().then(

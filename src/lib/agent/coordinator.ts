@@ -60,7 +60,7 @@ function ready(result: AgentResult) {
     !result.sandboxApproval &&
     !result.browserRun &&
     !result.incomplete &&
-    result.verify?.status !== "failed" &&
+    (result.verify?.status !== "failed" || result.verify.preexisting) &&
     !result.mcpCalls?.some((c) => c.status === "pending")
   );
 }

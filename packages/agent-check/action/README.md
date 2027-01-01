@@ -119,7 +119,7 @@ All inputs are optional.
 | `working-directory` | repository root            | The project's folder in a monorepo.                                                                                    |
 | `baseline`          | `recompute`                | `cache` stores the base test result by commit and reuses it while that commit stays the base.                          |
 | `baseline-dir`      | `.aperture/check-baseline` | Where the cache is written, when `baseline` is `cache`.                                                                |
-| `comment`           | `false`                    | Trusted-workflow opt-in only; may update one comment on a verified same-repository pull request.                                                          |
+| `comment`           | `false`                    | Trusted-workflow opt-in only; may update one comment on a verified same-repository pull request.                       |
 | `github-token`      | the workflow's token       | What the comment is posted with, and what maintainer mode uses to list other open pull requests.                       |
 | `check-registry`    | `true`                     | Look up newly added package names on the public npm registry. Only the package name is sent, never the project's code. |
 | `mode`              | off                        | `maintainer` turns on the opt-in reviews below. Each one can also be set in `.aperture/checks.json`.                   |
@@ -227,4 +227,4 @@ The source is in [Hankaws/aperture](https://github.com/Hankaws/aperture/tree/mai
 
 ## License
 
-[MIT](https://github.com/Hankaws/aperture-agent-check/blob/main/LICENSE)
+[MIT](https://github.com/Hankaws/aperture-agent-check/blob/main/LICENSE) for Aperture’s own code. The built Action includes `dist/LICENSE`, `dist/THIRD_PARTY_NOTICES.md` and a dependency notice inventory in `dist/licenses/manifest.json` with the retained license/notice files beside it. Bundled dependencies keep their own terms.

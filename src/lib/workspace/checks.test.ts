@@ -420,6 +420,19 @@ test("a skip under a condition with its reason is amber beside a green run, and 
   );
 });
 
+test("the agent's own run: what was failing before the change is amber, as in the browser", () => {
+  const verify: VerifyReport = { script: "test", status: "failed", detail: "AssertionError" };
+  const tests = (report: VerifyReport) =>
+    row(
+      changeChecks({ files: FILES, edits: [edit("src/a.ts", "")], render: null, verify: report }),
+      "tests",
+    );
+  assert.equal(tests(verify).status, "fail");
+  const old = tests({ ...verify, preexisting: true });
+  assert.equal(old.status, "warn");
+  assert.equal(old.detail, "Already failing before this change: AssertionError");
+});
+
 test("renderEntry: only a change that can alter the page is rendered", () => {
   assert.equal(renderEntry(FILES, [edit("src/a.ts", "")]), null);
   assert.equal(renderEntry(FILES, [edit("style.css", "")]), "index.html");

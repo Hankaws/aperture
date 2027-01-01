@@ -56,14 +56,40 @@ async function exercise() {
 
   const browser = await chromium.launch(testBrowserOptions());
   try {
-    const page = await browser.newPage({ serviceWorkers: "block" });
-    // The demo must work without any external page resources.
-    await page.route("**/*", (route) =>
+    const context = await browser.newContext({
+      serviceWorkers: "block",
+      viewport: { width: 1440, height: 900 },
+    });
+    // Block off-origin browser HTTP requests, including first navigation of a popup.
+    // This is not a server network sandbox.
+    await context.route("**/*", (route) =>
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
     );
+    const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (error) => errors.push(error.name));
+    let blockedWorkerHarnessErrors = 0;
+    page.on("pageerror", (error) => {
+      // Pinned Playwright's serviceWorkers:"block" initializer reads
+      // navigator.serviceWorker in opaque-origin sandboxed preview frames.
+      // Chromium may throw before any application script runs there. Match
+      // only that exact anonymous injected initializer, not app exceptions.
+      if (
+        error.name === "SecurityError" &&
+        error.message ===
+          "Failed to read the 'serviceWorker' property from 'Navigator': Service worker is disabled because the context is sandboxed and lacks the 'allow-same-origin' flag." &&
+        error.stack ===
+          `SecurityError: ${error.message}\n    at <anonymous>:3:15\n    at <anonymous>:5:7`
+      ) {
+        blockedWorkerHarnessErrors += 1;
+        return;
+      }
+      errors.push(error.name);
+    });
     const posts = [];
+    const isAgentResponse = (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).origin === origin &&
+      new URL(response.url()).pathname === "/api/agent";
     page.on("response", (response) => {
       if (response.request().method() === "POST" && new URL(response.url()).origin === origin) {
         posts.push(response.status());
@@ -71,25 +97,51 @@ async function exercise() {
     });
     await page.goto(origin + "/app", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Try the demo" }).click({ timeout: 60000 });
+    const planResponse = page.waitForResponse(isAgentResponse, { timeout: 60000 });
     await page.getByRole("button", { name: "Fix the off-by-one in listTasks" }).click();
-    await page
-      .getByRole("button", { name: /Build it/ })
-      .first()
-      .click({ timeout: 60000 });
+    const plan = await planResponse;
+    assert.equal(plan.status(), 200);
+    assert.match(plan.headers()["content-type"] ?? "", /text\/event-stream/);
+    const build = page.getByRole("button", { name: /Build it/ }).first();
+    await build.waitFor({ timeout: 60000 });
+    const replayResponse = page.waitForResponse(isAgentResponse, { timeout: 60000 });
+    await build.click();
+    const replay = await replayResponse;
+    assert.equal(replay.status(), 200);
+    assert.match(replay.headers()["content-type"] ?? "", /text\/event-stream/);
     await page.waitForFunction(
       () => document.body.innerText.includes("Changed: src/store.ts"),
       undefined,
       { timeout: 60000 },
     );
-    assert.ok(
-      posts.some((status) => status >= 200 && status < 300),
-      "expected a successful replay POST",
+    await page.keyboard.press("Control+Shift+B");
+    const review = page.locator('[role="dialog"] section[aria-label="Review"] li');
+    await review.waitFor({ timeout: 15000 });
+    assert.equal(await review.count(), 1);
+    assert.match(await review.innerText(), /Fix the off-by-one in listTasks/);
+    await page.keyboard.press("Escape");
+    const editor = page.locator(".cm-content").first();
+    await editor.waitFor({ timeout: 15000 });
+    await page.waitForFunction(
+      () =>
+        /tasks\.slice\(start, start \+ pageSize\)/.test(
+          document.querySelector(".cm-content")?.textContent ?? "",
+        ),
+      undefined,
+      { timeout: 15000 },
     );
     assert.deepEqual(
       posts.filter((status) => status >= 400),
       [],
     );
     assert.deepEqual(errors, []);
+    if (blockedWorkerHarnessErrors > 0) {
+      console.log(
+        "Playwright service-worker block initializer hit",
+        blockedWorkerHarnessErrors,
+        "opaque sandbox frame(s); no application page errors.",
+      );
+    }
     console.log("Chromium staged the recorded src/store.ts fix.");
   } finally {
     await browser.close();

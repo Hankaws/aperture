@@ -153,8 +153,10 @@ the production PostgreSQL engine, or cut over DNS from this phase.
 
 **Status:** the comparison below is in since
 [#855](https://github.com/Hankaws/aperture/pull/855), for complete output of
-Node's own test runner only. Other tools stay red, and the scripted benchmark
-takes as many calls as before. The next paragraph describes the code before it.
+Node's own test runner, and since
+[#863](https://github.com/Hankaws/aperture/pull/863) of Vitest and Jest. Other
+tools stay red, and the scripted benchmark takes as many calls as before. The
+next paragraph describes the code before it.
 
 The [Phase 6 findings](phase-6-agent-maturity.md) describe an existing
 failure causing an unnecessary model call in three of the four harbor-api

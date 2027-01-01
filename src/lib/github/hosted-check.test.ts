@@ -738,9 +738,13 @@ test("turning it off, or leaving GitHub, takes the rule and the webhook away", a
   assert.equal(github.hooks.length + github.rulesets.length, 0);
 
   await turnOn(deps, user, { repo: "acme/app", block: true });
-  await (
-    await leaveGithub(deps, user)
-  )("gh-token");
+  const cleanup = await leaveGithub(deps, user);
+  // Preparing departure is read-only. Accounts refused deletion after this
+  // preparation must retain their local configuration and remote protections.
+  assert.equal((await listHosted(deps, user)).length, 1);
+  assert.equal(github.hooks.length, 1);
+  assert.equal(github.rulesets.length, 1);
+  await cleanup("gh-token");
   assert.equal(github.hooks.length + github.rulesets.length, 0);
   assert.equal((await listHosted(deps, user)).length, 0);
 

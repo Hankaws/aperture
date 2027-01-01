@@ -30,7 +30,9 @@ settings are verified.
    that as a deploy restriction: an unrelated preview may still build without
    a database. No old staging or production database URL
    may be in scope for the new branch. Use the same build commands as
-   [staging](staging.md), including `npm run build`. Set `VITE_AUTH_ENABLED=true`,
+   [staging](staging.md), including `npm run build`. After verifying the isolated
+   community deployment, set `APERTURE_DEPLOYMENT_MODE=self-hosted`.
+   Set `VITE_AUTH_ENABLED=true`,
    `APERTURE_MODEL=replay`, the stable protected acceptance HTTPS origin as
    `BETTER_AUTH_URL`, fresh random `BETTER_AUTH_SECRET`,
    `APERTURE_SECRETS_KEY` and `APERTURE_SCHEDULE_SECRET` (at least 32

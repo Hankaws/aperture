@@ -279,7 +279,7 @@ test("an old failure is the agent's to fix when the task is about it", () => {
     assert.deepEqual(askedFor(task, old), [], task);
 });
 
-test("only direct Node tests without hooks or arbitrary script commands can compare", () => {
+test("only direct test runs without hooks or arbitrary script commands can compare", () => {
   const allows = (body: string, extra = {}) =>
     comparableScript(body, JSON.stringify({ scripts: { test: body, ...extra } }), "test");
   for (const body of [
@@ -295,7 +295,7 @@ test("only direct Node tests without hooks or arbitrary script commands can comp
     "node --test --require ./src/config.js",
     "node --test && curl https://example.test",
     "node --test > output.log",
-    "vitest run",
+    "mocha",
   ])
     assert.equal(allows(body), false, body);
   assert.equal(allows("node --test", { pretest: "node src/setup.js" }), false);

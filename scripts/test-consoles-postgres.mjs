@@ -27,7 +27,7 @@ let site;
 try {
   const url = await database("consoles");
   site = await serve(8167, url, {
-    APERTURE_DEPLOYMENT_MODE: "hosted",
+    APERTURE_DEPLOYMENT_MODE: "self-hosted",
     APERTURE_ADMIN_OWNER_EMAILS: "somebody-else@example.com",
   });
   client = new pg.Client({ connectionString: url.href });

@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -12,6 +12,7 @@ import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
 import { portableNitroOptions } from "./scripts/portable-node-config.mjs";
+import { assertCommunityDeployment } from "./scripts/community-deployment.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { olderServerPlugin } from "./scripts/older-server-plugin.mjs";
 
@@ -145,6 +146,8 @@ function authPopupPlugin(): Plugin {
   };
 }
 
+assertCommunityDeployment(process.env);
+
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
@@ -168,6 +171,19 @@ export default defineConfig(({ command, isPreview }) => ({
   // standard-library file it needs as its own chunk instead of all of them inline.
   worker: { format: "es" as const },
   plugins: [
+    {
+      name: "aperture:community-deployment",
+      // Vite resolves dotenv after the config module loads. Apply the same
+      // boundary to all resolved keys, including legacy browser flags. Values
+      // are not logged or retained; the runtime checks the server environment.
+      configResolved(config) {
+        assertCommunityDeployment({
+          ...loadEnv(config.mode, config.envDir, ""),
+          ...process.env,
+          ...config.env,
+        });
+      },
+    },
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),

@@ -18,7 +18,8 @@ The owner does the steps that involve an account or a secret. Nobody pastes a se
    | `VITE_AUTH_ENABLED`                                                      | `true`                                                  |
    | `APERTURE_MODEL`                                                         | `replay`, which costs nothing                           |
 
-   Leave every payment setting unset.
+   After verifying this separate community deployment's isolation, set
+   `APERTURE_DEPLOYMENT_MODE=self-hosted`. Leave every payment setting unset.
 
 4. **Keep strangers out** with the host's own sign-in on every address of the project, and create its bypass secret for the tests.
 5. **A repository Actions variable** (Settings → Secrets and variables → Actions → Variables), `APERTURE_STAGING_PG_MAJOR`: set to `18` for a PostgreSQL 18 staging app and journal, or leave unset / set to `16` for PostgreSQL 16. This variable must be at repository level, because GitHub selects the restore service image before environment-level variables are available. It is only read by the staging workflow.

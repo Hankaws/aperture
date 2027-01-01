@@ -7,7 +7,7 @@
   },
   "missing-task-404": {
     "finished": true,
-    "modelCalls": 5,
+    "modelCalls": 6,
     "retries": 1,
     "inputTokens": 18775
   },
@@ -19,7 +19,7 @@
   },
   "delete-route": {
     "finished": true,
-    "modelCalls": 3,
+    "modelCalls": 4,
     "retries": 0,
     "inputTokens": 10212
   },

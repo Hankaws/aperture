@@ -12,6 +12,13 @@
  * and GitHub; tests import this directly.
  */
 
+import {
+  WITHDRAWN_RELEASES,
+  unexpectedWithdrawals,
+  withdrawnVersion,
+  withdrawnTarget,
+} from "./release-withdrawal.ts";
+
 export type Level = "ok" | "warn" | "fail";
 export type Finding = { level: Level; text: string };
 
@@ -25,6 +32,11 @@ export type AppFacts = {
   published: string[];
   /** For each published tag, the version package.json says at that commit (null when it could not be read). */
   versionAtTag: Record<string, string | null>;
+  /** Visible draft releases and independently checked raw withdrawn tag refs. */
+  drafts?: string[];
+  withdrawnRefs?: string[];
+  /** Resolved exact commit for each recent published app release checked by the script. */
+  releaseTargets?: Record<string, string | null>;
 };
 
 /** One action repository: its newest release, `v1`, and what the newest release was built from. */
@@ -112,7 +124,12 @@ export function waitingVersions(
   const out = new Set(published.map((t) => t.replace(/^v/, "")));
   const newest = [...out].sort(compareVersions)[0];
   return [...new Set(versions)]
-    .filter((v) => !out.has(v) && (newest === undefined || compareVersions(v, newest) < 0))
+    .filter(
+      (v) =>
+        !withdrawnVersion(v) &&
+        !out.has(v) &&
+        (newest === undefined || compareVersions(v, newest) < 0),
+    )
     .sort(compareVersions)
     .reverse();
 }
@@ -132,6 +149,7 @@ export function skippedVersions(
   return [...new Set(versions)]
     .filter(
       (v) =>
+        !withdrawnVersion(v) &&
         !out.has(v) &&
         compareVersions(v, newest) > 0 &&
         (previous === undefined || compareVersions(v, previous) < 0),
@@ -148,15 +166,54 @@ export function newerPublished(version: string, published: readonly string[]): s
 
 export function judgeApp(facts: AppFacts): Finding[] {
   const out: Finding[] = [];
-  const published = new Set(facts.published.map((t) => t.replace(/^v/, "")));
+  const unexpected = unexpectedWithdrawals(
+    [...facts.published, ...(facts.drafts ?? [])],
+    facts.withdrawnRefs ?? [],
+  );
+  for (const tag of unexpected)
+    out.push({
+      level: "fail",
+      text: `Unexpected withdrawn Aperture tag or release ${tag}. Stop publication and investigate; do not retag or backfill it.`,
+    });
+  const eligiblePublished = facts.published.filter((tag) => {
+    const target = facts.releaseTargets?.[tag];
+    if (target && withdrawnTarget(target)) {
+      out.push({
+        level: "fail",
+        text: `Aperture ${tag} points to the withdrawn v0.59.0 source commit. Stop publication and investigate.`,
+      });
+      return false;
+    }
+    return !withdrawnVersion(tag);
+  });
+  const withdrawals = WITHDRAWN_RELEASES.filter((r) =>
+    [...facts.changelog, facts.version].includes(r.version),
+  );
+  for (const entry of withdrawals) {
+    if (facts.withdrawnRefs === undefined || facts.drafts === undefined)
+      out.push({
+        level: "fail",
+        text: `Aperture v${entry.version} withdrawal metadata was not checked.`,
+      });
+    else if (!unexpected.some((tag) => tag.replace(/^v/, "") === entry.version))
+      out.push({
+        level: "warn",
+        text: `Aperture v${entry.version} was intentionally withdrawn before publication. Do not backfill it. ${entry.reason} Planned successor: v${entry.plannedSuccessor} (check its own release status separately).`,
+      });
+  }
+  const published = new Set(eligiblePublished.map((t) => t.replace(/^v/, "")));
   const newest = [...published].sort(compareVersions)[0];
 
   // A version that never went out. Skipped since the release before last is the slip this exists
   // for (0.28.0 out before 0.27.0); older gaps are history, said once, for the owner to fill or leave.
   const skipped = facts.changelog.filter(
-    (v) => !published.has(v) && newest !== undefined && compareVersions(v, newest) > 0,
+    (v) =>
+      !withdrawnVersion(v) &&
+      !published.has(v) &&
+      newest !== undefined &&
+      compareVersions(v, newest) > 0,
   );
-  const recent = skippedVersions(facts.changelog, facts.published);
+  const recent = skippedVersions(facts.changelog, eligiblePublished);
   const older = skipped.filter((v) => !recent.includes(v));
   for (const v of recent)
     out.push({
@@ -171,7 +228,7 @@ export function judgeApp(facts: AppFacts): Finding[] {
 
   // Merged, and newer than every published release: waiting to go out. Two or more must go out
   // oldest first, or the older becomes "never published" the moment the newer is out.
-  const waiting = waitingVersions([...facts.changelog, facts.version], facts.published);
+  const waiting = waitingVersions([...facts.changelog, facts.version], eligiblePublished);
   if (waiting.length === 1)
     out.push({
       level: "warn",
@@ -186,7 +243,12 @@ export function judgeApp(facts: AppFacts): Finding[] {
   for (const tag of facts.published) {
     const want = tag.replace(/^v/, "");
     const at = facts.versionAtTag[tag];
-    if (at !== undefined && at !== null && at !== want)
+    if (at === null || facts.releaseTargets?.[tag] === null)
+      out.push({
+        level: "fail",
+        text: `Aperture ${tag} has unresolved tag or package version metadata. Investigate before publishing.`,
+      });
+    else if (at !== undefined && at !== want)
       out.push({
         level: "fail",
         text: `Aperture ${tag} is tagged on a commit whose package.json says ${at}: the tag is on the wrong commit.`,
@@ -196,7 +258,7 @@ export function judgeApp(facts: AppFacts): Finding[] {
   if (out.every((f) => f.level !== "fail"))
     out.unshift({
       level: "ok",
-      text: `Aperture: ${newest ? `v${newest} is the newest release` : "no release yet"}${older.length === 0 ? ", and every version before it was published" : ""}.`,
+      text: `Aperture: ${newest ? `v${newest} is the newest release` : "no release yet"}${older.length === 0 && withdrawals.length === 0 ? ", and every version before it was published" : ""}.`,
     });
   return out;
 }

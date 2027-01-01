@@ -7,6 +7,8 @@
  * Pure, for tests; `scripts/release-url.ts` prints it.
  */
 
+import { assertEligibleRelease, validReleaseVersion } from "./release-withdrawal.ts";
+
 export const RELEASE_REPO = "Hankaws/aperture";
 
 /** Longer links than this are refused by browsers or by GitHub: the notes then go in by hand. */
@@ -38,6 +40,7 @@ export function newReleaseUrl({
   target: string;
   notes: string;
 }): ReleaseLink {
+  assertEligibleRelease(version, target);
   const base = `https://github.com/${repo}/releases/new`;
   const fields = { tag: `v${version}`, target, title: `Aperture ${version}` };
   const full = `${base}?${pasteSafe({ ...fields, body: notes.trim() })}`;
@@ -54,6 +57,7 @@ export type Git = (args: string[]) => string;
  * when the release pull request has not merged into `ref` yet.
  */
 export function releaseCommit(git: Git, version: string, ref: string): string | null {
+  if (!validReleaseVersion(version)) throw new Error("Expected a release version X.Y.Z.");
   const out = git([
     "log",
     ref,

@@ -54,7 +54,7 @@ import { parseLoader } from "./parse-host";
 import { isTsPath } from "@/lib/workspace/tsc-core";
 import type { ParseCheck } from "@/lib/workspace/ts-parse";
 import { alreadyScheduledText, canHandOff, handoffToolText } from "./browser-handoff";
-import { sandboxAsk } from "@/lib/sandbox/policy";
+import { sandboxAsk, scriptBody } from "@/lib/sandbox/policy";
 import { scriptApprovalFor } from "./approval-scope";
 import { APPROVAL_EXPIRED, sandboxApprovalFor } from "@/lib/sandbox/approval";
 import type { ProjectExecutionPolicy } from "./execution-policy";
@@ -69,7 +69,13 @@ import {
   shouldAutoVerify,
   verifiedLine,
 } from "@/lib/sandbox/auto-verify";
-import { askedFor, blameFor } from "@/lib/sandbox/old-failures";
+import {
+  askedFor,
+  blameFor,
+  comparableEdits,
+  comparableFailure,
+  comparableScript,
+} from "@/lib/sandbox/old-failures";
 import {
   MIN_STEP_MS,
   StepTimeExpired,
@@ -335,6 +341,8 @@ export type LoopHost = {
     projectId?: string | null,
     /** The edits staged so far, one a file: `files` has them already, with what is hidden from the agent left out. */
     edits?: ProposedEdit[],
+    /** Explicit baseline purpose, distinct from an ordinary run with no staged edits. */
+    purpose?: "baseline",
   ) => Promise<ScriptOutcome>;
   mcp?: (userId: string | undefined, files: Record<string, string>) => Promise<McpTools>;
   /** Reads a web page for `web_fetch`, on a host in `hosts` only (`web.ts`); the server has it, a tab does not. */
@@ -380,9 +388,11 @@ export async function runLoop(
   // The agent works on the files as they will be once staged edits apply: a
   // follow-up (a test fix, answered notes) that edited the applied text
   // instead would silently drop the change it follows up on.
+  const appliedFiles = Object.fromEntries(input.files.map((f) => [f.path, f.content]));
+  const appliedFileMap = sanitizeFileMap(appliedFiles);
   const baseFileMap = sanitizeFileMap(
     overlayEdits(
-      Object.fromEntries(input.files.map((f) => [f.path, f.content])),
+      appliedFiles,
       (input.pendingEdits ?? []).filter((e) => e.status === "pending"),
     ),
   );
@@ -451,7 +461,7 @@ export async function runLoop(
     (waited.has(edit.path) &&
       takesBack({ ...edit, oldText: redactSecrets(edit.oldText, edit.path) }, original));
   const editsKeyOf = (edits: ProposedEdit[]) =>
-    JSON.stringify(merged(edits).map((e) => [e.path, e.newText]));
+    JSON.stringify(merged(edits).map((e) => [e.path, e.newText, Boolean(e.deleted)]));
   const reviewTally = { kept: 0, dropped: 0 };
   // The compiler sees the whole project, not just the files in the prompt (some
   // clipped to fit): the files as sent, with what this run has staged since.
@@ -888,11 +898,16 @@ export async function runLoop(
   const runBefore = async (script: string): Promise<ScriptOutcome | null> => {
     const known = ranBefore.get(script);
     if (known !== undefined) return known;
-    const files = sanitizeFileMap(baseFileMap);
-    const allowed = host.replaying?.() ? null : runAllowance(deadline);
+    const files = appliedFileMap;
+    const allowed = runAllowance(deadline);
     let before: ScriptOutcome | null = null;
     // A script a person has to allow was allowed for one run, with the edits.
-    if (runnableScripts(files).includes(script) && !sandboxAsk(files, script) && allowed !== 0) {
+    if (
+      !stepSignal?.aborted &&
+      runnableScripts(files).includes(script) &&
+      !sandboxAsk(files, script) &&
+      allowed !== 0
+    ) {
       emit({ type: "status", text: `Checking whether ${script} failed before…` });
       before = await host.runScript!(
         cfg.userId!,
@@ -904,6 +919,7 @@ export async function runLoop(
         undefined,
         input.projectId ?? null,
         [],
+        "baseline",
       );
     }
     ranBefore.set(script, before);
@@ -930,7 +946,7 @@ export async function runLoop(
   const checkStaged = async (staged: ProposedEdit[]): Promise<string | null | undefined> => {
     if (phase === "plan" || staged.length === 0) return null;
     const verifyScript = chooseVerifyScript(ctx.files);
-    const editsKey = JSON.stringify(staged.map((e) => [e.path, e.newText]));
+    const editsKey = editsKeyOf(ctx.edits);
     // A loaded skill's checks run with the project's own; one package.json lacks cannot pass.
     const fromSkills = skillChecksNow(verifyScript);
     const wantsSkillChecks = fromSkills.run.length + fromSkills.missing.length > 0;
@@ -969,18 +985,44 @@ export async function runLoop(
       verify = reportFromRun(verifyScript, check, verifyRuns);
       // A run that never started is reported, not "fixed".
       if (verify.status === "failed") {
-        const before = await runBefore(verifyScript);
+        // A skill's own required script is de-duplicated below; it must still pass.
+        const skillRequired = skillChecksNow(null).run.some((c) => c.script === verifyScript);
+        const runFiles = sanitizeFileMap(overlayEdits(baseFileMap, ctx.edits));
+        const stagedFiles = sanitizeFileMap(overlayEdits(appliedFiles, staged));
+        const exactSnapshot = [
+          ...new Set([...Object.keys(stagedFiles), ...Object.keys(runFiles)]),
+        ].every((path) => stagedFiles[path] === runFiles[path]);
+        const body = scriptBody(runFiles, verifyScript);
+        const delta = [...new Set([...Object.keys(appliedFileMap), ...Object.keys(runFiles)])]
+          .filter((path) => appliedFileMap[path] !== runFiles[path])
+          .map((path) => ({
+            path,
+            oldText: appliedFileMap[path] ?? "",
+            newText: runFiles[path] ?? "",
+            deleted: runFiles[path] === undefined,
+          }));
+        // Compare the same script on the actual applied snapshot, not pending edits. No second
+        // run for approval-required scripts, missing files, changed test machinery or incomplete output.
+        const canCompare =
+          !skillRequired &&
+          !input.leftOut?.length &&
+          exactSnapshot &&
+          body !== null &&
+          body === scriptBody(appliedFileMap, verifyScript) &&
+          comparableScript(body, runFiles["package.json"] ?? "", verifyScript) &&
+          delta.length > 0 &&
+          comparableEdits(delta) &&
+          comparableFailure(check, verifyScript) &&
+          !sandboxAsk(runFiles, verifyScript);
+        const before = canCompare ? await runBefore(verifyScript) : null;
         if (signal?.aborted) return undefined;
-        const blame = before?.ran ? blameFor(check, before, staged) : undefined;
-        if (blame?.kind === "old") verify = { ...verify, preexisting: true };
-        // What was failing already is left alone, unless making it pass is the task.
-        const asked =
-          blame?.kind === "old"
-            ? askedFor(taskText, blame.failures.length ? blame.failures : [verify.detail])
-            : [];
-        if (blame?.kind !== "old") fix = fixPrompt(verifyScript, check.text, blame);
-        else if (asked.length)
+        const blame =
+          before?.ran && !stepSignal?.aborted ? blameFor(check, before, delta) : undefined;
+        const asked = blame?.kind === "old" ? askedFor(taskText, blame.failures) : [];
+        if (blame?.kind === "old" && !asked.length) verify = { ...verify, preexisting: true };
+        else if (blame?.kind === "old")
           fix = fixPrompt(verifyScript, check.text, { kind: "old", failures: asked });
+        else fix = fixPrompt(verifyScript, check.text, blame);
       }
     }
     if (sandboxHold) return null;

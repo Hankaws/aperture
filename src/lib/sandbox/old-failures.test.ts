@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askedFor, blameFor, failuresIn } from "./old-failures.ts";
+import { spawnSync } from "node:child_process";
+import { askedFor, blameFor, comparableFailure, comparableScript } from "./old-failures.ts";
 
 // Every sample below is what the tool printed (Node 22, Vitest 5, Jest, Mocha, tsc, ESLint), cut down.
 const failed = (output: string, code = 1) => ({
@@ -143,117 +144,114 @@ const ESLINT = `
 
 ✖ 3 problems (2 errors, 1 warning)`;
 
-test("each tool's failures are read by name", () => {
-  assert.deepEqual(failuresIn(NODE), ["tests/a.test.mjs › adds", "tests/a.test.mjs › clears"]);
-  assert.deepEqual(failuresIn(TAP), [
-    "/work/tests/a.test.mjs › adds",
-    "/work/tests/a.test.mjs › clears",
-    "tests/b.test.mjs: Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/work/tests/missing.mjs'",
-  ]);
-  assert.deepEqual(failuresIn(VITEST), [
-    "vt/b.test.js: Error: Cannot find module './missing.js' imported from /work/vt/b.test.js",
-    "vt/a.test.js > adds",
-    "vt/a.test.js > cart > clears",
-  ]);
-  assert.deepEqual(failuresIn(JEST), [
-    "jt/b.test.js › Cannot find module './missing' from 'jt/b.test.js'",
-    "jt/a.test.js › adds",
-    "jt/a.test.js › cart › clears",
-  ]);
-  assert.deepEqual(failuresIn(MOCHA), ["adds", "cart › full › clears"]);
-  const type = "src/a.ts: TS2322: Type 'string' is not assignable to type 'number'.";
-  assert.deepEqual(failuresIn(TSC), [type, type]);
-  assert.deepEqual(failuresIn(TSC.replaceAll(/\((\d+),(\d+)\):/g, ":$1:$2 -")), [type, type]);
-  assert.deepEqual(failuresIn(ESLINT), [
-    "/work/src/a.js: 'foo' is not defined no-undef",
-    "/work/src/a.js: 'z' is assigned a value but never used no-unused-vars",
-  ]);
-});
-
+// The samples above are abbreviated, incomplete or unsupported reporter output.
+// None alone is proof of a stable failure.
 const ALL = { NODE, TAP, VITEST, JEST, MOCHA, TSC, ESLINT };
 
-test("the same failures without the edits are old, wherever they moved and however long they took", () => {
+test("incomplete and unsupported reports stay unclear even if identical", () => {
   for (const [tool, output] of Object.entries(ALL)) {
-    const moved = output
-      .replace(/(\d+)\.\d+ms/g, "$1.5ms")
-      .replace(/:(\d+):(\d+)/g, ":9$1:$2")
-      .replace(/\((\d+),/g, "(9$1,");
-    assert.equal(blameFor(failed(moved), failed(output), []).kind, "old", tool);
+    assert.equal(blameFor(failed(output), failed(output), []).kind, "unclear", tool);
+    assert.equal(comparableFailure(failed(output), "test"), false, tool);
   }
+  const unknown = failed("Checking…\n3 links are dead\nDone in 12ms");
+  assert.equal(blameFor(unknown, unknown, []).kind, "unclear");
 });
 
-test("a check that passes without the edits is theirs to fix, whatever it prints", () => {
+/** Real Node 22 reporter output, generated offline from fixed artificial tests. */
+function run(reporter: "tap" | "spec", actual = 2, other = false) {
+  const source =
+    `import { test } from 'node:test'; import assert from 'node:assert/strict';
+` +
+    `test('adds', () => assert.equal(${actual}, 3));
+` +
+    `test('clears', () => assert.equal(${other ? 1 : 2}, 2));`;
+  const child = spawnSync(
+    process.execPath,
+    [`--test-reporter=${reporter}`, "--input-type=module", "--eval", source],
+    {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, CI: "1" },
+    },
+  );
+  assert.equal(child.status, 1);
+  assert.equal(child.stderr, "");
+  return failed(child.stdout.trimEnd());
+}
+
+for (const reporter of ["tap", "spec"] as const) {
+  test(`${reporter}: complete assertion diagnostics establish old, changed cause and mixed`, () => {
+    const before = run(reporter);
+    const old = run(reporter);
+    assert.equal(comparableFailure(old, "test"), true);
+    assert.equal(blameFor(old, before, []).kind, "old");
+    const changed = blameFor(run(reporter, 4), before, []);
+    assert.equal(changed.kind, "mixed");
+    if (changed.kind === "mixed") {
+      assert.match(changed.brought[0]!, /adds$/);
+      assert.deepEqual(changed.before, []);
+    }
+    const mixed = blameFor(run(reporter, 2, true), before, []);
+    assert.equal(mixed.kind, "mixed");
+    if (mixed.kind === "mixed") {
+      assert.match(mixed.brought[0]!, /clears$/);
+      assert.match(mixed.before[0]!, /adds$/);
+    }
+    assert.equal(blameFor(before, run(reporter, 2, true), []).kind, "old");
+  });
+}
+
+test("a check that passes without the edits is theirs to fix", () => {
   assert.deepEqual(blameFor(failed("boom"), { text: "Run passed.", passed: true }, []), {
     kind: "new",
   });
 });
 
-test("a failure the edits brought is told from the ones that were there", () => {
-  const more = NODE.replace("ℹ fail 2", "ℹ fail 3").concat(
-    "\n\ntest at tests/a.test.mjs:9:1\n✖ removes (0.2ms)\n  Error: no",
-  );
-  assert.deepEqual(blameFor(failed(more), failed(NODE), []), {
-    kind: "mixed",
-    brought: ["tests/a.test.mjs › removes"],
-    before: ["tests/a.test.mjs › adds", "tests/a.test.mjs › clears"],
-  });
-  // One more of the same error in the same file is one more.
-  const again = `${TSC}\nsrc/a.ts(9,1): error TS2322: Type 'string' is not assignable to type 'number'.`;
-  assert.equal(blameFor(failed(again), failed(TSC), []).kind, "mixed");
-  // One less is not.
-  assert.equal(blameFor(failed(TSC.split("\n")[0]!), failed(TSC), []).kind, "old");
+test("clipped, long, truncated, interrupted, extra, and duplicate evidence remains unclear", () => {
+  for (const reporter of ["tap", "spec"] as const) {
+    const old = run(reporter);
+    const kind = (text: string) => blameFor({ text }, old, []).kind;
+    for (const code of [2, 124, 130, 137, 143])
+      assert.equal(kind(old.text.replace("exit code 1.", `exit code ${code}.`)), "unclear");
+    assert.equal(
+      kind(old.text.replace("exit code 1.", "exit code 1.").replace('at "test"', 'at "install"')),
+      "unclear",
+    );
+    assert.equal(kind(old.text.replace("adds", "x".repeat(2001))), "unclear");
+    assert.equal(kind(old.text.slice(0, -40)), "unclear");
+    assert.equal(kind(`… 8000 earlier characters omitted …\n${old.text}`), "unclear");
+    assert.equal(kind(`${old.text}\nUnhandled Error: socket closed`), "unclear");
+    const clipped = { text: `… 8000 earlier characters omitted …\n${old.text}`, full: old.text };
+    assert.equal(blameFor(clipped, old, []).kind, "old");
+    const both = run(reporter, 2, true);
+    const duplicate = both.text.replaceAll("clears", "adds");
+    assert.equal(
+      blameFor({ text: duplicate }, { text: duplicate, passed: false }, []).kind,
+      "unclear",
+    );
+  }
 });
 
-test("a test file that no longer loads for another reason is a new failure", () => {
-  for (const [output, was, now] of [
-    [VITEST, "Cannot find module './missing.js'", "Unexpected token '}'"],
-    [JEST, "Cannot find module './missing'", "Unexpected token '}'"],
-    [TAP, "Error [ERR_MODULE_NOT_FOUND]: Cannot find module", "SyntaxError: Unexpected token"],
-  ] as const)
-    assert.equal(blameFor(failed(output.replace(was, now)), failed(output), []).kind, "mixed", now);
-});
-
-test("what no test is named for is not taken for old", () => {
-  const unclear = (now: string, then = VITEST) =>
-    assert.equal(blameFor(failed(now), failed(then), []).kind, "unclear", now.slice(-60));
-  unclear(`${VITEST}\n⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯\n\nError: socket closed`);
-  unclear(`${VITEST}\nERROR: Coverage for lines (61%) does not meet global threshold (80%)`);
-  unclear(VITEST.replace("Tests  2 failed", "Tests  3 failed"));
-  unclear(`${VITEST}\nTypeError: x is not a function`);
-});
-
-test("output that was cut, or a run that was ended, proves nothing", () => {
-  const cut = failed(`… 9000 earlier characters omitted …\n${NODE}`);
-  assert.equal(blameFor(cut, failed(NODE), []).kind, "unclear");
-  assert.equal(blameFor(failed(NODE, 137), failed(NODE, 137), []).kind, "unclear");
-  // The whole log was kept: it is what counts.
-  assert.equal(blameFor({ ...cut, full: failed(NODE).text }, failed(NODE), []).kind, "old");
-});
-
-test("a tool that names nothing has to say the same thing twice", () => {
-  const says = (what: string, ms: number) => failed(`Checking…\n${what}\nDone in ${ms}ms`);
+test("changing test/config/script/manifest/lock files precludes comparison, even append-only", () => {
+  const old = run("tap");
+  for (const path of [
+    "tests/a.test.mjs",
+    "src/a.test.ts",
+    "src/test-utils.ts",
+    "src/config.ts",
+    "src/hooks/setup.ts",
+    "scripts/test.mjs",
+    "package.json",
+    "package-lock.json",
+    "vitest.config.ts",
+    ".npmrc",
+  ]) {
+    for (const newText of ["", "old\nadded", "changed"])
+      assert.equal(blameFor(old, old, [{ path, oldText: "old", newText }]).kind, "unclear", path);
+  }
   assert.equal(
-    blameFor(says("3 links are dead", 12), says("3 links are dead", 48), []).kind,
+    blameFor(old, old, [{ path: "src/add.ts", oldText: "old", newText: "new" }]).kind,
     "old",
   );
-  assert.equal(
-    blameFor(says("4 links are dead", 12), says("3 links are dead", 12), []).kind,
-    "unclear",
-  );
-  // Only npm's own lines, with the path of a log that is new each time.
-  assert.equal(blameFor(failed("npm error 1"), failed("npm error 1"), []).kind, "unclear");
-});
-
-test("an old failure in a test the edits rewrote is not vouched for", () => {
-  const edit = (oldText: string, newText: string, path = "tests/a.test.mjs") => [
-    { path, oldText, newText },
-  ];
-  const was = 'test("adds", () => equal(add(1, 1), 3));\ntest("other", () => {});';
-  const kind = (edits: ReturnType<typeof edit>) => blameFor(failed(NODE), failed(NODE), edits).kind;
-  assert.equal(kind(edit(was, was.replace("1, 1", "2, 2"))), "unclear");
-  // Lines added around it leave it as it was; so does a change to the code it tests.
-  assert.equal(kind(edit(was, `${was}\ntest("more", () => {});`)), "old");
-  assert.equal(kind(edit("return a - b;", "return a + b;", "src/a.mjs")), "old");
 });
 
 test("an old failure is the agent's to fix when the task is about it", () => {
@@ -279,4 +277,93 @@ test("an old failure is the agent's to fix when the task is about it", () => {
     "Trim the title",
   ])
     assert.deepEqual(askedFor(task, old), [], task);
+});
+
+test("only direct Node tests without hooks or arbitrary script commands can compare", () => {
+  const allows = (body: string, extra = {}) =>
+    comparableScript(body, JSON.stringify({ scripts: { test: body, ...extra } }), "test");
+  for (const body of [
+    "node --test",
+    'node --experimental-strip-types --test "src/**/*.test.ts" "scripts/**/*.test.mjs"',
+    "node --test --test-reporter=spec tests/cart.test.mjs",
+  ])
+    assert.equal(allows(body), true, body);
+  for (const body of [
+    "npm run test:unit",
+    "node --test src/shop.ts",
+    "node --test; exit 1",
+    "node --test --require ./src/config.js",
+    "node --test && curl https://example.test",
+    "node --test > output.log",
+    "vitest run",
+  ])
+    assert.equal(allows(body), false, body);
+  assert.equal(allows("node --test", { pretest: "node src/setup.js" }), false);
+  assert.equal(allows("node --test", { posttest: "node src/cleanup.js" }), false);
+});
+
+test("matching names with shifted source locations are not accepted as proof", () => {
+  for (const reporter of ["tap", "spec"] as const) {
+    const old = run(reporter);
+    const shifted = { ...old, text: old.text.replace(/(\[eval1\]:)2:/g, "$199:") };
+    assert.notEqual(shifted.text, old.text);
+    assert.notEqual(blameFor(shifted, old, []).kind, "old");
+  }
+});
+
+test("real nested Node suites retain the leaf assertion and reject an extra suite failure", () => {
+  for (const reporter of ["tap", "spec"] as const) {
+    const suite =
+      `import { describe, test } from 'node:test'; import assert from 'node:assert/strict';
+` +
+      `describe('cart', () => { test('clears', () => assert.equal(1, 2)); test('passes', () => {}); });`;
+    const child = spawnSync(
+      process.execPath,
+      [`--test-reporter=${reporter}`, "--input-type=module", "--eval", suite],
+      { encoding: "utf8", env: { PATH: process.env.PATH, CI: "1" } },
+    );
+    assert.equal(child.status, 1);
+    assert.equal(child.stderr, "");
+    const old = failed(child.stdout.trimEnd());
+    const result = blameFor(old, old, []);
+    assert.equal(result.kind, "old", reporter);
+    if (result.kind === "old") {
+      assert.equal(result.failures.length, 1);
+      assert.match(result.failures[0]!, /clears$/);
+    }
+    const extra = old.text.replace(
+      reporter === "tap" ? "# suites 1" : "ℹ suites 1",
+      reporter === "tap" ? "# suites 2" : "ℹ suites 2",
+    );
+    assert.equal(blameFor({ text: extra }, old, []).kind, "unclear");
+  }
+});
+
+test("an interruption or installation failure can never be old even if both reports agree", () => {
+  const normal = run("tap");
+  for (const text of [
+    normal.text.replace('at "test"', 'at "install"'),
+    normal.text.replace("exit code 1.", "exit code 130."),
+  ]) {
+    const stopped = { text, passed: false };
+    assert.equal(comparableFailure(stopped, "test"), false);
+    assert.equal(blameFor(stopped, stopped, []).kind, "unclear");
+  }
+});
+
+test("object inspection and incomplete scalar fields never certify old diagnostics", () => {
+  for (const reporter of ["tap", "spec"] as const) {
+    const source = `import {test} from 'node:test'; import assert from 'node:assert/strict'; test('nested', () => assert.deepEqual({a:{b:{c:{d:{e:1}}}}}, {a:{b:{c:{d:{e:2}}}}}));`;
+    const child = spawnSync(
+      process.execPath,
+      [`--test-reporter=${reporter}`, "--input-type=module", "--eval", source],
+      { encoding: "utf8", env: { PATH: process.env.PATH, CI: "1" } },
+    );
+    assert.equal(child.status, 1);
+    const object = failed(child.stdout.trimEnd());
+    assert.equal(blameFor(object, object, []).kind, "unclear");
+    const old = run(reporter);
+    const removed = { ...old, text: old.text.replace(/^ +actual: .+\n/m, "") };
+    assert.equal(blameFor(removed, removed, []).kind, "unclear");
+  }
 });

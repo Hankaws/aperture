@@ -1,180 +1,310 @@
 /**
- * Whether a failed check was failing before the agent's edits.
- *
- * The same script runs on the project as it is, and the two outputs are compared failure by
- * failure: tests by name (Node, Vitest, Jest, Mocha), and errors by file and message (tsc,
- * ESLint). Any other output has to be the same text. "Old" is only said when all of it is
- * accounted for; where that is not certain the failure stays on the edits, as it would without
- * this. Pure, for tests.
+ * Evidence that a failed server check was already failing on the applied project.
+ * Only complete Node test reporter assertion records are comparable. Names alone,
+ * unfamiliar reporters, missing summaries and interrupted runs never turn red to amber.
+ * Keep diagnostic text private to the comparison; return only the test labels.
  */
 import { isTestPath } from "../runner/tampering.ts";
 
-/** One run: what the agent was shown, and the whole log where that was cut (`runner.ts`). */
 type Run = { text: string; full?: string };
-type Edit = { path: string; oldText: string; newText: string };
+type Edit = { path: string; oldText: string; newText: string; deleted?: boolean };
+
+type Failure = { name: string; diagnostic: string };
+type Evidence = {
+  script: string;
+  reporter: string;
+  tests: number;
+  suites: number;
+  failures: Failure[];
+};
 
 export type Blame =
-  /** It passes without the edits. */
   | { kind: "new" }
-  /** Some of it was there before. */
   | { kind: "mixed"; brought: string[]; before: string[] }
-  /** All of it was. `failures` is empty where the tool names none. */
   | { kind: "old"; failures: string[] }
-  /** It fails without the edits too, but not provably in the same way. */
   | { kind: "unclear" };
 
-const CLIPPED = /^… \d+ earlier characters omitted …$/m;
-/** Ended from outside: what it had printed by then says nothing about the rest. */
-const CUT_SHORT = /^Run failed at .* with exit code (?:124|137|143)\.$/m;
-/** A failure that no test is named for. Numbers aside, it has to be in both runs. */
-const UNNAMED =
-  /^[⎯\s]*Unhandled (?:Error|Rejection)|^(?:Uncaught )?(?!AssertionError)\w*Error\b.*:|not found$|heap out of memory|[Cc]overage.*(?:threshold|not met)|[Mm]issing script/;
+/** No path-name guess may exempt a changed test or the machinery that runs it. */
+export function comparableEdits(edits: Edit[]): boolean {
+  return edits.every(
+    ({ path }) =>
+      /^(?:src|app|lib|components|pages)\//i.test(path) &&
+      /\.[cm]?[jt]sx?$/i.test(path) &&
+      !isTestPath(path) &&
+      !/(?:^|[/. _-])(?:tests?|specs?|fixtures?|mocks?|setup|helpers?|config|scripts?|hooks|harness)(?:[/. _-]|$)/i.test(
+        path,
+      ),
+  );
+}
 
-const plain = (text: string) =>
-  text
-    // eslint-disable-next-line no-control-regex
-    .replace(/\u001b\[[0-9;]*m/g, "")
-    .split(/\r?\n/)
-    // A line this long is data, not a failure's name.
-    .map((line) => line.slice(0, 2_000).trimEnd());
-
-const noTime = (name: string) => name.replace(/ \(\d+(?:\.\d+)?m?s\)$/, "");
-/** Where in a file moves with every edit above it. */
-const noPlace = (path: string) => path.replace(/:\d+(?::\d+)?$/, "");
-const nextLine = (lines: string[], from: number) =>
-  lines
-    .slice(from + 1, from + 6)
-    .find((line) => line.trim())
-    ?.trim() ?? "";
-
-/** What a run says failed, a name for each. The same name twice is two failures. */
-export function failuresIn(output: string): string[] {
-  let lines = plain(output);
-  // Jest prints every failure again at the end of a long run.
-  const again = lines.indexOf("Summary of all failing tests");
-  if (again >= 0) lines = lines.slice(0, again);
-  const found: string[] = [];
-  // Why a file did not load is printed on its own, above the result that only has its name.
-  const crashes = lines
-    .map((line) => line.replace(/^# /, ""))
-    .filter((line) => /^\w*Error\b.*:/.test(line))
-    .join("; ");
-  const nodeTest = (file: string, name: string) =>
-    found.push(name && file.endsWith(name) ? `${name}: ${crashes}` : [file, name].join(" › "));
-  const spec = lines.indexOf("✖ failing tests:");
-  const mocha = lines.findIndex((line) => /^ +\d+ failing$/.test(line));
-  let file = "";
-  for (const [i, line] of lines.entries()) {
-    let m: RegExpExecArray | null;
-    if ((m = /^ *not ok \d+ - (.+)$/.exec(line))) {
-      const about = lines.slice(i + 1, i + 8).map((next) => next.trim());
-      if (about.includes("failureType: 'subtestsFailed'") || / # (?:TODO|SKIP)\b/i.test(m[1]!))
-        continue;
-      const at = about.find((next) => next.startsWith("location: "))?.slice(11, -1) ?? "";
-      nodeTest(noPlace(at), m[1]!);
-    } else if (spec >= 0 && i > spec && (m = /^✖ (.+)$/.exec(line))) {
-      const at = /^test at (.+)$/.exec(lines[i - 1] ?? "")?.[1] ?? "";
-      nodeTest(noPlace(at), noTime(m[1]!));
-    } else if (spec < 0 && (m = /^\s*✖ (.+)$/.exec(line))) {
-      if (!/^\d+ problems? \(/.test(m[1]!)) found.push(noTime(m[1]!));
-    } else if ((m = /^ FAIL {2}(.+?)(?: \[ .+ \])?$/.exec(line))) {
-      found.push(line.endsWith(" ]") ? `${m[1]}: ${nextLine(lines, i)}` : m[1]!);
-    } else if ((m = /^FAIL (\S+)/.exec(line))) {
-      file = m[1]!;
-    } else if ((m = /^ {2}● (.+)$/.exec(line))) {
-      if (/^(?:Console$|Validation |Deprecation )/.test(m[1]!)) continue;
-      const whole = m[1] === "Test suite failed to run";
-      found.push(`${file} › ${whole ? nextLine(lines, i) : m[1]}`);
-    } else if (mocha >= 0 && i > mocha && (m = /^ +\d+\) (.+)$/.exec(line))) {
-      const name = [m[1]!];
-      for (let j = i + 1; !name.at(-1)!.endsWith(":") && lines[j]?.trim(); j += 1)
-        name.push(lines[j]!.trim());
-      found.push(name.join(" › ").replace(/:$/, ""));
-    } else if ((m = /^(\S.*?)(?:\(\d+,\d+\):|:\d+:\d+ -) error (TS\d+: .+)$/.exec(line))) {
-      found.push(`${m[1]}: ${m[2]}`);
-    } else if (/^(?:\/|[A-Za-z]:\\)\S.*\.\w+$/.test(line)) {
-      file = line;
-    } else if ((m = /^ +\d+:\d+ +error +(.+)$/.exec(line))) {
-      found.push(`${file}: ${m[1]!.replace(/ {2,}/g, " ")}`);
-    }
+/** Only direct Node test invocations, with conventional test selectors and no npm hooks.
+ * An arbitrary command can print a valid-looking reporter while failing for another reason. */
+export function comparableScript(body: string, manifest: string, script: string): boolean {
+  const direct =
+    /^node(?: --experimental-strip-types)? --test(?: --test-reporter(?:=| )(?:tap|spec))?(.*)$/.exec(
+      body,
+    );
+  if (!direct || (direct[1] && !direct[1].startsWith(" "))) return false;
+  const selectors = direct[1]!.trim();
+  if (
+    selectors &&
+    !selectors.split(/ +/).every((part) => {
+      const path = part.replace(/^["']|["']$/g, "");
+      return /^[a-zA-Z0-9_./*?-]+$/.test(path) && isTestPath(path);
+    })
+  )
+    return false;
+  try {
+    const scripts = (JSON.parse(manifest) as { scripts?: Record<string, unknown> }).scripts;
+    return (
+      scripts?.[script] === body &&
+      !Object.hasOwn(scripts, `pre${script}`) &&
+      !Object.hasOwn(scripts, `post${script}`)
+    );
+  } catch {
+    return false;
   }
-  return found;
 }
 
-/** How many failures the tools counted themselves, for what the names above may miss. */
-function counted(lines: string[]): number {
-  const count =
-    /^(?:ℹ|#) fail (\d+)$|^ *Tests?(?: Files| Suites)?:? +(\d+) failed|^ +(\d+) failing$/;
-  return lines.reduce((sum, line) => {
-    const m = count.exec(line);
-    return sum + (m ? Number(m[1] ?? m[2] ?? m[3]) : 0);
-  }, 0);
+const CLIPPED = /^… \d+ earlier characters omitted …$/m;
+const SUMMARY = ["tests", "suites", "pass", "fail", "cancelled", "skipped", "todo", "duration_ms"];
+const named = (at: string, name: string) => `${at.replace(/:\d+:\d+$/, "")} › ${name}`;
+/** Node's inspect/YAML rendering of objects can abbreviate nested values without a full-log marker.
+ * Be conservative: only exact, bounded primitive expected/actual fields establish sameness. */
+function scalarField(lines: string[], prefix: string): boolean {
+  const values = lines.filter((line) => line.startsWith(prefix));
+  return (
+    values.length === 1 &&
+    /^(?:-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false|null|undefined|'[^']*'|"[^"]*"),?$/i.test(
+      values[0]!.slice(prefix.length),
+    )
+  );
 }
 
-const unnamed = (lines: string[]) =>
-  new Set(lines.filter((line) => UNNAMED.test(line)).map((line) => line.replace(/\d+/g, "0")));
-
-/** The text without what differs between two runs of the same thing. */
-const steady = (lines: string[]) =>
-  lines
-    .filter((line) => line && !/^npm |^ +(?:Start at|Duration) /.test(line))
-    .map((line) => line.replace(/\b\d+(?:\.\d+)? ?m?s\b/g, "0ms").replace(/:\d+:\d+/g, ""))
-    .join("\n");
-
-/** What is in `all` and not in `known`, each as often as it is there too many times. */
-function beyond(all: string[], known: string[]): string[] {
-  const left = [...known];
-  return all.filter((name) => {
-    const at = left.indexOf(name);
-    if (at >= 0) left.splice(at, 1);
-    return at < 0;
+/** Require all reporter totals once, in reporter order, and a complete final run. */
+function totals(lines: string[], marker: string) {
+  if (lines.length !== SUMMARY.length) return null;
+  const values = lines.map((line, i) => {
+    const prefix = `${marker} ${SUMMARY[i]} `;
+    return line.startsWith(prefix) && /^\d+(?:\.\d+)?$/.test(line.slice(prefix.length))
+      ? Number(line.slice(prefix.length))
+      : NaN;
   });
+  const [tests, suites, pass, fail, cancelled, skipped, todo, duration] = values as number[];
+  if (
+    values.slice(0, 7).some((n) => !Number.isSafeInteger(n)) ||
+    !Number.isFinite(duration) ||
+    cancelled ||
+    skipped ||
+    todo ||
+    !fail ||
+    tests !== pass + fail
+  )
+    return null;
+  return { tests: tests!, suites: suites!, pass: pass!, fail: fail! };
 }
 
-/** Test files these edits did more to than add lines: an old failure in one may be another now. */
-function rewrittenTests(edits: Edit[]): Edit[] {
-  return edits.filter(({ path, oldText, newText }) => {
-    if (!oldText || !isTestPath(path)) return false;
-    const now = newText.split("\n");
-    let at = 0;
-    return !oldText.split("\n").every((line) => {
-      at = now.indexOf(line, at) + 1;
-      return at > 0;
-    });
-  });
+/** TAP from Node 22 (the non-interactive sandbox default). Only complete assertion blocks. */
+function tap(lines: string[]) {
+  const start = lines.indexOf("TAP version 13");
+  if (start < 0 || lines.slice(0, start).some((l) => l && !l.startsWith("> "))) return null;
+  const summary = totals(lines.slice(-SUMMARY.length), "#");
+  if (!summary) return null;
+  const body = lines.slice(start + 1, -SUMMARY.length);
+  const failures: Failure[] = [];
+  let tests = 0,
+    suites = 0,
+    passes = 0,
+    top = 0,
+    plan = -1;
+  for (let i = 0; i < body.length; i++) {
+    const line = body[i]!;
+    if (!line || /^ *# Subtest: .+$/.test(line)) continue;
+    const range = /^( *)1\.\.(\d+)$/.exec(line);
+    if (range) {
+      if (!range[1]) {
+        if (plan !== -1) return null;
+        plan = Number(range[2]);
+        if (i !== body.length - 1) return null;
+      }
+      continue;
+    }
+    const result = /^( *)(not ok|ok) (\d+) - (.+)$/.exec(line);
+    if (!result || / # (?:TODO|SKIP)\b/i.test(result[4]!)) return null;
+    const [, indent, status, number, name] = result;
+    if (!indent && Number(number) !== ++top) return null;
+    const prefix = `${indent}  `;
+    if (body[++i] !== `${prefix}---`) return null;
+    const block: string[] = [];
+    while (++i < body.length && body[i] !== `${prefix}...`) {
+      if (!body[i]!.startsWith(prefix)) return null;
+      block.push(body[i]!.slice(prefix.length));
+    }
+    if (i === body.length || !/^duration_ms: \d+(?:\.\d+)?$/.test(block[0] ?? "")) return null;
+    const fields = block.slice(1);
+    if (fields[0] === "type: 'suite'") {
+      suites++;
+      if (status === "ok") {
+        if (fields.length !== 1) return null;
+      } else if (
+        fields.length !== 5 ||
+        !/^location: '.+:\d+:\d+'$/.test(fields[1] ?? "") ||
+        fields[2] !== "failureType: 'subtestsFailed'" ||
+        !/^error: '\d+ subtests? failed'$/.test(fields[3] ?? "") ||
+        fields[4] !== "code: 'ERR_TEST_FAILURE'"
+      )
+        return null;
+      continue;
+    }
+    if (fields[0] !== "type: 'test'") return null;
+    tests++;
+    if (status === "ok") {
+      if (fields.length !== 1) return null;
+      passes++;
+      continue;
+    }
+    const at = /^location: '(.+:\d+:\d+)'$/.exec(fields[1] ?? "")?.[1];
+    if (
+      !at ||
+      fields[2] !== "failureType: 'testCodeFailure'" ||
+      !fields.some((l) => l.startsWith("error: ")) ||
+      !fields.includes("code: 'ERR_ASSERTION'") ||
+      !fields.includes("name: 'AssertionError'") ||
+      !scalarField(fields, "expected: ") ||
+      !scalarField(fields, "actual: ") ||
+      !fields.some((l) => l.startsWith("operator: ")) ||
+      !fields.some((l) => l.startsWith("stack: "))
+    )
+      return null;
+    failures.push({ name: named(at, name!), diagnostic: fields.join("\n") });
+  }
+  return plan === top &&
+    tests === summary.tests &&
+    suites === summary.suites &&
+    passes === summary.pass &&
+    failures.length === summary.fail
+    ? { ...summary, failures }
+    : null;
 }
 
-/** Both runs failed, or `without` passed. `edits` is what the first run has and the second has not. */
+/** Node's explicit spec reporter has a terminal block for each failed assertion. */
+function spec(lines: string[]) {
+  const start = lines.indexOf("✖ failing tests:");
+  if (start < SUMMARY.length + 1 || lines[start - 1] !== "") return null;
+  const summary = totals(lines.slice(start - 1 - SUMMARY.length, start - 1), "ℹ");
+  if (!summary) return null;
+  let passes = 0,
+    suites = 0,
+    started = false;
+  const failedNames: string[] = [];
+  const opened: Array<{ indent: string; name: string }> = [];
+  for (const line of lines.slice(0, start - 1 - SUMMARY.length)) {
+    if (!line || (!started && line.startsWith("> "))) continue;
+    started = true;
+    const begin = /^( *)▶ (.+)$/.exec(line);
+    if (begin) {
+      opened.push({ indent: begin[1]!, name: begin[2]! });
+      continue;
+    }
+    const end = /^( *)([✔✖]) (.+) \(\d+(?:\.\d+)?ms\)$/.exec(line);
+    if (!end) return null;
+    const suite = opened.at(-1);
+    if (suite && end[1] === suite.indent) {
+      if (end[3] !== suite.name) return null;
+      opened.pop();
+      suites++;
+    } else if (end[2] === "✔") passes++;
+    else failedNames.push(end[3]!);
+  }
+  if (
+    opened.length ||
+    passes !== summary.pass ||
+    suites !== summary.suites ||
+    failedNames.length !== summary.fail
+  )
+    return null;
+  const failures: Failure[] = [];
+  for (let i = start + 1; i < lines.length;) {
+    if (!lines[i]) {
+      i++;
+      continue;
+    }
+    const at = /^test at (.+:\d+:\d+)$/.exec(lines[i++]!)?.[1];
+    const name = /^✖ (.+) \(\d+(?:\.\d+)?ms\)$/.exec(lines[i++] ?? "")?.[1];
+    if (!at || !name) return null;
+    const block: string[] = [];
+    while (i < lines.length && !lines[i]!.startsWith("test at ")) block.push(lines[i++]!);
+    while (block.at(-1) === "") block.pop();
+    if (
+      !block[0]?.startsWith("  AssertionError [ERR_ASSERTION]:") ||
+      block.at(-1) !== "  }" ||
+      !scalarField(block, "    actual: ") ||
+      !scalarField(block, "    expected: ") ||
+      !block.some((l) => l.startsWith("    operator: ")) ||
+      !block.some((l) => l.startsWith("      at ")) ||
+      block.some((l) => l && !l.startsWith("  "))
+    )
+      return null;
+    const atName = failedNames.indexOf(name);
+    if (atName < 0) return null;
+    failedNames.splice(atName, 1);
+    failures.push({ name: named(at, name), diagnostic: [at, ...block].join("\n") });
+  }
+  return failures.length === summary.fail ? { ...summary, failures } : null;
+}
+
+function evidence(run: Run): Evidence | null {
+  const output = run.full ?? run.text;
+  if (
+    CLIPPED.test(output) ||
+    /lines skipped|truncated|\[Object\]|\[Array\]/i.test(output) ||
+    /(?:\.\.\.|…) \d+ (?:more|lines|items|characters)/i.test(output) ||
+    output.split(/\r?\n/).some((line) => line.length > 2_000)
+  )
+    return null;
+  const lines = output.trimEnd().split(/\r?\n/);
+  // An install failure, timeout, signal, or reporter without the normal failure exit proves nothing.
+  const script = /^Run failed at "([^"\r\n]+)" with exit code 1\.$/.exec(lines.shift() ?? "")?.[1];
+  if (!script || script === "install") return null;
+  const reporter = lines.includes("TAP version 13") ? "tap" : "spec";
+  const found = reporter === "tap" ? tap(lines) : spec(lines);
+  if (!found || new Set(found.failures.map((f) => f.name)).size !== found.failures.length)
+    return null;
+  return { script, reporter, ...found };
+}
+
+/** Avoid an extra sandbox run where the changed result alone cannot support a comparison. */
+export function comparableFailure(run: Run, script: string): boolean {
+  return evidence(run)?.script === script;
+}
+
 export function blameFor(withEdits: Run, without: Run & { passed: boolean }, edits: Edit[]): Blame {
   if (without.passed) return { kind: "new" };
-  const [now, then] = [withEdits, without].map(({ text, full }) => full ?? text) as [
-    string,
-    string,
-  ];
-  if ([now, then].some((text) => CLIPPED.test(text) || CUT_SHORT.test(text)))
+  if (!comparableEdits(edits)) return { kind: "unclear" };
+  const now = evidence(withEdits),
+    then = evidence(without);
+  if (
+    !now ||
+    !then ||
+    now.script !== then.script ||
+    now.reporter !== then.reporter ||
+    now.tests !== then.tests ||
+    now.suites !== then.suites
+  )
     return { kind: "unclear" };
-  const [lines, linesThen] = [plain(now), plain(then)];
-  const [failures, before] = [failuresIn(now), failuresIn(then)];
-  if (!failures.length || !before.length) {
-    const same = steady(lines);
-    return same.includes("\n") && same === steady(linesThen)
-      ? { kind: "old", failures }
-      : { kind: "unclear" };
-  }
-  const brought = beyond(failures, before);
-  if (brought.length) return { kind: "mixed", brought, before: beyond(failures, brought) };
-  const known = unnamed(linesThen);
-  const rewritten = rewrittenTests(edits);
-  const sure =
-    counted(lines) <= counted(linesThen) &&
-    [...unnamed(lines)].every((line) => known.has(line)) &&
-    !failures.some((name) =>
-      rewritten.some(
-        ({ path, newText }) =>
-          name.includes(path) || newText.includes(name.split(/ (?:›|>) /).at(-1)!),
-      ),
-    );
-  return sure ? { kind: "old", failures } : { kind: "unclear" };
+  // A test may be declared in a source file with an unconventional filename.
+  if (
+    [...now.failures, ...then.failures].some(({ name }) => {
+      const file = name.split(" › ")[0]!;
+      return edits.some(({ path }) => file === path || file.endsWith(`/${path}`));
+    })
+  )
+    return { kind: "unclear" };
+  const same = (f: Failure) =>
+    then.failures.some((b) => b.name === f.name && b.diagnostic === f.diagnostic);
+  const before = now.failures.filter(same).map((f) => f.name);
+  const brought = now.failures.filter((f) => !same(f)).map((f) => f.name);
+  return brought.length ? { kind: "mixed", brought, before } : { kind: "old", failures: before };
 }
 
 const ASKS_TO_FIX =

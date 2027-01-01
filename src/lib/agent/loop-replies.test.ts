@@ -250,9 +250,32 @@ test("Enterprise: of a whole turn only the typed words, the rules and the model'
 function tests(before: string[] | "passes" | "cannot run", ...now: string[][]) {
   const runs: Array<{ edits: number; shop: string }> = [];
   const failed = (names: string[]) => ({
-    text: `Run failed at "test" with exit code 1.\n\n✖ failing tests:\n\n${names
-      .map((name) => `test at tests/shop.test.ts:1:1\n✖ ${name} (1ms)`)
-      .join("\n\n")}`,
+    text: `Run failed at "test" with exit code 1.\n\n${names.map((name) => `✖ ${name} (1ms)`).join("\n")}${names.length === 1 ? "\n✔ another test (1ms)" : ""}
+ℹ tests 2
+ℹ suites 0
+ℹ pass ${2 - names.length}
+ℹ fail ${names.length}
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 50
+
+✖ failing tests:
+
+${names
+  .map(
+    (name) => `test at tests/shop.test.ts:1:1
+✖ ${name} (1ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  2 !== 3
+      at TestContext.<anonymous> (tests/shop.test.ts:1:20) {
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 3,
+    operator: 'strictEqual'
+  }`,
+  )
+  .join("\n\n")}`,
     passed: false,
     ran: true,
   });
@@ -339,7 +362,7 @@ test("when the task is the failing test, the agent gets its second try at it", a
   assert.equal(result.verify?.status, "passed");
 });
 
-test("the same goes for a tool that does not name its failures", async () => {
+test("a tool without complete structured evidence stays red without a baseline run", async () => {
   const lint = async (task: string) => {
     const says = { text: 'Run failed at "lint" with exit code 1.\n\n3 links are dead' };
     const runScript = async () => ({ ...says, passed: false, ran: true });
@@ -347,9 +370,105 @@ test("the same goes for a tool that does not name its failures", async () => {
     const replies = [raise, rename];
     const { result, asked } = await turn(replies, { files, instruction: task }, runScript);
     assert(result.ok);
-    assert.equal(result.verify?.preexisting, true);
+    assert.equal(result.verify?.preexisting, undefined);
+    assert.match(result.text, /Not verified/);
     return asked.length;
   };
-  assert.equal(await lint("Raise the price."), 1);
+  assert.equal(await lint("Raise the price."), 2);
   assert.equal(await lint("The lint is broken, repair it."), 2);
+});
+
+test("a task to fix a failing check remains red when the attempted fix fails", async () => {
+  const { runs, runScript } = tests(["adds up"], ["adds up"], ["adds up"]);
+  const { result, asked } = await turn(
+    [raise, rename],
+    { ...SHOP, instruction: "Fix the failing test." },
+    runScript,
+  );
+  assert(result.ok);
+  assert.equal(asked.length, 2);
+  assert.equal(runs.length, 3);
+  assert.equal(result.verify?.preexisting, undefined);
+  assert.equal(result.verify?.rechecked, true);
+  assert.match(result.text, /Not verified/);
+});
+
+test("a carried skill requiring the project's own script cannot be made amber", async () => {
+  const { runs, runScript } = tests(["adds up"], ["adds up"], ["adds up"]);
+  const path = ".aperture/skills/release.md";
+  const { result, asked } = await turn(
+    [raise, rename],
+    {
+      files: [
+        ...SHOP.files,
+        {
+          path,
+          content:
+            "---\nname: release\ndescription: Release carefully\nchecks: test\n---\nRun tests.",
+        },
+      ],
+      skillsInRun: [path],
+    },
+    runScript,
+  );
+  assert(result.ok);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(
+    runs.map((r) => r.edits),
+    [1, 1],
+  );
+  assert.equal(result.verify?.preexisting, undefined);
+  assert.match(result.text, /Not verified/);
+});
+
+test("pending edits are not the baseline: compare the original applied project", async () => {
+  const { runs, runScript } = tests("passes", ["adds up"], ["adds up"]);
+  const { result } = await turn(
+    [rename, { content: "", tool_calls: edit("price = 2", "price = 3") }],
+    {
+      ...SHOP,
+      pendingEdits: [
+        {
+          id: "pending",
+          path: "src/shop.ts",
+          oldText: FILE,
+          newText: FILE.replace("price = 1", "price = 2"),
+          status: "pending",
+          description: "Existing unapplied edit",
+        },
+      ],
+    },
+    runScript,
+  );
+  assert(result.ok);
+  assert.equal(runs[0]!.shop.includes("price = 2"), true);
+  assert.equal(runs[1]!.shop, FILE);
+  assert.equal(result.verify?.preexisting, undefined);
+  assert.match(result.text, /Not verified/);
+});
+
+test("test machinery changes and omitted project files keep red without a baseline run", async () => {
+  for (const input of [
+    { ...SHOP, leftOut: ["tests/large.test.ts"] },
+    {
+      ...SHOP,
+      pendingEdits: [
+        {
+          id: "pending",
+          path: "package.json",
+          oldText: SHOP.files[1]!.content,
+          newText: '{"scripts":{"test":"node --test"},"name":"changed"}',
+          description: "Change test machinery",
+          status: "pending" as const,
+        },
+      ],
+    },
+  ]) {
+    const { runs, runScript } = tests(["adds up"], ["adds up"], ["adds up"]);
+    const { result } = await turn([raise, rename], input, runScript);
+    assert(result.ok);
+    assert.equal(runs.length, 2);
+    assert(runs.every((r) => r.edits > 0));
+    assert.equal(result.verify?.preexisting, undefined);
+  }
 });

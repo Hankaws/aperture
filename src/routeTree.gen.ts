@@ -44,7 +44,6 @@ import { Route as ApiStarsRouteImport } from './routes/api/stars'
 import { Route as ApiTabRouteImport } from './routes/api/tab'
 import { Route as TestTeamChatRouteImport } from './routes/test/team-chat'
 import { Route as ApiAdminAuditRouteImport } from './routes/api/admin/audit'
-import { Route as ApiAdminBillingRouteImport } from './routes/api/admin/billing'
 import { Route as ApiAdminOverviewRouteImport } from './routes/api/admin/overview'
 import { Route as ApiAdminRolesRouteImport } from './routes/api/admin/roles'
 import { Route as ApiAdminStaffRouteImport } from './routes/api/admin/staff'
@@ -53,7 +52,6 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiGithubCallbackRouteImport } from './routes/api/github/callback'
 import { Route as ApiGithubConnectRouteImport } from './routes/api/github/connect'
 import { Route as ApiGithubHookRouteImport } from './routes/api/github/hook'
-import { Route as ApiBillingPolarWebhookRouteImport } from './routes/api/billing/polar/webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -230,11 +228,6 @@ const ApiAdminAuditRoute = ApiAdminAuditRouteImport.update({
   path: '/api/admin/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiAdminBillingRoute = ApiAdminBillingRouteImport.update({
-  id: '/api/admin/billing',
-  path: '/api/admin/billing',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiAdminOverviewRoute = ApiAdminOverviewRouteImport.update({
   id: '/api/admin/overview',
   path: '/api/admin/overview',
@@ -275,11 +268,6 @@ const ApiGithubHookRoute = ApiGithubHookRouteImport.update({
   path: '/api/github/hook',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiBillingPolarWebhookRoute = ApiBillingPolarWebhookRouteImport.update({
-  id: '/api/billing/polar/webhook',
-  path: '/api/billing/polar/webhook',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -317,7 +305,6 @@ export interface FileRoutesByFullPath {
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/admin/audit': typeof ApiAdminAuditRoute
-  '/api/admin/billing': typeof ApiAdminBillingRoute
   '/api/admin/overview': typeof ApiAdminOverviewRoute
   '/api/admin/roles': typeof ApiAdminRolesRoute
   '/api/admin/staff': typeof ApiAdminStaffRoute
@@ -326,7 +313,6 @@ export interface FileRoutesByFullPath {
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
   '/api/github/hook': typeof ApiGithubHookRoute
-  '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -364,7 +350,6 @@ export interface FileRoutesByTo {
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/admin/audit': typeof ApiAdminAuditRoute
-  '/api/admin/billing': typeof ApiAdminBillingRoute
   '/api/admin/overview': typeof ApiAdminOverviewRoute
   '/api/admin/roles': typeof ApiAdminRolesRoute
   '/api/admin/staff': typeof ApiAdminStaffRoute
@@ -373,7 +358,6 @@ export interface FileRoutesByTo {
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
   '/api/github/hook': typeof ApiGithubHookRoute
-  '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -412,7 +396,6 @@ export interface FileRoutesById {
   '/api/tab': typeof ApiTabRoute
   '/test/team-chat': typeof TestTeamChatRoute
   '/api/admin/audit': typeof ApiAdminAuditRoute
-  '/api/admin/billing': typeof ApiAdminBillingRoute
   '/api/admin/overview': typeof ApiAdminOverviewRoute
   '/api/admin/roles': typeof ApiAdminRolesRoute
   '/api/admin/staff': typeof ApiAdminStaffRoute
@@ -421,7 +404,6 @@ export interface FileRoutesById {
   '/api/github/callback': typeof ApiGithubCallbackRoute
   '/api/github/connect': typeof ApiGithubConnectRoute
   '/api/github/hook': typeof ApiGithubHookRoute
-  '/api/billing/polar/webhook': typeof ApiBillingPolarWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -461,7 +443,6 @@ export interface FileRouteTypes {
     | '/api/tab'
     | '/test/team-chat'
     | '/api/admin/audit'
-    | '/api/admin/billing'
     | '/api/admin/overview'
     | '/api/admin/roles'
     | '/api/admin/staff'
@@ -470,7 +451,6 @@ export interface FileRouteTypes {
     | '/api/github/callback'
     | '/api/github/connect'
     | '/api/github/hook'
-    | '/api/billing/polar/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -508,7 +488,6 @@ export interface FileRouteTypes {
     | '/api/tab'
     | '/test/team-chat'
     | '/api/admin/audit'
-    | '/api/admin/billing'
     | '/api/admin/overview'
     | '/api/admin/roles'
     | '/api/admin/staff'
@@ -517,7 +496,6 @@ export interface FileRouteTypes {
     | '/api/github/callback'
     | '/api/github/connect'
     | '/api/github/hook'
-    | '/api/billing/polar/webhook'
   id:
     | '__root__'
     | '/'
@@ -555,7 +533,6 @@ export interface FileRouteTypes {
     | '/api/tab'
     | '/test/team-chat'
     | '/api/admin/audit'
-    | '/api/admin/billing'
     | '/api/admin/overview'
     | '/api/admin/roles'
     | '/api/admin/staff'
@@ -564,7 +541,6 @@ export interface FileRouteTypes {
     | '/api/github/callback'
     | '/api/github/connect'
     | '/api/github/hook'
-    | '/api/billing/polar/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -603,7 +579,6 @@ export interface RootRouteChildren {
   ApiTabRoute: typeof ApiTabRoute
   TestTeamChatRoute: typeof TestTeamChatRoute
   ApiAdminAuditRoute: typeof ApiAdminAuditRoute
-  ApiAdminBillingRoute: typeof ApiAdminBillingRoute
   ApiAdminOverviewRoute: typeof ApiAdminOverviewRoute
   ApiAdminRolesRoute: typeof ApiAdminRolesRoute
   ApiAdminStaffRoute: typeof ApiAdminStaffRoute
@@ -612,7 +587,6 @@ export interface RootRouteChildren {
   ApiGithubCallbackRoute: typeof ApiGithubCallbackRoute
   ApiGithubConnectRoute: typeof ApiGithubConnectRoute
   ApiGithubHookRoute: typeof ApiGithubHookRoute
-  ApiBillingPolarWebhookRoute: typeof ApiBillingPolarWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -862,13 +836,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminAuditRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/admin/billing': {
-      id: '/api/admin/billing'
-      path: '/api/admin/billing'
-      fullPath: '/api/admin/billing'
-      preLoaderRoute: typeof ApiAdminBillingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/admin/overview': {
       id: '/api/admin/overview'
       path: '/api/admin/overview'
@@ -925,13 +892,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiGithubHookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/billing/polar/webhook': {
-      id: '/api/billing/polar/webhook'
-      path: '/api/billing/polar/webhook'
-      fullPath: '/api/billing/polar/webhook'
-      preLoaderRoute: typeof ApiBillingPolarWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -971,7 +931,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTabRoute: ApiTabRoute,
   TestTeamChatRoute: TestTeamChatRoute,
   ApiAdminAuditRoute: ApiAdminAuditRoute,
-  ApiAdminBillingRoute: ApiAdminBillingRoute,
   ApiAdminOverviewRoute: ApiAdminOverviewRoute,
   ApiAdminRolesRoute: ApiAdminRolesRoute,
   ApiAdminStaffRoute: ApiAdminStaffRoute,
@@ -980,7 +939,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGithubCallbackRoute: ApiGithubCallbackRoute,
   ApiGithubConnectRoute: ApiGithubConnectRoute,
   ApiGithubHookRoute: ApiGithubHookRoute,
-  ApiBillingPolarWebhookRoute: ApiBillingPolarWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

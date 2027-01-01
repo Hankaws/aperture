@@ -101,59 +101,11 @@ describe("hosted entitlement enforcement: hosted mode", () => {
     }
   });
 
-  it("allows Pro hosted PR checks and sandbox runs until the monthly quota is spent", async () => {
-    assert.deepEqual(await authorizeHostedPrCheck("user_1", deps(HOSTED, pro())), {
-      ok: true,
-      enforced: true,
-    });
-    assert.deepEqual(await authorizeSandboxRun("user_1", deps(HOSTED, pro({ sandboxUsed: 69 }))), {
-      ok: true,
-      enforced: true,
-    });
-    const spent = await authorizeSandboxRun("user_1", deps(HOSTED, pro({ sandboxUsed: 70 })));
-    assert.equal(spent.ok, false);
-    if (!spent.ok) {
-      assert.equal(spent.code, "quota_exceeded");
-      assert.equal(spent.status, 429);
+  it("cannot activate paid services from old Pro or Team settings", async () => {
+    for (const snapshot of [pro(), team({ sandboxCap: 600 })]) {
+      assert.equal((await authorizeHostedPrCheck("user_1", deps(HOSTED, snapshot))).ok, false);
+      assert.equal((await authorizeSandboxRun("user_1", deps(HOSTED, snapshot))).ok, false);
     }
-  });
-
-  it("caps Pro at one concurrent job and Team at three", async () => {
-    const proFull = await authorizeBackgroundJobStart(
-      "user_1",
-      deps(HOSTED, pro({ activeBackgroundJobs: 1 })),
-    );
-    assert.equal(proFull.ok, false);
-    if (!proFull.ok) assert.equal(proFull.code, "concurrency_limit_reached");
-
-    assert.deepEqual(
-      await authorizeBackgroundJobStart("user_1", deps(HOSTED, team({ activeBackgroundJobs: 2 }))),
-      { ok: true, enforced: true },
-    );
-    const teamFull = await authorizeBackgroundJobStart(
-      "user_1",
-      deps(HOSTED, team({ activeBackgroundJobs: 3 })),
-    );
-    assert.equal(teamFull.ok, false);
-    if (!teamFull.ok) {
-      assert.equal(teamFull.code, "concurrency_limit_reached");
-      assert.equal(teamFull.status, 429);
-      assert.match(teamFull.error, /3 of 3/);
-    }
-    assert.deepEqual(await authorizeHostedPrCheck("user_1", deps(HOSTED, team())), {
-      ok: true,
-      enforced: true,
-    });
-  });
-
-  it("uses the org-pooled sandbox cap for Team", async () => {
-    assert.deepEqual(
-      await authorizeSandboxRun(
-        "user_1",
-        deps(HOSTED, team({ sandboxUsed: 250, sandboxCap: 600 })),
-      ),
-      { ok: true, enforced: true },
-    );
   });
 
   it("fails closed when the entitlement lookup fails, without leaking the error", async () => {

@@ -75,21 +75,14 @@ after(async () => {
 });
 
 describe("hosted enforcement against PGLite", () => {
-  it("reads real plans: Hobby refused hosted PR checks, Pro and Team allowed", async () => {
-    await seed("pgl_hobby", "hobby");
-    await seed("pgl_pro", "pro");
-    await seed("pgl_team", "team");
-    const hobby = await authorizeHostedPrCheck("pgl_hobby", { env: HOSTED, database: sql });
-    assert.equal(hobby.ok, false);
-    if (!hobby.ok) assert.equal(hobby.code, "entitlement_required");
-    assert.deepEqual(await authorizeHostedPrCheck("pgl_pro", { env: HOSTED, database: sql }), {
-      ok: true,
-      enforced: true,
-    });
-    assert.deepEqual(await authorizeHostedPrCheck("pgl_team", { env: HOSTED, database: sql }), {
-      ok: true,
-      enforced: true,
-    });
+  it("refuses hosted checks even when an old database claims a paid plan", async () => {
+    for (const plan of ["hobby", "pro", "team"]) {
+      const id = "pgl_" + plan;
+      await seed(id, plan);
+      const result = await authorizeHostedPrCheck(id, { env: HOSTED, database: sql });
+      assert.equal(result.ok, false);
+      if (!result.ok) assert.equal(result.code, "entitlement_required");
+    }
   });
 
   it("treats a lapsed paid subscription as Hobby", async () => {
@@ -117,12 +110,6 @@ describe("hosted enforcement against PGLite", () => {
     if (!hobby.ok) assert.equal(hobby.code, "concurrency_limit_reached");
 
     await addJob("pgl_jobs_team", "job_t1", "running", 0);
-    await addJob("pgl_jobs_team", "job_t2", "queued", 1);
-    assert.deepEqual(
-      await authorizeBackgroundJobStart("pgl_jobs_team", { env: HOSTED, database: sql }),
-      { ok: true, enforced: true },
-    );
-    await addJob("pgl_jobs_team", "job_t3", "running", 2);
     const team = await authorizeBackgroundJobStart("pgl_jobs_team", { env: HOSTED, database: sql });
     assert.equal(team.ok, false);
     if (!team.ok) assert.equal(team.code, "concurrency_limit_reached");
@@ -175,18 +162,24 @@ describe("server sandbox runs at the run boundary", () => {
     else process.env.APERTURE_DEPLOYMENT_MODE = saved;
   });
 
-  it("self-hosted: a Pro run behaves as before and hosted Hobby is not consulted", async () => {
-    delete process.env.APERTURE_DEPLOYMENT_MODE;
-    await seed("run_self_pro", "pro");
-    const runner = new CountingRunner();
-    const result = await runScript(
-      { userId: "run_self_pro", runner, files: FILES },
-      "test",
-      undefined,
-      sql,
-    );
-    assert.equal(result.counted, true);
-    assert.equal(runner.runs, 1);
+  it("ignores stored paid plans in either deployment before a runner starts", async () => {
+    for (const mode of ["self-hosted", "hosted"]) {
+      process.env.APERTURE_DEPLOYMENT_MODE = mode;
+      const userId = "legacy_" + mode;
+      await seed(userId, "pro");
+      await db.query(
+        "update user_settings set billing_subscription_id='old', billing_status='active' where user_id=$1",
+        [userId],
+      );
+      const runner = new CountingRunner();
+      const result = await runScript({ userId, runner, files: FILES }, "test", undefined, sql);
+      assert.equal(result.counted, false);
+      assert.equal(runner.runs, 0);
+      assert.equal(
+        (await authorizeHostedPrCheck(userId, { env: HOSTED, database: sql })).ok,
+        false,
+      );
+    }
   });
 
   it("hosted: Hobby is refused before the runner starts or a run is counted", async () => {
@@ -203,34 +196,5 @@ describe("server sandbox runs at the run boundary", () => {
     assert.equal(result.counted, false);
     assert.equal(runner.runs, 0);
     assert.match(result.text, /not on this plan/);
-  });
-
-  it("hosted: Pro runs within quota and is refused once the monthly quota is spent", async () => {
-    process.env.APERTURE_DEPLOYMENT_MODE = "hosted";
-    await seed("run_hosted_pro", "pro");
-    const runner = new CountingRunner();
-    const ok = await runScript(
-      { userId: "run_hosted_pro", runner, files: FILES },
-      "test",
-      undefined,
-      sql,
-    );
-    assert.equal(ok.counted, true);
-    assert.equal(runner.runs, 1);
-
-    const period = new Date().toISOString().slice(0, 7);
-    await db.query(
-      "update user_settings set sandbox_runs_used = 70, sandbox_run_period = $2 where user_id = $1",
-      ["run_hosted_pro", period],
-    );
-    const spent = await runScript(
-      { userId: "run_hosted_pro", runner, files: FILES },
-      "test",
-      undefined,
-      sql,
-    );
-    assert.equal(spent.counted, false);
-    assert.equal(runner.runs, 1);
-    assert.match(spent.text, /Out of sandbox runs/);
   });
 });

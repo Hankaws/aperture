@@ -278,27 +278,9 @@ support procedure. No production load test.
 
 ### 9.7 — Hybrid commercial readiness (P2)
 
-The [owner launch checklist](phase-7-owner-launch-checklist.md) records
-open items for Team seat changes in the Polar sandbox, read-only
-production readiness and actual hosted capability checks.
-[Phase 7](phase-7-commercial-platform.md) defines the free core versus
-hosted conveniences. Re-check current configuration before any claim
-that all commercial capabilities work.
-
-**Deliverables:** verify seat transitions 3 → 2 → 4 and duplicate/stale
-webhooks in the isolated sandbox; exercise hosted PR checks, sandbox
-allowance, limits, the Admin permission surface and account isolation
-with test accounts; prepare support and rollback processes. Verify
-entitlements on the server, not only by hiding UI. BYOK/local models,
-the open-source CLI/Action and MCP checking remain available without
-a hosted subscription as defined in the existing project boundary.
-
-**Acceptance:** sandbox billing and seat tests pass, rejected roles and
-cross-account calls cannot access paid capabilities, limits cannot be
-bypassed by multiple sessions, kill switch verified in isolation, and
-support procedures reviewed. Live sales changes, paid test purchases
-or production billing settings wait for separate approval; no real
-card or account data in fixtures.
+Hosted commerce is maintained separately. Community releases keep BYOK,
+local models, the CLI, the Action and MCP checking available without a
+subscription. Keep hosted configuration and data out of community builds.
 
 ## Scope limits and decision record
 

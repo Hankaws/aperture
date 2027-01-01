@@ -22,6 +22,7 @@
  * something else that cannot start workflows. Which files the actions bundle is read from the
  * release itself (a temporary worktree), so this checkout can be anywhere.
  */
+import { assertCommunityRelease } from "./community-release.ts";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -262,6 +263,8 @@ async function carryOut(
   checked: readonly CheckedRelease[],
 ): Promise<number> {
   assertEligiblePlan(plan);
+  for (const target of new Set(plan.steps.map((step) => step.target)))
+    assertCommunityRelease(target);
   if (plan.steps.length === 0) return 0;
   if (!yes) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });

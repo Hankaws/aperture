@@ -19,6 +19,8 @@ down to the previous version.
 
 ### Changed
 
+- **Self-host Aperture without billing.** Community builds no longer include checkout, paid team seats or subscription webhooks. [#868](https://github.com/Hankaws/aperture/pull/868)
+
 - **Aperture team-bot roles use new native focus presets.** The eight familiar role choices now offer Aperture-specific instructions grounded in read-only evidence and task proposals. Existing saved bot focuses are unchanged, and earlier third-party attribution remains.
 
 - **Admin is in the Settings navigation for staff.** It follows Appearance and opens the administration console; other accounts do not see it. ([#844](https://github.com/Hankaws/aperture/pull/844))

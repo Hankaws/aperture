@@ -6,6 +6,7 @@
  *   npm run -s release-url            # the newest version on main
  *   npm run -s release-url -- 0.15.0
  */
+import { assertCommunityRelease } from "./community-release.ts";
 import { execFileSync } from "node:child_process";
 import { latestVersion, parseChangelog } from "../src/lib/changelog.ts";
 import { newReleaseUrl, RELEASE_REPO, releaseCommit } from "../src/lib/release-url.ts";
@@ -51,6 +52,7 @@ function main(): number {
   if (!target)
     throw new Error(`${version} is not on main yet. Merge its release pull request first.`);
   assertEligibleRelease(version, target);
+  assertCommunityRelease(target);
 
   const tag = `refs/tags/v${version}`;
   const tagged = git(["ls-remote", "--tags", "origin", tag, `${tag}^{}`]).trim();

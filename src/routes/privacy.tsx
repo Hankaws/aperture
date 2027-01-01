@@ -156,9 +156,8 @@ function PrivacyPage() {
           <p className="mt-3 text-sm leading-relaxed text-muted">
             The people who run this site have an administration console. In it, those whose role
             allows it can find an account by name or email and see its name, email, internal ID,
-            plan, team seat, whether the email is confirmed, and the day it was made. Those who look
-            after billing see each team&apos;s name and seats, and whether Polar&apos;s messages
-            arrived. The console does not show projects, chats, saved keys or passwords.
+            whether the email is confirmed, and the day it was made. The console does not show
+            projects, chats, saved keys or passwords.
           </p>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             When somebody is given a role there, or loses it, a log keeps who did it, with their
@@ -170,15 +169,7 @@ function PrivacyPage() {
 
           <h2 className="mt-10 text-lg font-medium tracking-tight">Payment</h2>
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            Pro and Team on the hosted site are sold through Polar (polar.sh). Polar receives the
-            email on the account, the plan, and the payment details. Aperture does not receive the
-            card number. Aperture keeps the plan, for Team the number of seats, Polar's customer id,
-            and whether the subscription is still active, so the account can stay on that plan until
-            the period ends. Canceling the plan or deleting the account here does not delete Polar's
-            record of the payment. In a team, everyone in it sees your name, and its owner, admins
-            and viewers see your email too. The team keeps a log of who changed its name, members,
-            roles and seats, by email, for the same people to read. Your email goes from it when you
-            delete your account, and the whole log goes when nobody is left in the team.
+            This edition has no checkout and collects no payment details.
           </p>
 
           {makesCopies && (

@@ -67,16 +67,11 @@ try {
   console.log("Staff go from Settings to the administration.");
 
   await settings(second, site.at);
-  await team(second).waitFor();
+  assert.equal(await team(second).count(), 0);
   assert.equal(await adminLinks(second).count(), 0);
-  await team(second).click();
-  await second.waitForURL(`${site.at}/team`);
-  await second.getByText("Harbor").first().waitFor();
   await second.goto(`${site.at}/admin`);
   await second.getByRole("heading", { name: "Access denied" }).waitFor();
-  console.log(
-    "A member of a team goes from Settings to its console, and not to the administration.",
-  );
+  console.log("A legacy seat grants neither a team console nor staff access.");
 
   const hint = (page) => page.getByText(/Staff need a confirmed email address/);
   assert.equal(await hint(second).count(), 0);

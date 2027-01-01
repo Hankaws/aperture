@@ -100,15 +100,8 @@ const SECTIONS: Array<{ title: string; body: ReactNode }> = [
     title: "8. Price",
     body: (
       <>
-        Hobby is free. A provider you call with your own key charges you on their side. Plans marked
-        “coming soon” are not on sale. Pro and Team, where they are on sale, are sold through Polar
-        (polar.sh), which is the merchant of record and handles payment and sales tax, including
-        VAT; Polar’s buyer terms apply to the purchase. The price is the one shown when you buy. A
-        plan renews each month or year until you cancel it in Polar’s customer portal, linked from
-        your receipt, and stays on until the end of the period you paid for. If a renewal payment
-        fails, the plan stays on while Polar retries the payment, and if it still fails the account
-        moves to Hobby. Moving to Hobby deletes nothing. You can ask Polar for a refund within 14
-        days of your first payment. Polar handles that request.
+        This edition is free to self-host. A provider you call with your own key may charge you for
+        usage.
       </>
     ),
   },

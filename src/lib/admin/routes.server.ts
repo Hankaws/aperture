@@ -53,15 +53,6 @@ export class AdminRoutes {
     );
   }
 
-  static billing(request: Request, deps: AdminDeps = {}) {
-    return AdminRoutes.read(
-      request,
-      "admin:read_billing",
-      async (sql) => ({ billing: await AdminConsole.billing(sql) }),
-      deps,
-    );
-  }
-
   static audit(request: Request, deps: AdminDeps = {}) {
     const raw = new URL(request.url).searchParams.get("before");
     const before = raw && /^\d{1,15}$/.test(raw) ? Number(raw) : null;

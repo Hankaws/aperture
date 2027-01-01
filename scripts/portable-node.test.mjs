@@ -61,6 +61,7 @@ test("standalone environment is fixed, rejects deployment context and checks its
     NITRO_HOST: "0.0.0.0",
     Path: "synthetic",
     USERPROFILE: "synthetic",
+    __CF_USER_TEXT_ENCODING: "synthetic",
   };
   const clean = nodeEnvironment(supplied, "linux");
   assert.deepEqual(clean, {
@@ -85,6 +86,8 @@ test("standalone environment is fixed, rejects deployment context and checks its
   const runtime = { ...nodeEnvironment(supplied), [NODE_PORT_KEY]: "8081" };
   assert.throws(() => nodeRuntimePort({ ...runtime, PATH: "synthetic" }));
   assert.throws(() => nodeRuntimePort({ ...runtime, USERPROFILE: "synthetic" }));
+  assert.throws(() => nodeRuntimePort({ ...runtime, __CF_USER_TEXT_ENCODING: "synthetic" }));
+  assert.throws(() => nodeRuntimePort({ ...runtime, __CF_OTHER: "synthetic" }));
   assert.equal(nodeRuntimePort(runtime), 8081);
   assert.throws(() => nodeRuntimePort({ ...runtime, VITE_AUTH_ENABLED: "true" }));
   assert.throws(() => nodeRuntimePort({ ...runtime, HOST: "0.0.0.0" }));
@@ -243,7 +246,13 @@ test("artifact integrity covers entry, WASM pairs, notices and the exact file in
 test("the relocated runtime loads only the verified entry, even with URL characters in the path", (t) => {
   const built = fixture(t);
   // Deliberately omit the handler to stop before binding a socket.
-  writeFileSync(join(built, "server", "index.mjs"), 'console.log("fixture loaded");');
+  writeFileSync(
+    join(built, "server", "index.mjs"),
+    [
+      'if (Object.hasOwn(process.env, "__CF_USER_TEXT_ENCODING")) throw new Error("unexpected preference");',
+      'console.log("fixture loaded");',
+    ].join("\n"),
+  );
   packageArtifact(sourceRoot, built);
   const parent = temp(t);
   const moved = join(parent, "demo #1 %");

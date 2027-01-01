@@ -8,8 +8,11 @@
 import { readFileSync } from "node:fs";
 import { latestVersion, parseChangelog, releaseNotes } from "../src/lib/changelog.ts";
 
+import { assertEligibleRelease } from "../src/lib/release-withdrawal.ts";
+
 const log = parseChangelog(readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8"));
-const version = process.argv[2] ?? latestVersion(log);
+const version = process.argv[2]?.replace(/^v/, "") ?? latestVersion(log);
+if (version) assertEligibleRelease(version);
 const notes = version ? releaseNotes(log, version) : null;
 if (!version || !notes) {
   console.error(

@@ -114,7 +114,11 @@ export async function loadBillingUsage(
         ).entitlementsFor(userId, env, (deps.now ?? (() => new Date()))(), sql);
 
     const deployment = deploymentMode(env);
-    const signedIn = Boolean(userId) && userId !== ANONYMOUS_POOL_ID && !isVisitorUserId(userId);
+    const signedIn =
+      env.VITE_AUTH_ENABLED?.trim() !== "false" &&
+      Boolean(userId) &&
+      userId !== ANONYMOUS_POOL_ID &&
+      !isVisitorUserId(userId);
     const salesEnabled = signedIn && commercialSalesEnabled(env);
 
     const rows = await sql<{

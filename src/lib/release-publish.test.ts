@@ -58,6 +58,7 @@ test("a new release: publish it, then build what changed, then tag npm, in that 
     repo: "Hankaws/aperture-agent-check",
     release: "v1.27",
     ref: "v0.49.1",
+    target,
     why: "2 files it bundles changed since v1.26: packages/agent-check/src/report.ts, src/lib/github/change-map.ts",
   });
   assert.equal(plan.steps[2]!.kind === "build" && plan.steps[2]!.release, "v1.41");
@@ -130,7 +131,7 @@ test("the plan reads as numbered steps, files beyond three are counted", () => {
   );
   assert.match(
     text,
-    /\n2\. Build Aperture Agent Check v1\.27 from v0\.49\.1: 5 files it bundles changed since v1\.26: a\.ts, b\.ts, c\.ts and 2 more\./,
+    /\n2\. Build Aperture Agent Check v1\.27 from v0\.49\.1 \(d5f4aac20\): 5 files it bundles changed since v1\.26: a\.ts, b\.ts, c\.ts and 2 more\./,
   );
   assert.match(
     text,

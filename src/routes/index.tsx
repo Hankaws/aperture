@@ -7,7 +7,8 @@ import { canonicalLink } from "@/lib/seo";
 export const Route = createFileRoute("/")({
   head: () => ({ links: [canonicalLink("/")] }),
   loader: () => readSalesOpen(),
-  staleTime: Infinity,
+  staleTime: 0,
+  preloadStaleTime: 0,
   component: Home,
 });
 

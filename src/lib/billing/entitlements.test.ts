@@ -64,6 +64,21 @@ describe("deployment boundary and billing provider selection", () => {
     assert.equal(commercialSalesEnabled(polarEnv({ POLAR_WEBHOOK_SECRET: "" })), false);
   });
 
+  it("never describes checkout as open when sign-in is disabled", () => {
+    for (const environment of ["sandbox", "production"]) {
+      assert.equal(
+        commercialSalesEnabled(
+          polarEnv({
+            POLAR_ENVIRONMENT: environment,
+            APERTURE_POLAR_LIVE_APPROVED: "1",
+            VITE_AUTH_ENABLED: "false",
+          }),
+        ),
+        false,
+      );
+    }
+  });
+
   it("blocks Polar production sales unless APERTURE_POLAR_LIVE_APPROVED=1 is explicitly set", () => {
     assert.equal(commercialSalesEnabled(polarEnv({ POLAR_ENVIRONMENT: "production" })), false);
     const approved = polarEnv({

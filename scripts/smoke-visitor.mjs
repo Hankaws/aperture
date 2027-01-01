@@ -1056,27 +1056,26 @@ try {
         );
       }
       await visitor.context().close();
-      // When neither the page nor the account could read it, the button is there, and it is the
-      // server that refuses. The page is opened from another one: its first load carries the answer.
-      // A click before the session has loaded does nothing: press until there is an answer.
+      // Neither the page nor the account can read availability: no paid button or
+      // direct checkout link may be offered. Abort every Server Function so this
+      // test cannot send a checkout request even if a regression exposes a CTA.
       const reads = (url) => url.pathname.startsWith("/_serverFn/");
-      await page.route(reads, (route) =>
-        // Only the purchase names a plan; the rest is asked for without one.
-        /"pro"/.test(route.request().postData() ?? "") ? route.continue() : route.abort(),
-      );
+      let checkoutRequests = 0;
+      await page.route(reads, (route) => {
+        if (/"expectedUserId"|"plan":"(?:pro|team)"/.test(route.request().postData() ?? ""))
+          checkoutRequests++;
+        return route.abort();
+      });
       await page.goto(`${base}/security`);
       await page.getByRole("link", { name: "Pricing", exact: true }).first().click();
-      const buy = page.getByRole("button", { name: "Get Pro", exact: true });
-      let refused = false;
-      for (let tries = 0; tries < 10 && !refused; tries += 1) {
-        await buy.click();
-        refused = await waitForText(
-          page,
-          /Paid plans are not available on this deployment yet/,
-          1_500,
-        );
-      }
-      check(refused, "Get Pro refuses when this deployment has no Polar account");
+      await closed.first().waitFor({ timeout: 15_000 });
+      check(
+        (await closed.count()) === 2 &&
+          (await page.getByRole("button", { name: /^Get (Pro|Team)$/ }).count()) === 0 &&
+          (await page.getByRole("link", { name: /^Get (Pro|Team)$/ }).count()) === 0 &&
+          checkoutRequests === 0,
+        "Pro and Team remain disabled without availability reads, with no checkout request",
+      );
       await page.unroute(reads);
       // The reads held back here are errors of this test's own making.
       errors.length = 0;

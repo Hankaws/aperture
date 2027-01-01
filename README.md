@@ -113,6 +113,23 @@ or use this demo as a production server. PGLite is disposable, all data resets
 when the process stops, and normal public checker/branding network requests
 remain possible. The development and Grok deployment workflows are unchanged.
 
+### Verify a standalone build
+
+With the checkout's dependencies and Playwright Chromium installed, run
+`node scripts/smoke-portable-node.mjs <output-directory>` on a trusted build
+from this checkout. Keep port 8098 free. The test copies the build to a
+temporary folder, starts its launcher there and checks the embedded database,
+migration count and request guards. Chromium opens the recorded demo and
+stages the sample fix with off-origin browser HTTP requests blocked (not a server
+network sandbox). The original output stays in place when running this local
+command.
+
+The [Standalone replay workflow](.github/workflows/portable-node.yml) runs
+this check on all pull requests, on pushes to main, and on manual runs.
+Its Linux job creates a separate disposable build tree and removes it before
+launching the copied artifact, so the original build path cannot satisfy
+runtime lookups. It never publishes the artifact or deploys the app.
+
 ## What it does
 
 - **Plan, then build.** Composer reads the code, posts a plan, and waits for
@@ -370,6 +387,16 @@ per seat a month, with a minimum of two seats. `paidPlansForSale` in
 goes on either way. Polar (polar.sh) is the
 merchant of record and handles payment and VAT. A self-hosted deployment does
 not sell these plans.
+
+New purchases always start through the signed-in account's server checkout.
+The former static `VITE_POLAR_CHECKOUT_PRO` and `VITE_POLAR_CHECKOUT_TEAM` links
+are ignored; set up the hosted server's Polar billing configuration instead.
+A missing availability read disables new purchases, and turning off
+`APERTURE_BILLING_ENABLED` (or live approval) blocks new checkout sessions on
+the updated deployment. Existing subscribers can still manage or cancel their
+own subscriptions. Links previously issued by Polar or older builds, and
+provider-side billing actions, are outside this switch: retire old public links
+and manage outstanding sessions at Polar if sales must stop there too.
 
 ## Development
 

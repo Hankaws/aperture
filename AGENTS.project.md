@@ -19,7 +19,13 @@ pull request (`.github/workflows/changelog-line.yml`) and fails a change to
 
 ## Releasing a version
 
-A release is one pull request and one tag:
+A release is one pull request and one tag. **Never publish withdrawn
+v0.59.0** (including manual release links, backfill, Action builds or npm
+tags from its historical target). Read [docs/release-withdrawal.md](docs/release-withdrawal.md)
+for the reviewed record, its limits and remaining v0.60.0 preflight. The
+next version is not prepared or approved yet.
+
+For eligible releases:
 
 1. In `CHANGELOG.md`, move the Unreleased lines under `## X.Y.Z - YYYY-MM-DD`
    (the merge day; if that day already has a heading, give it the version).
@@ -66,7 +72,8 @@ A release is one pull request and one tag:
    anyone can have rebuilt. It warns when merged releases are waiting to be
    published, naming each one oldest first, and fails on one skipped since the
    release before last. `npm run release:publish -- --all` publishes all of
-   them in one go, oldest first: skipped ones without becoming the latest,
+   eligible versions in one go, oldest first (explicitly withdrawn versions
+   are never backfilled): skipped ones without becoming the latest,
    and the builds and npm tag only from the newest, which has the older ones'
    code. The "Release check" workflow runs it every day
    too. Locally it reads through the GitHub CLI when that is signed in, like

@@ -123,6 +123,8 @@ export function resolvePolarSalesConfig(
   env: Record<string, string | undefined>,
   forSale?: boolean,
 ): PolarConfigResult {
+  const billing = resolvePolarSubscriberConfig(env);
+  if (!billing.ok) return billing;
   if (!commercialSalesEnabled(env, forSale)) {
     return {
       ok: false,
@@ -130,7 +132,7 @@ export function resolvePolarSalesConfig(
       error: "Paid plans are not available on this deployment yet.",
     };
   }
-  return resolvePolarSubscriberConfig(env);
+  return billing;
 }
 
 /**
@@ -178,6 +180,20 @@ function validateCanonicalUserId(
     };
   }
   return { ok: true, userId: trimmed };
+}
+
+/** Compare the displayed account with the authenticated identity; never take ownership from a client. */
+export function requireSameBillingAccount(userId: string, expectedUserId: string) {
+  const owner = validateCanonicalUserId(userId);
+  if (!owner.ok) return owner;
+  if (expectedUserId !== owner.userId) {
+    return {
+      ok: false,
+      code: "auth_required",
+      error: "Your account has changed. Open billing again before continuing.",
+    } as const;
+  }
+  return owner;
 }
 
 function hasControlChar(value: string): boolean {
@@ -365,17 +381,69 @@ async function postPolarJson(
   }
 }
 
+type CheckoutInput = {
+  userId: string;
+  plan: PaidPlan;
+  successUrl?: string;
+  returnUrl?: string;
+};
+
+/** The authenticated entry point. No provider reads while sales are closed or the UI is stale. */
+export async function initiatePolarCheckout(
+  input: CheckoutInput & { expectedUserId: string },
+  ports: {
+    rateLimit: (userId: string) => Promise<string | null | undefined>;
+    refresh: (userId: string) => Promise<unknown>;
+  },
+  deps: PolarCheckoutDeps = {},
+): Promise<PolarCheckoutResult> {
+  const env = deps.env ?? process.env;
+  const sales = resolvePolarSalesConfig(env);
+  if (!sales.ok) return sales;
+  const owner = requireSameBillingAccount(input.userId, input.expectedUserId);
+  if (!owner.ok) return owner;
+  if (input.plan !== "pro" && input.plan !== "team") {
+    return { ok: false, code: "invalid_plan", error: "Unsupported billing plan." };
+  }
+  const appOrigin = allowedAppOrigin(env);
+  const success = validatePolarReturnUrl(input.successUrl, env);
+  if (!success.ok) return success;
+  const back = validatePolarReturnUrl(input.returnUrl, env);
+  if (!back.ok) return back;
+  const busy = await ports.rateLimit(owner.userId);
+  if (busy) return { ok: false, code: "rate_limited", error: busy };
+  if (!sameSalesConfig(env, sales.config, appOrigin)) return SALES_CHANGED;
+  // Someone whose payment did not show here yet must not pay twice.
+  await ports.refresh(owner.userId);
+  if (!sameSalesConfig(env, sales.config, appOrigin)) return SALES_CHANGED;
+  return createPolarCheckoutSession(input, deps);
+}
+
+function sameSalesConfig(
+  env: Record<string, string | undefined>,
+  previous: PolarBillingConfig,
+  appOrigin: string | null,
+): boolean {
+  const current = resolvePolarSalesConfig(env);
+  return (
+    current.ok &&
+    allowedAppOrigin(env) === appOrigin &&
+    JSON.stringify(current.config) === JSON.stringify(previous)
+  );
+}
+
+const SALES_CHANGED = {
+  ok: false,
+  code: "billing_unavailable",
+  error: "Paid plans are not available on this deployment yet.",
+} as const;
+
 /**
  * Create a Polar checkout session bound strictly to the signed-in userId.
  * Never leaks Polar credentials or raw upstream error bodies.
  */
 export async function createPolarCheckoutSession(
-  input: {
-    userId: string;
-    plan: PaidPlan;
-    successUrl?: string;
-    returnUrl?: string;
-  },
+  input: CheckoutInput,
   deps: PolarCheckoutDeps = {},
 ): Promise<PolarCheckoutResult> {
   const env = deps.env ?? process.env;
@@ -394,6 +462,7 @@ export async function createPolarCheckoutSession(
     return { ok: false, code: "invalid_plan", error: "Unsupported billing plan." };
   }
 
+  const site = allowedAppOrigin(env);
   const successCheck = validatePolarReturnUrl(input.successUrl, env);
   if (!successCheck.ok) return successCheck;
   const returnCheck = validatePolarReturnUrl(input.returnUrl, env);
@@ -442,14 +511,17 @@ export async function createPolarCheckoutSession(
   const discountId = config.discounts[input.plan];
   if (discountId) payload.discount_id = discountId;
   // Without them the buyer stays on Polar's page after paying, with no way back.
-  const site = allowedAppOrigin(env);
   const successUrl = successCheck.url ?? (site && new URL(AFTER_PAYING, site).href);
   const returnUrl = returnCheck.url ?? (site && new URL("/pricing", site).href);
   if (successUrl) payload.success_url = successUrl;
   if (returnUrl) payload.return_url = returnUrl;
 
+  // Configuration can change while the account read is in flight. Never use an old
+  // configuration to start or expose a new payment session.
+  if (!sameSalesConfig(env, config, site)) return SALES_CHANGED;
   const send = deps.fetch ?? fetch;
   const upstream = await postPolarJson(config, "checkouts/", payload, send);
+  if (!sameSalesConfig(env, config, site)) return SALES_CHANGED;
   if (!upstream.ok) {
     return {
       ok: false,

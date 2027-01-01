@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 export const POLICY_PATH = "packages/agent-check/bundle-license-policy.json";
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -321,11 +322,17 @@ export function writeBundleLicenses({ root, dist, output, compilers, runtimeFile
 /** Artifact smoke verifier (no dependency traversal from the installed artifact).
  * Current reviewed profiles are explicit so tests cannot merely trust a missing
  * package's omission from a generated manifest. Does not run at CLI startup. */
-export function verifyBundleLicenses({ root, dist, kind }) {
+export function verifyBundleLicenses({ root, dist, kind, expectedManifest }) {
   root = realpathSync(root);
   dist = realpathSync(dist);
   const policy = json(join(root, POLICY_PATH));
   const manifest = json(join(dist, "licenses/manifest.json"));
+  const lock = json(join(root, "package-lock.json"));
+  // A build still has its actual graph-derived object. Verify exact readback,
+  // including non-attributed modules; an installed archive does not independently
+  // reconstruct the graph from compiled JavaScript.
+  if (expectedManifest !== undefined && !isDeepStrictEqual(manifest, expectedManifest))
+    fail("artifact differs from graph-derived manifest");
   const common = [
     "@lezer/common@1.5.7",
     "@lezer/highlight@1.2.5",
@@ -343,58 +350,127 @@ export function verifyBundleLicenses({ root, dist, kind }) {
         : fail("unknown artifact profile");
   if (
     manifest.schema !== 1 ||
-    JSON.stringify(sorted(manifest.packages.map((row) => `${row.name}@${row.version}`))) !==
-      JSON.stringify(expected.sort(order)) ||
-    manifest.packages.length !== expected.length
+    !Array.isArray(manifest.packages) ||
+    !isDeepStrictEqual(
+      manifest.packages.map((row) => `${row.name}@${row.version}`),
+      expected.sort(order),
+    )
   )
     fail("artifact package inventory mismatch");
   if (JSON.stringify(manifest.optionalExternals) !== JSON.stringify(["source-map-support"]))
     fail("artifact external inventory mismatch");
   const expectedPaths = new Set(["licenses/manifest.json"]);
-  for (const path of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) {
+  if (!Array.isArray(manifest.project) || manifest.project.length !== 2)
+    fail("artifact project notice inventory mismatch");
+  for (const [index, path] of ["LICENSE", "THIRD_PARTY_NOTICES.md"].entries()) {
     const source = bytesUnder(root, path);
-    const entry = manifest.project.find((entry) => entry.path === path);
-    if (!entry || entry.sha256 !== sha256(source) || !source.equals(bytesUnder(dist, path)))
+    const entry = manifest.project[index];
+    if (
+      !isDeepStrictEqual(entry, { path, sha256: sha256(source) }) ||
+      !source.equals(bytesUnder(dist, path))
+    )
       fail(`project notice mismatch: ${path}`);
   }
-  if (manifest.project.length !== 2) fail("artifact project notice inventory mismatch");
+  function canonicalList(values, label, requireEntries = true) {
+    if (
+      !Array.isArray(values) ||
+      (requireEntries && !values.length) ||
+      values.some((value) => typeof value !== "string" || canonical(value) !== value) ||
+      !isDeepStrictEqual(values, sorted(values))
+    )
+      fail(`invalid artifact ${label}`);
+  }
   for (const row of manifest.packages) {
     const rule = policy.packages[`${row.name}@${row.version}`];
     if (!rule || rule.license !== row.license) fail("artifact license policy mismatch");
+    canonicalList(row.packageLocations, "package locations");
+    canonicalList(row.modules, "module paths", false);
+    if (!row.integrity || typeof row.integrity !== "string" || !row.integrity.startsWith("sha512-"))
+      fail(`invalid artifact integrity: ${row.name}`);
+    for (const location of row.packageLocations) {
+      const entry = Object.hasOwn(lock.packages, location) ? lock.packages[location] : null;
+      if (
+        (location !== `node_modules/${row.name}` &&
+          !location.endsWith(`/node_modules/${row.name}`)) ||
+        !entry ||
+        entry.link ||
+        (entry.name !== undefined && entry.name !== row.name) ||
+        entry.version !== row.version ||
+        entry.license !== row.license ||
+        entry.integrity !== row.integrity
+      )
+        fail(`artifact package location does not match lockfile: ${row.name}`);
+    }
+    const expectUses =
+      row.name === "typescript"
+        ? row.version === "5.9.3"
+          ? ["bundle", "lib"]
+          : ["lib6", "ts6"]
+        : row.name === "rolldown"
+          ? ["generated-runtime"]
+          : ["bundle"];
+    const hasBundledModules = row.modules.length > 0;
+    if (
+      !isDeepStrictEqual(row.uses, expectUses) ||
+      hasBundledModules !== expectUses.includes("bundle")
+    )
+      fail(`artifact package usage mismatch: ${row.name}`);
+    if (
+      row.name === "typescript" &&
+      !isDeepStrictEqual(
+        row.packageLocations,
+        row.version === "5.9.3"
+          ? ["node_modules/typescript"]
+          : ["packages/agent-check/ts6/node_modules/typescript"],
+      )
+    )
+      fail("artifact compiler provenance mismatch");
     const packagePath = `licenses/${row.name}/${row.version}/`;
-    const expectedFiles = new Map(Object.entries(rule.files));
+    const expectedFiles = new Map();
+    function expectNotice(path, hash, provenance) {
+      const destination = packagePath + path;
+      expectedFiles.set(destination, { path: destination, sha256: hash, ...provenance });
+    }
+    for (const [path, hash] of Object.entries(rule.files))
+      expectNotice(path, hash, { source: "installed-package", sourcePath: path });
     for (const notice of rule.sourceNotices ?? []) {
       if (!row.modules.includes(notice.module))
         fail(`expected source module missing: ${notice.module}`);
-      expectedFiles.set(notice.path, notice.sha256);
+      expectNotice(notice.path, notice.sha256, {
+        source: "installed-source-notice",
+        sourcePath: notice.module,
+        firstLine: notice.firstLine,
+        lastLine: notice.lastLine,
+        ...(notice.basis ? { basis: notice.basis } : {}),
+      });
     }
     for (const notice of rule.supplements ?? []) {
       if (!notice.whenModules.some((module) => row.modules.includes(module)))
         fail(`expected supplemental source missing: ${notice.component}`);
-      expectedFiles.set(notice.path, notice.sha256);
+      expectNotice(notice.path, notice.sha256, {
+        source: "pinned-supplement",
+        sourcePath: notice.source,
+        component: notice.component,
+        upstream: notice.upstream,
+        gitBlob: notice.gitBlob,
+        basis: notice.basis,
+      });
     }
-    if (row.notices.length !== expectedFiles.size)
+    if (!Array.isArray(row.notices) || row.notices.length !== expectedFiles.size)
       fail(`artifact notice count mismatch: ${row.name}`);
+    canonicalList(
+      row.notices.map((notice) => notice.path),
+      "notice paths",
+    );
     for (const notice of row.notices) {
       if (
-        !notice.path.startsWith(packagePath) ||
         expectedPaths.has(notice.path) ||
-        expectedFiles.get(notice.path.slice(packagePath.length)) !== notice.sha256
+        !isDeepStrictEqual(notice, expectedFiles.get(notice.path))
       )
         fail(`artifact notice inventory mismatch: ${row.name}`);
       verified(dist, notice.path, notice.sha256);
       expectedPaths.add(notice.path);
     }
-    if (row.name === "typescript") {
-      const expectedUses = row.version === "5.9.3" ? ["bundle", "lib"] : ["lib6", "ts6"];
-      if (JSON.stringify(row.uses) !== JSON.stringify(expectedUses))
-        fail("artifact compiler provenance mismatch");
-    }
-    if (
-      row.name === "rolldown" &&
-      JSON.stringify(row.uses) !== JSON.stringify(["generated-runtime"])
-    )
-      fail("artifact runtime provenance mismatch");
   }
   function walk(path) {
     for (const item of readdirSync(join(dist, path), { withFileTypes: true })) {

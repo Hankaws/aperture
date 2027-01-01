@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 import { copyCompilers } from "./copy-compilers.mjs";
-import { writeBundleLicenses } from "./bundle-licenses.mjs";
+import { verifyBundleLicenses, writeBundleLicenses } from "./bundle-licenses.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "dist");
@@ -39,6 +39,12 @@ try {
     output: built.output,
     compilers: compilerSources,
     runtimeFile: fileURLToPath(import.meta.resolve("rolldown")),
+  });
+  verifyBundleLicenses({
+    root: join(here, "../.."),
+    dist,
+    kind: "agent-check",
+    expectedManifest: notices,
   });
   console.log(
     `Retained notices for ${notices.packages.length} shipped package/runtime identities.`,

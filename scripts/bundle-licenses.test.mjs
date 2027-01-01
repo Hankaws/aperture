@@ -4,7 +4,12 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { writeBundleLicenses, POLICY_PATH } from "../packages/agent-check/bundle-licenses.mjs";
+import { fileURLToPath } from "node:url";
+import {
+  verifyBundleLicenses,
+  writeBundleLicenses,
+  POLICY_PATH,
+} from "../packages/agent-check/bundle-licenses.mjs";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 function fixture() {
@@ -260,4 +265,123 @@ test("missing, changed, unreviewed, mismatched or incomplete notice inputs fail 
       change(f);
       assert.throws(() => writeBundleLicenses(f), expected);
     });
+});
+
+// Known profiles use the pinned installed package bytes, but a small explicit
+// graph fixture. This unit test never executes the bundled product or publishes.
+test("artifact verification rejects missing identities, invalid metadata and graph readback drift", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const dist = mkdtempSync(join(tmpdir(), "bundle-artifact-test-"));
+  try {
+    const policy = JSON.parse(readFileSync(join(root, POLICY_PATH), "utf8"));
+    const moduleIds = [
+      ...["@lezer/common", "@lezer/highlight", "@lezer/javascript", "@lezer/lr"].map(
+        (name) => `node_modules/${name}/dist/index.js`,
+      ),
+      "node_modules/typescript/lib/typescript.js",
+      // Explicit extra non-attributed module to test complete-build readback.
+      "node_modules/undici/index.js",
+      "node_modules/zod/v4/classic/errors.js",
+    ];
+    for (const [name, version] of [
+      ["undici", "7.30.5"],
+      ["zod", "4.6.7"],
+    ]) {
+      const rule = policy.packages[`${name}@${version}`];
+      const paths = [
+        ...(rule.sourceNotices ?? []).map((notice) => notice.module),
+        ...(rule.supplements ?? []).flatMap((notice) => notice.whenModules),
+      ];
+      moduleIds.push(...paths.map((path) => `node_modules/${name}/${path}`));
+    }
+    const manifest = writeBundleLicenses({
+      root,
+      dist,
+      output: [
+        {
+          type: "chunk",
+          fileName: "index.cjs",
+          imports: ["source-map-support"],
+          dynamicImports: [],
+          moduleIds: [...new Set(moduleIds)]
+            .map((path) => join(root, path))
+            .concat("\0rolldown/runtime.js"),
+        },
+      ],
+      compilers: [
+        { directory: join(root, "node_modules/typescript"), uses: ["lib"] },
+        {
+          directory: join(root, "packages/agent-check/ts6/node_modules/typescript"),
+          uses: ["lib6", "ts6"],
+        },
+      ],
+      runtimeFile: join(root, "node_modules/rolldown/package.json"),
+    });
+    const options = { root, dist, kind: "aperture-bot" };
+    const manifestPath = join(dist, "licenses/manifest.json");
+    assert.deepEqual(verifyBundleLicenses(options), manifest);
+    assert.deepEqual(verifyBundleLicenses({ ...options, expectedManifest: manifest }), manifest);
+    const mutations = [
+      (m) => m.packages.pop(),
+      (m) => m.packages[0].packageLocations.pop(),
+      (m) => m.packages[0].packageLocations.push(m.packages[0].packageLocations[0]),
+      (m) => (m.packages[0].packageLocations = ["node_modules/missing"]),
+      (m) => (m.packages[0].packageLocations = ["../node_modules/@lezer/common"]),
+      (m) => (m.packages[0].integrity = "sha512-wrong"),
+      (m) => (m.packages[0].modules = []),
+      (m) => m.packages[0].modules.push(m.packages[0].modules[0]),
+      (m) => (m.packages[0].modules = ["../escape.js"]),
+      (m) => (m.packages[0].uses = ["generated-runtime"]),
+      (m) => (m.packages[4].modules = ["fake.js"]),
+      (m) =>
+        (m.packages[5].packageLocations = ["packages/agent-check/ts6/node_modules/typescript"]),
+      (m) => (m.packages[0].notices[0].sourcePath = "other/LICENSE"),
+      (m) => (m.packages[0].notices[0].source = "pinned-supplement"),
+      (m) => {
+        const row = m.packages.find((r) => r.name === "undici");
+        row.notices.find((n) => n.source === "pinned-supplement").upstream =
+          "https://example.invalid/other";
+      },
+      (m) => {
+        const row = m.packages.find((r) => r.name === "undici");
+        row.notices.find((n) => n.source === "pinned-supplement").basis = "false clearance";
+      },
+      (m) => {
+        const row = m.packages.find((r) => r.name === "undici");
+        row.notices.find((n) => n.source === "pinned-supplement").gitBlob = "bad";
+      },
+      (m) => {
+        const row = m.packages.find((r) => r.name === "undici");
+        row.notices.find((n) => n.source === "installed-source-notice").firstLine++;
+      },
+      (m) => {
+        const row = m.packages.find((r) => r.name === "undici");
+        row.modules = row.modules.filter((path) => path !== "lib/core/util.js");
+      },
+      (m) => (m.project[0].source = "third-party"),
+    ];
+    function save(m) {
+      writeFileSync(manifestPath, JSON.stringify(m, null, 2) + "\n");
+    }
+    for (const mutate of mutations) {
+      const altered = structuredClone(manifest);
+      mutate(altered);
+      save(altered);
+      assert.throws(() => verifyBundleLicenses(options), /Bundle licenses:/);
+    }
+    const dropped = structuredClone(manifest);
+    const undici = dropped.packages.find((r) => r.name === "undici");
+    undici.modules = undici.modules.filter((path) => path !== "index.js");
+    save(dropped);
+    // Structurally valid retained notices cannot authenticate compiled JS.
+    assert.deepEqual(verifyBundleLicenses(options), dropped);
+    assert.throws(
+      () => verifyBundleLicenses({ ...options, expectedManifest: manifest }),
+      /differs from graph-derived manifest/,
+    );
+    save(manifest);
+    assert.deepEqual(verifyBundleLicenses(options), manifest);
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
 });

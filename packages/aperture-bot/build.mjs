@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 import { copyCompilers } from "../agent-check/copy-compilers.mjs";
-import { writeBundleLicenses } from "../agent-check/bundle-licenses.mjs";
+import { verifyBundleLicenses, writeBundleLicenses } from "../agent-check/bundle-licenses.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = join(here, "dist");
@@ -40,6 +40,12 @@ try {
     output: built.output,
     compilers: compilerSources,
     runtimeFile: fileURLToPath(import.meta.resolve("rolldown")),
+  });
+  verifyBundleLicenses({
+    root: join(here, "../.."),
+    dist,
+    kind: "aperture-bot",
+    expectedManifest: notices,
   });
   console.log(
     `Retained notices for ${notices.packages.length} shipped package/runtime identities.`,

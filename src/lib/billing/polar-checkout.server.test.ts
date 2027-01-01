@@ -7,6 +7,7 @@ import type { Sql } from "../db.ts";
 import {
   createPolarCheckoutSession,
   createPolarPortalSession,
+  initiatePolarCheckout,
   resolvePolarSalesConfig,
   validatePolarReturnUrl,
 } from "./polar-checkout.server.ts";
@@ -175,6 +176,195 @@ describe("Polar checkout & portal — fail-closed config gates", () => {
       assert.equal(portal.ok, false);
       if (!portal.ok) assert.equal(portal.code, "billing_unavailable");
     }
+  });
+});
+
+describe("authenticated checkout entry — no provider work without current permission", () => {
+  const input = { userId: "user_1", expectedUserId: "user_1", plan: "pro" } as const;
+
+  function refusingPorts() {
+    return {
+      rateLimit: async () => assert.fail("rate limiter must not be called"),
+      refresh: async () => assert.fail("provider refresh must not be called"),
+    };
+  }
+
+  it("rejects closed, self-hosted, incomplete, unauthenticated and mismatched accounts before any work", async () => {
+    for (const extra of [
+      { APERTURE_BILLING_ENABLED: "0" },
+      { APERTURE_DEPLOYMENT_MODE: "self-hosted" },
+      { APERTURE_BILLING_PROVIDER: "none" },
+      { POLAR_ENVIRONMENT: "production" },
+      { POLAR_ACCESS_TOKEN: "" },
+      { VITE_AUTH_ENABLED: "false" },
+    ]) {
+      const result = await initiatePolarCheckout(input, refusingPorts(), {
+        env: polarSalesEnv(extra),
+        fetch: neverFetch(),
+      });
+      assert.equal(result.ok, false);
+    }
+    for (const owner of [
+      { userId: "user_2" },
+      { expectedUserId: "" },
+      { expectedUserId: ANONYMOUS_POOL_ID },
+      { userId: "visitor:abc", expectedUserId: "visitor:abc" },
+    ]) {
+      const result = await initiatePolarCheckout({ ...input, ...owner }, refusingPorts(), {
+        env: polarSalesEnv(),
+        fetch: neverFetch(),
+      });
+      assert.equal(result.ok, false);
+      if (!result.ok) assert.equal(result.code, "auth_required");
+    }
+    const invalidReturn = await initiatePolarCheckout(
+      {
+        ...input,
+        returnUrl: "https://untrusted.example",
+      },
+      refusingPorts(),
+      { env: polarSalesEnv(), fetch: neverFetch() },
+    );
+    assert.ok(!invalidReturn.ok && invalidReturn.code === "invalid_return_url");
+  });
+
+  it("rechecks the same configuration before refresh and before starting checkout", async () => {
+    for (const stage of ["rateLimit", "refresh"] as const) {
+      for (const change of [
+        { APERTURE_BILLING_ENABLED: "0" },
+        { POLAR_PRODUCT_PRO: "different_product" },
+        { POLAR_ENVIRONMENT: "production", APERTURE_POLAR_LIVE_APPROVED: "1" },
+      ]) {
+        const env = polarSalesEnv();
+        let reads = 0;
+        let posts = 0;
+        const result = await initiatePolarCheckout(
+          input,
+          {
+            rateLimit: async () => {
+              if (stage === "rateLimit") Object.assign(env, change);
+              return null;
+            },
+            refresh: async () => {
+              reads++;
+              if (stage === "refresh") Object.assign(env, change);
+            },
+          },
+          {
+            env,
+            sql: (async () => assert.fail("account SQL must not be reached")) as unknown as Sql,
+            fetch: (async () => {
+              posts++;
+              throw new Error("mock only");
+            }) as typeof fetch,
+          },
+        );
+        assert.ok(!result.ok && result.code === "billing_unavailable");
+        assert.equal(reads, stage === "rateLimit" ? 0 : 1);
+        assert.equal(posts, 0);
+      }
+    }
+  });
+
+  it("refuses at the rate limit without touching the provider or account", async () => {
+    const result = await initiatePolarCheckout(
+      input,
+      {
+        rateLimit: async () => "Try later",
+        refresh: async () => assert.fail("provider refresh must not be called"),
+      },
+      { env: polarSalesEnv(), fetch: neverFetch() },
+    );
+    assert.deepEqual(result, { ok: false, code: "rate_limited", error: "Try later" });
+  });
+
+  function accountSql(onAccount: () => void = () => undefined): Sql {
+    return (async (strings: TemplateStringsArray) => {
+      const sql = strings.join("");
+      if (sql.includes("aperture_account_deleted")) return [{ deleted: false }];
+      assert.ok(sql.includes("from user_settings"));
+      onAccount();
+      return [
+        {
+          user_id: "user_1",
+          billing_customer_id: null,
+          billing_subscription_id: null,
+          billing_status: null,
+          billing_operation_kind: null,
+        },
+      ];
+    }) as unknown as Sql;
+  }
+
+  const checkoutBody = {
+    id: "checkout_1",
+    url: "https://sandbox.polar.sh/checkout/fixture",
+    status: "open",
+    expires_at: FUTURE_ISO,
+    external_customer_id: "user_1",
+    product_id: "prod_pro",
+  };
+
+  it("checks again at provider POST and before returning its URL, even across an enabled-config swap", async () => {
+    for (const stage of ["account", "post"] as const) {
+      for (const change of [
+        { APERTURE_BILLING_ENABLED: "0" },
+        { POLAR_PRODUCT_PRO: "different_product" },
+        { POLAR_ENVIRONMENT: "production", APERTURE_POLAR_LIVE_APPROVED: "1" },
+      ]) {
+        const env = polarSalesEnv();
+        let posts = 0;
+        const result = await createPolarCheckoutSession(input, {
+          env,
+          sql: accountSql(() => {
+            if (stage === "account") Object.assign(env, change);
+          }),
+          now: () => NOW_MS,
+          fetch: (async () => {
+            posts++;
+            if (stage === "post") Object.assign(env, change);
+            return Response.json(checkoutBody);
+          }) as typeof fetch,
+        });
+        assert.ok(!result.ok && result.code === "billing_unavailable");
+        assert.equal(posts, stage === "account" ? 0 : 1);
+        assert.equal("url" in result, false);
+      }
+    }
+  });
+
+  it("starts enabled checkout through the authenticated entry point with a mock-only provider", async () => {
+    const calls: string[] = [];
+    const result = await initiatePolarCheckout(
+      input,
+      {
+        rateLimit: async (id) => {
+          calls.push("limit:" + id);
+          return null;
+        },
+        refresh: async (id) => {
+          calls.push("refresh:" + id);
+        },
+      },
+      {
+        env: polarSalesEnv(),
+        sql: accountSql(),
+        now: () => NOW_MS,
+        fetch: (async (url, init) => {
+          calls.push("post");
+          assert.equal(url, "https://sandbox-api.polar.sh/v1/checkouts/");
+          assert.equal(init?.method, "POST");
+          const payload = JSON.parse(init?.body as string);
+          assert.deepEqual(payload.products, ["prod_pro"]);
+          assert.equal(payload.external_customer_id, input.userId);
+          assert.equal(payload.metadata.aperture_user_id, input.userId);
+          return Response.json(checkoutBody);
+        }) as typeof fetch,
+      },
+    );
+    assert.ok(result.ok);
+    assert.equal(result.url, checkoutBody.url);
+    assert.deepEqual(calls, ["limit:user_1", "refresh:user_1", "post"]);
   });
 });
 

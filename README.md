@@ -371,6 +371,16 @@ goes on either way. Polar (polar.sh) is the
 merchant of record and handles payment and VAT. A self-hosted deployment does
 not sell these plans.
 
+New purchases always start through the signed-in account's server checkout.
+The former static `VITE_POLAR_CHECKOUT_PRO` and `VITE_POLAR_CHECKOUT_TEAM` links
+are ignored; set up the hosted server's Polar billing configuration instead.
+A missing availability read disables new purchases, and turning off
+`APERTURE_BILLING_ENABLED` (or live approval) blocks new checkout sessions on
+the updated deployment. Existing subscribers can still manage or cancel their
+own subscriptions. Links previously issued by Polar or older builds, and
+provider-side billing actions, are outside this switch: retire old public links
+and manage outstanding sessions at Polar if sales must stop there too.
+
 ## Development
 
 ```sh

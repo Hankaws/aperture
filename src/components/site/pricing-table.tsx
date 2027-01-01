@@ -3,7 +3,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { PLAN_CHECKOUT_URLS, planCheckoutCta } from "@/lib/billing/checkout-urls";
+import { confirmedPricingCheckout } from "@/lib/billing/checkout-availability";
+import { useBillingAction } from "@/lib/billing/use-billing-action";
+import { useAccount } from "@/lib/billing/use-account";
 import { setPlan } from "@/lib/billing/api";
 import { openPolarPortal, startPolarCheckout } from "@/lib/billing/polar.api";
 import {
@@ -14,8 +16,6 @@ import {
   type Plan,
   type PlanId,
 } from "@/lib/billing/plans";
-import type { BillingView } from "@/lib/billing/subscription";
-import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/utils";
 
 /** sonner loads on the click that needs a message, not with the page. */
@@ -39,26 +39,35 @@ function isPaidPlan(id: PlanId): id is PaidPlanId {
 }
 
 export function PricingTable({
-  currentPlan,
   checkoutOpen,
-  billing,
-  planFromTeam = false,
 }: {
-  currentPlan?: PlanId;
-  /** Whether this server sells the paid plans. Left out when that is not known. */
+  /** Public server read. Omitted or malformed status may never open checkout. */
   checkoutOpen?: boolean;
-  /** The account's subscription: with one, a paid plan is switched to, not bought again. */
-  billing?: BillingView | null;
-  /** The plan is the team's: buying one's own is what taking a team over needs. */
-  planFromTeam?: boolean;
 }) {
   const [busy, setBusy] = useState<PlanId | null>(null);
+  const { account, user, isPending, loading, failed } = useAccount();
+  const currentPlan = account?.plan;
+  const planFromTeam = account?.planFromTeam === true;
+  const billing = account?.billing;
   const subscribed = Boolean(billing && billing.status !== "ended");
-  const { user, isPending } = useCurrentUserState();
+  const accountFresh = Boolean(account && !loading && !failed);
+  const pending = isPending || user?.isDevFallback === true;
+  const canBuy =
+    paidPlansForSale &&
+    confirmedPricingCheckout({
+      sales: checkoutOpen,
+      pending,
+      signedIn: Boolean(user),
+      accountSales: account?.checkoutOpen,
+      accountFresh,
+    });
+  const canManage = !pending && Boolean(user && accountFresh && subscribed);
+  const fence = useBillingAction(user?.id ?? null, pending, canBuy, canManage);
   const navigate = useNavigate();
 
   async function activate(id: PlanId) {
-    if (isPending) return;
+    if (pending || busy) return;
+    if (isPaidPlan(id) && !(subscribed ? canManage : canBuy)) return;
     if (!user) {
       void navigate({ to: "/login", search: { next: "/pricing" } });
       return;
@@ -69,16 +78,20 @@ export function PricingTable({
       );
       return;
     }
+    const action = fence.begin();
+    if (!action) return;
     setBusy(id);
     try {
       if (id === "hobby") {
         await setPlan({ data: id });
+        if (!action.current()) return;
         toast.success("Hobby is active on this account");
         void navigate({ to: "/settings", search: { tab: "plan" } });
         return;
       }
       if (subscribed) {
-        const portal = await openPolarPortal();
+        const portal = await openPolarPortal({ data: { expectedUserId: user.id } });
+        if (!action.current()) return;
         if (!portal.ok) {
           toast.error(portal.error);
           return;
@@ -86,15 +99,18 @@ export function PricingTable({
         window.location.assign(portal.url);
         return;
       }
-      const result = await startPolarCheckout({ data: { plan: id } });
+      const result = await startPolarCheckout({ data: { plan: id, expectedUserId: user.id } });
+      if (!action.current()) return;
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
       window.location.assign(result.url);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update plan");
+      if (action.current())
+        toast.error(error instanceof Error ? error.message : "Could not update plan");
     } finally {
+      action.finish();
       setBusy(null);
     }
   }
@@ -105,8 +121,7 @@ export function PricingTable({
         {PLANS.map((plan) => {
           const card = publicPlanCard(plan);
           const current = currentPlan === plan.id;
-          const buyOwn =
-            current && planFromTeam && !subscribed && !card.comingSoon && checkoutOpen !== false;
+          const buyOwn = current && planFromTeam && !subscribed && !card.comingSoon && canBuy;
           const active = current && !buyOwn;
           const switchLabel =
             subscribed && plan.monthly > 0 && !active && paidPlansForSale ? "Manage billing" : null;
@@ -152,11 +167,12 @@ export function PricingTable({
                 plan={plan}
                 active={active}
                 busy={busy === plan.id}
-                pending={isPending}
+                pending={pending || busy !== null}
                 switchLabel={switchLabel}
                 subscribed={subscribed}
                 comingSoon={card.comingSoon}
-                closed={checkoutOpen === false}
+                closed={!canBuy}
+                portalAvailable={canManage}
                 cta={buyOwn ? `Buy your own ${plan.name} plan` : card.cta}
                 onActivate={() => void activate(plan.id)}
               />
@@ -173,7 +189,7 @@ export function PricingTable({
         >
           Bring your own key
         </Link>
-        {paidPlansForSale && checkoutOpen !== false
+        {canBuy
           ? ". We don't mark up tokens on a key you attached. Prices exclude VAT, which is added at checkout where it applies. Cancel anytime."
           : ". We don't mark up tokens on a key you attached."}
       </p>
@@ -237,6 +253,7 @@ function PlanButton({
   subscribed,
   comingSoon,
   closed,
+  portalAvailable,
   cta,
   onActivate,
 }: {
@@ -249,14 +266,11 @@ function PlanButton({
   comingSoon: boolean;
   /** On sale, but not from this server: a copy someone runs, or a checkout that is not set up. */
   closed: boolean;
+  portalAvailable: boolean;
   /** What the button says, from the public card. */
   cta: string;
   onActivate: () => void;
 }) {
-  // On sale, a static Polar link is used when one is configured. Otherwise the button
-  // asks the hosted server to open a Polar checkout for this account.
-  const checkout =
-    !comingSoon && isPaidPlan(plan.id) ? planCheckoutCta(plan.id, cta, PLAN_CHECKOUT_URLS) : null;
   const buttonClass = "mt-6 h-11 w-full";
 
   if (active) {
@@ -281,25 +295,11 @@ function PlanButton({
       <Button
         className={buttonClass}
         variant={plan.featured ? "default" : "outline"}
-        disabled={busy || pending}
+        disabled={busy || pending || !portalAvailable}
         onClick={onActivate}
       >
         {busy ? "Opening billing…" : (switchLabel ?? plan.cta)}
       </Button>
-    );
-  }
-
-  if (checkout?.kind === "link") {
-    return (
-      <a
-        href={checkout.href}
-        className={cn(
-          buttonVariants({ variant: plan.featured ? "default" : "outline" }),
-          buttonClass,
-        )}
-      >
-        {checkout.label}
-      </a>
     );
   }
 
@@ -311,7 +311,7 @@ function PlanButton({
     );
   }
 
-  // No static Polar link: the hosted server creates a checkout for this account.
+  // The hosted server creates a checkout for this account, never a static link.
   return (
     <Button
       className={buttonClass}

@@ -71,7 +71,9 @@ export const checkoutInput = z.object({
   plan: z.enum(["pro", "team"]),
   period: z.enum(["monthly", "yearly"]),
 });
-export const polarCheckoutInput = z.object({
+// An equality check against the authenticated session, never an authority to choose an owner.
+export const polarPortalInput = z.object({ expectedUserId: text(128).min(1) });
+export const polarCheckoutInput = polarPortalInput.extend({
   plan: z.enum(["pro", "team"]),
   successUrl: text(500).optional(),
   returnUrl: text(500).optional(),

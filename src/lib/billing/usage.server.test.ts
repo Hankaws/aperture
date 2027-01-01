@@ -199,6 +199,13 @@ describe("billing usage view against PGLite", () => {
     const paying = await loadBillingUsage("u_paying", { env: SALES, sql });
     assert.ok(paying.ok && !paying.usage.upgradeAvailable && paying.usage.portalAvailable);
 
+    const authOff = await loadBillingUsage("u_sales", {
+      env: { ...SALES, VITE_AUTH_ENABLED: "false" },
+      sql,
+    });
+    assert.ok(authOff.ok && !authOff.usage.salesEnabled && !authOff.usage.upgradeAvailable);
+    assert.equal(authOff.usage.portalAvailable, false);
+
     const liveUnapproved = await loadBillingUsage("u_sales", {
       env: { ...SALES, POLAR_ENVIRONMENT: "production" },
       sql,
@@ -285,6 +292,13 @@ describe("owner launch readiness", () => {
     const text = JSON.stringify(report);
     assert.ok(!text.includes(SALES.POLAR_ACCESS_TOKEN));
     assert.ok(!text.includes(SALES.POLAR_WEBHOOK_SECRET));
+  });
+
+  it("does not report readiness when sign-in is disabled", () => {
+    const report = ownerLaunchReadiness({ ...SALES, VITE_AUTH_ENABLED: "false" }, true);
+    assert.equal(report.technicallyReady, false);
+    assert.equal(report.salesEnabled, false);
+    assert.equal(report.items.find((i) => i.id === "sign_in")?.ok, false);
   });
 
   it("is not ready for Polar production until live sales are approved", () => {

@@ -10,6 +10,8 @@ import {
   modelSourceInput,
   privateChatInput,
   projectSecondModelInput,
+  polarCheckoutInput,
+  polarPortalInput,
   sessionCapInput,
   workspaceSaveInput,
 } from "./inputs.ts";
@@ -168,4 +170,21 @@ test("a second model is a provider or an endpoint, or none, for one project", ()
   for (const source of ["openai", "custom", null]) assert.equal(ok(source), true);
   // Not left out: that would not say whether to take it away.
   for (const source of ["local", "hosted", "", undefined]) assert.equal(ok(source), false);
+});
+
+test("billing navigation requires a bounded expected account ID without trusting supplied ownership", () => {
+  for (const expectedUserId of [undefined, null, "", 1, "a".repeat(129)]) {
+    assert.equal(polarCheckoutInput.safeParse({ plan: "pro", expectedUserId }).success, false);
+    assert.equal(polarPortalInput.safeParse({ expectedUserId }).success, false);
+  }
+  assert.deepEqual(
+    polarCheckoutInput.parse({ plan: "team", expectedUserId: "user_1", userId: "user_2" }),
+    {
+      plan: "team",
+      expectedUserId: "user_1",
+    },
+  );
+  assert.deepEqual(polarPortalInput.parse({ expectedUserId: "user_1", userId: "user_2" }), {
+    expectedUserId: "user_1",
+  });
 });

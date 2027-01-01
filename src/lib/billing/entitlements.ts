@@ -38,13 +38,15 @@ export function activeBillingProvider(env: Record<string, string | undefined>): 
  * 1. Deployment mode is explicitly "hosted"
  * 2. Polar billing config is complete and selected
  * 3. APERTURE_BILLING_ENABLED=1 is explicitly set
- * 4. For Polar production, APERTURE_POLAR_LIVE_APPROVED=1 is also set, and the plans are for sale
+ * 4. Sign-in is not disabled
+ * 5. For Polar production, APERTURE_POLAR_LIVE_APPROVED=1 is also set, and the plans are for sale
  *    (`paidPlansForSale`)
  */
 export function commercialSalesEnabled(
   env: Record<string, string | undefined>,
   forSale: boolean = paidPlansForSale,
 ): boolean {
+  if (env.VITE_AUTH_ENABLED?.trim() === "false") return false;
   if (deploymentMode(env) !== "hosted") return false;
   if (env.APERTURE_BILLING_ENABLED?.trim() !== "1") return false;
   if (activeBillingProvider(env) !== "polar") return false;

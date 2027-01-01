@@ -43,6 +43,15 @@ export function ownerLaunchReadiness(
 
   const items: ReadinessItem[] = [
     {
+      id: "sign_in",
+      label: "Account sign-in enabled",
+      ok: env.VITE_AUTH_ENABLED?.trim() !== "false",
+      detail:
+        env.VITE_AUTH_ENABLED?.trim() === "false"
+          ? "VITE_AUTH_ENABLED is off: no account-bound checkout."
+          : "Account sign-in is enabled.",
+    },
+    {
       id: "deployment_hosted",
       label: "Hosted deployment mode",
       ok: deployment === "hosted",

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
+import { useBillingAction } from "@/lib/billing/use-billing-action";
 import { openPolarPortal, startPolarCheckout } from "@/lib/billing/polar.api";
 import { createTeamOrg, getBillingUsage, getTeamOrg } from "@/lib/billing/team.api";
 import type { BillingUsageView } from "@/lib/billing/usage.server";
@@ -41,14 +42,37 @@ function Meter({ id, label, used, cap }: { id: string; label: string; used: numb
  * enabled. The billing page stays for whoever has a customer there, so that a
  * subscriber can cancel while sales are off.
  */
-export function BillingUsagePanel({ refreshAccount }: { refreshAccount: () => Promise<unknown> }) {
+export function BillingUsagePanel({
+  userId,
+  checkoutOpen,
+  refreshAccount,
+}: {
+  userId: string;
+  checkoutOpen: boolean;
+  refreshAccount: () => Promise<unknown>;
+}) {
   const [usage, setUsage] = useState<BillingUsageView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const revision = useRef(0);
+  const canBuy =
+    checkoutOpen === true &&
+    !loading &&
+    !error &&
+    usage?.salesEnabled === true &&
+    usage?.signedIn === true &&
+    usage?.upgradeAvailable === true;
+  // The existing subscriber's right to manage or cancel does not depend on sales.
+  const canManage = usage?.portalAvailable === true;
+  const fence = useBillingAction(userId, false, canBuy, canManage);
 
   const load = useCallback(async () => {
+    const token = ++revision.current;
+    setLoading(true);
     try {
       const result = await getBillingUsage();
+      if (token !== revision.current) return;
       if (result.ok) {
         setUsage(result.usage);
         setError(null);
@@ -56,36 +80,52 @@ export function BillingUsagePanel({ refreshAccount }: { refreshAccount: () => Pr
         setError(result.error);
       }
     } catch {
-      setError("Could not load usage for this account right now.");
+      if (token === revision.current) setError("Could not load usage for this account right now.");
+    } finally {
+      if (token === revision.current) setLoading(false);
     }
   }, []);
 
+  const invalidate = useCallback(() => {
+    revision.current++;
+  }, []);
   useEffect(() => {
     void load();
-  }, [load]);
+    return invalidate;
+  }, [load, invalidate]);
 
   async function upgrade() {
+    if (!canBuy || busy) return;
+    const action = fence.begin();
+    if (!action) return;
     setBusy(true);
     try {
-      const result = await startPolarCheckout({ data: { plan: "pro" } });
+      const result = await startPolarCheckout({ data: { plan: "pro", expectedUserId: userId } });
+      if (!action.current()) return;
       if (result.ok) window.location.assign(result.url);
       else toast.error(result.error);
     } catch {
-      toast.error("Could not start checkout");
+      if (action.current()) toast.error("Could not start checkout");
     } finally {
+      action.finish();
       setBusy(false);
     }
   }
 
   async function portal() {
+    if (!canManage || busy) return;
+    const action = fence.begin();
+    if (!action) return;
     setBusy(true);
     try {
-      const result = await openPolarPortal();
+      const result = await openPolarPortal({ data: { expectedUserId: userId } });
+      if (!action.current()) return;
       if (result.ok) window.location.assign(result.url);
       else toast.error(result.error);
     } catch {
-      toast.error("Could not open billing");
+      if (action.current()) toast.error("Could not open billing");
     } finally {
+      action.finish();
       setBusy(false);
     }
   }
@@ -134,14 +174,14 @@ export function BillingUsagePanel({ refreshAccount }: { refreshAccount: () => Pr
               .
             </p>
           )}
-          {(usage.upgradeAvailable || usage.portalAvailable) && (
+          {(canBuy || canManage) && (
             <div className="mt-5 flex flex-wrap gap-2">
-              {usage.upgradeAvailable && (
+              {canBuy && (
                 <Button size="sm" disabled={busy} onClick={() => void upgrade()}>
                   Upgrade
                 </Button>
               )}
-              {usage.portalAvailable && (
+              {canManage && (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void portal()}>
                   Manage billing
                 </Button>

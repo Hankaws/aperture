@@ -6,6 +6,7 @@ import { PricingTable } from "@/components/site/pricing-table";
 import { useAccount } from "@/lib/billing/use-account";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { readSalesOpen } from "@/lib/billing/sales-open.api";
+import { confirmedPricingCheckout } from "@/lib/billing/checkout-availability";
 import { paidPlansForSale, PRICING_INTRO } from "@/lib/billing/plans";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
@@ -13,14 +14,23 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/pricing")({
   head: () => pageHead("pricing"),
   loader: () => readSalesOpen(),
-  staleTime: Infinity,
+  staleTime: 0,
+  preloadStaleTime: 0,
   component: PricingPage,
 });
 
 function PricingPage() {
-  const { account } = useAccount();
+  const { account, loading, failed, user, isPending } = useAccount();
   const read = Route.useLoaderData();
-  const checkoutOpen = account?.checkoutOpen ?? read;
+  const canBuy =
+    paidPlansForSale &&
+    confirmedPricingCheckout({
+      sales: read,
+      pending: isPending || user?.isDevFallback === true,
+      signedIn: Boolean(user),
+      accountSales: account?.checkoutOpen,
+      accountFresh: Boolean(account && !loading && !failed),
+    });
 
   if (!showPricing) return <Navigate to="/" />;
 
@@ -31,15 +41,10 @@ function PricingPage() {
         <h1 className={SitePage.title}>Plans</h1>
         <p className="mt-4 max-w-2xl text-muted">{PRICING_INTRO}</p>
         <div className="mt-10">
-          <PricingTable
-            currentPlan={account?.plan}
-            checkoutOpen={checkoutOpen}
-            billing={account?.billing}
-            planFromTeam={account?.planFromTeam}
-          />
+          <PricingTable checkoutOpen={read} />
         </div>
         <div className="mt-14 max-w-2xl rounded-2xl border border-border bg-surface p-5">
-          {paidPlansForSale && checkoutOpen !== false ? (
+          {canBuy ? (
             <>
               <h2 className="text-lg font-medium tracking-tight">Before you pay</h2>
               <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { type AccountSnapshot } from "@/lib/billing/api";
 import { openPolarPortal, refreshPolarSubscription } from "@/lib/billing/polar.api";
 import { planById } from "@/lib/billing/plans";
+import { useBillingAction } from "@/lib/billing/use-billing-action";
 
 const when = (iso: string | null) =>
   iso
@@ -25,11 +26,13 @@ const ASK_AFTER = [5, 15];
  */
 export function BillingCard({
   account,
+  userId,
   justPaid,
   switching = null,
   refresh,
 }: {
   account: AccountSnapshot;
+  userId: string;
   justPaid: boolean;
   /** A plan switch just sent to Polar: shown as pending until its webhook lands. */
   switching?: { plan: "pro" | "team"; period: "monthly" | "yearly" } | null;
@@ -37,6 +40,7 @@ export function BillingCard({
 }) {
   const [busy, setBusy] = useState(false);
   const [waited, setWaited] = useState(0);
+  const fence = useBillingAction(userId, false, false, Boolean(account.billing));
   const switchPending =
     switching !== null &&
     (account.plan !== switching.plan || account.billing?.period !== switching.period);
@@ -66,17 +70,23 @@ export function BillingCard({
   }, [overdue, refresh]);
 
   async function openBilling() {
+    if (busy || !account.billing) return;
+    const action = fence.begin();
+    if (!action) return;
     setBusy(true);
     try {
-      const portal = await openPolarPortal();
+      const portal = await openPolarPortal({ data: { expectedUserId: userId } });
+      if (!action.current()) return;
       if (!portal.ok) {
         toast.error(portal.error);
-        setBusy(false);
         return;
       }
       window.location.assign(portal.url);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not open billing");
+      if (action.current())
+        toast.error(error instanceof Error ? error.message : "Could not open billing");
+    } finally {
+      action.finish();
       setBusy(false);
     }
   }

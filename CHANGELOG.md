@@ -25,6 +25,8 @@ down to the previous version.
 
 ### Fixed
 
+- **Paid checkout stays closed when the site cannot confirm it is open.** Pricing and Settings no longer use static payment links or start a checkout for an outdated account; the server rechecks sales before opening a new session. Existing subscribers can still manage or cancel their plan.
+
 - **The local portable replay starts with an isolated environment on Windows and macOS.** The Vite child and standalone launcher share empty Windows environment masks and discard the macOS-injected text-encoding preference before validating the exact environment. Existing deployment restrictions are unchanged.
 
 - **A proven pre-existing test failure need not block the agent's change.** Server verification compares complete Node test assertion failures with the same direct test script on the applied project, before pending edits. Only matching diagnostics on unchanged test machinery may be amber. New, changed and uncertain failures stay red, as do checks the task or a loaded skill requires; unsupported reporters do not spend an extra comparison run. ([#855](https://github.com/Hankaws/aperture/pull/855))

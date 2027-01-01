@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PLAN_CHECKOUT_URLS, planCheckoutCta, publicCheckoutUrl } from "./checkout-urls.ts";
+import { publicCheckoutUrl } from "./checkout-urls.ts";
 
 test("an unset, blank, or non-https value is not a checkout URL", () => {
   assert.equal(publicCheckoutUrl(undefined), undefined);
@@ -21,44 +22,27 @@ test("an https checkout URL is kept", () => {
   );
 });
 
-test("with no checkout URL the button says Checkout opening soon", () => {
-  const urls = { pro: undefined, team: undefined };
-  assert.deepEqual(planCheckoutCta("pro", "Get Pro", urls), {
-    kind: "soon",
-    label: "Checkout opening soon",
-  });
-  assert.deepEqual(planCheckoutCta("team", "Get Team", urls), {
-    kind: "soon",
-    label: "Checkout opening soon",
-  });
+// Static checkout links used to bypass server checkout, identity and availability checks.
+test("static checkout URL configuration is no longer read by the pricing implementation", () => {
+  const root = new URL("../../../", import.meta.url);
+  for (const path of [
+    "src/lib/billing/checkout-urls.ts",
+    "src/components/site/pricing-table.tsx",
+    "src/components/site/billing-usage.tsx",
+  ]) {
+    const source = readFileSync(new URL(path, root), "utf8");
+    assert.doesNotMatch(source, /PLAN_CHECKOUT_URLS|planCheckoutCta|VITE_POLAR_CHECKOUT_/);
+  }
 });
 
-test("with a checkout URL the button is a link to it", () => {
-  const urls = {
-    pro: "https://buy.polar.sh/aperture-pro",
-    team: "https://buy.polar.sh/aperture-team",
-  };
-  assert.deepEqual(planCheckoutCta("pro", "Get Pro", urls), {
-    kind: "link",
-    label: "Get Pro",
-    href: "https://buy.polar.sh/aperture-pro",
-  });
-  assert.deepEqual(planCheckoutCta("team", "Get Team", urls), {
-    kind: "link",
-    label: "Get Team",
-    href: "https://buy.polar.sh/aperture-team",
-  });
-});
-
-test("a non-https value in the map is treated as unset, not as a link", () => {
-  const urls = { pro: "http://localhost/pro", team: "  " };
-  assert.equal(planCheckoutCta("pro", "Get Pro", urls).kind, "soon");
-  assert.equal(planCheckoutCta("team", "Get Team", urls).kind, "soon");
-});
-
-test("this deployment has no live checkout URLs plugged in yet", () => {
-  assert.equal(PLAN_CHECKOUT_URLS.pro, undefined);
-  assert.equal(PLAN_CHECKOUT_URLS.team, undefined);
-  assert.equal(planCheckoutCta("pro", "Get Pro").kind, "soon");
-  assert.equal(planCheckoutCta("team", "Get Team").kind, "soon");
+test("new paid-plan requests in pricing and Settings use the account-bound server entry point", () => {
+  const root = new URL("../../../", import.meta.url);
+  for (const path of [
+    "src/components/site/pricing-table.tsx",
+    "src/components/site/billing-usage.tsx",
+  ]) {
+    const source = readFileSync(new URL(path, root), "utf8");
+    assert.match(source, /startPolarCheckout\(\{\s*data:\s*\{[^}]*expectedUserId:/);
+    assert.doesNotMatch(source, /href=\{checkout/);
+  }
 });

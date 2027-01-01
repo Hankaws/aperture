@@ -12,6 +12,21 @@ const fixedEnvironment = Object.freeze({
   VITE_AUTH_ENABLED: "false",
 });
 
+// Node 22's libuv fills absent Windows process variables from the parent
+// (deps/uv/src/win/process.c, required_vars). Explicitly empty the required
+// names outside our OS allowlist, rather than inheriting search/path/profile
+// values. The worker verifies that these masks remain exactly empty.
+const windowsMasks = Object.freeze({
+  HOMEDRIVE: "",
+  HOMEPATH: "",
+  LOGONSERVER: "",
+  PATH: "",
+  SYSTEMDRIVE: "",
+  USERDOMAIN: "",
+  USERNAME: "",
+  USERPROFILE: "",
+});
+
 export class PortableDemoError extends Error {}
 
 export function portablePort(args) {
@@ -34,7 +49,7 @@ function isDeploymentKey(key) {
 }
 
 /** No spreads of the ambient environment: examine only known context and OS keys. */
-export function portableEnvironment(source) {
+export function portableEnvironment(source, platform = process.platform) {
   const result = { ...fixedEnvironment };
   for (const name of Object.keys(source)) {
     const key = name.toUpperCase();
@@ -47,7 +62,16 @@ export function portableEnvironment(source) {
       result[key] = source[name];
     }
   }
-  return result;
+  return platform === "win32" ? { ...result, ...windowsMasks } : result;
+}
+
+// macOS may add this exact preference after spawn. Discard it only in the
+// actual macOS worker, before its exact-key check; never accept it from a
+// copied/test environment object or inherit arbitrary Core Foundation keys.
+export function discardInjectedTextEncoding(source) {
+  if (process.platform === "darwin" && source === process.env) {
+    delete source.__CF_USER_TEXT_ENCODING;
+  }
 }
 
 /**
@@ -74,6 +98,7 @@ export function rejectDotenv(root, mode = PORTABLE_MODE) {
 
 /** Called by the child before loading Vite, and again before application bootstrap. */
 export function assertPortableEnvironment(source) {
+  discardInjectedTextEncoding(source);
   const expected = portableEnvironment(source);
   const keys = Object.keys(source);
   if (

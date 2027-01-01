@@ -239,7 +239,7 @@ beforeEach(async () => {
     sql,
     site: SITE,
     token: async () => "gh-token",
-    env: { APERTURE_DEPLOYMENT_MODE: "hosted" },
+    env: { APERTURE_DEPLOYMENT_MODE: "self-hosted" },
     wait: async () => {},
   };
 });
@@ -312,7 +312,7 @@ async function pushWire(body: Uint8Array<ArrayBuffer>, signed: Uint8Array = body
   return { status: res.status, started: work.length };
 }
 
-async function on(plan = "pro", block = false) {
+async function on(plan = "hobby", block = false) {
   const user = await person(plan);
   const done = await turnOn(deps, user, { repo: "acme/app", block });
   assert.equal(done.ok, true, JSON.stringify(done));
@@ -320,22 +320,28 @@ async function on(plan = "pro", block = false) {
 }
 const last = () => github.statuses().at(-1)!;
 
-test("turning it on needs a plan that has it, an admin and a site GitHub can reach", async () => {
-  const hobby = await turnOn(deps, await person("hobby"), { repo: "acme/app", block: false });
-  assert.equal(hobby.ok, false);
-  assert.equal(github.calls.length, 0);
-  const pro = await person("pro");
+test("hosted mode rejects every stored plan before GitHub is contacted", async () => {
+  const hosted = { ...deps, env: { APERTURE_DEPLOYMENT_MODE: "hosted" } };
+  for (const plan of ["hobby", "pro", "team"]) {
+    const result = await turnOn(hosted, await person(plan), { repo: "acme/app", block: false });
+    assert.equal(result.ok, false);
+    assert.equal(github.calls.length, 0);
+  }
+});
+
+test("self-hosting requires a repository admin and a site GitHub can reach", async () => {
+  const owner = await person("hobby");
   github.admin = false;
   assert.match(
-    JSON.stringify(await turnOn(deps, pro, { repo: "acme/app", block: false })),
+    JSON.stringify(await turnOn(deps, owner, { repo: "acme/app", block: false })),
     /admin/,
   );
   const local = { ...deps, site: "http://localhost:8080" };
   assert.match(
-    JSON.stringify(await turnOn(local, pro, { repo: "acme/app", block: false })),
+    JSON.stringify(await turnOn(local, owner, { repo: "acme/app", block: false })),
     /reach/,
   );
-  assert.equal((await listHosted(deps, pro)).length, 0);
+  assert.equal((await listHosted(deps, owner)).length, 0);
 });
 
 test("the webhook's secret is sealed, and a second turn on adds no second webhook", async () => {
@@ -671,9 +677,9 @@ test("a timeout after verified metadata remains an error even after the old diff
   assert.equal((await listHosted(deps, user))[0]!.pulls[0]!.state, "error");
 });
 
-test("a plan that ended and a check that takes too long are errors, never a pass", async () => {
-  const user = await on();
-  await db.query("update user_settings set plan = 'hobby' where user_id = $1", [user]);
+test("a legacy paid row cannot turn a hosted refusal into a pass", async () => {
+  await on("pro");
+  deps.env = { APERTURE_DEPLOYMENT_MODE: "hosted" };
   const before = github.calls.length;
   await push();
   assert.equal(last().state, "error");
@@ -682,7 +688,10 @@ test("a plan that ended and a check that takes too long are errors, never a pass
     github.calls.slice(before).some((c) => c.path.includes("/contents/")),
     false,
   );
-  await db.query("update user_settings set plan = 'pro' where user_id = $1", [user]);
+});
+
+test("a self-hosted check that takes too long is an error, never a pass", async () => {
+  await on();
   github.hang = true;
   deps.runMs = 250;
   await push();

@@ -71,6 +71,45 @@ requests can reach GitHub and the branding may load external resources. No model
 key or shared database is needed. The existing `npm run demo` and Grok hosting
 workflow are unchanged.
 
+To build a relocatable **local replay artifact**, use a fresh disposable checkout
+with its own `npm ci` installation, not a checkout used for Grok preview or
+production builds:
+
+```sh
+npm ci
+npm run portable:build
+```
+
+The command prints a new artifact path under `artifacts/portable-node/`. Copy
+that output directory as a whole to a trusted location; it includes the traced
+runtime, the three verified PGLite resources, and license notices. Run the
+printed **launch.mjs** command using Node 22, for example:
+
+```sh
+node artifacts/portable-node/build-XXXXXX/output/launch.mjs
+# Optional explicit port:
+node artifacts/portable-node/build-XXXXXX/output/launch.mjs --port 8081
+```
+
+The build uses the pinned Nitro Node middleware preset, not Grok's Vercel build,
+and never runs the repository's database migration command. It refuses existing
+production-mode dotenv files, additional Nitro config (including a root `.config`
+directory), or a previous Nitro
+preview pointer, and only clears the pointer created by its own build. It does
+not reuse or delete another output directory. The isolated runtime validates the
+artifact's file manifest before loading the app; this detects missing or changed
+files in a trusted local artifact, but is not a signature or authenticity proof.
+
+The launcher owns one IPv4 loopback listener at the selected port. Use
+`http://127.0.0.1:8080/app` (or the selected port) directly; it rejects unrelated
+Host/Origin headers, forwarding headers and non-replay request methods. Only a
+same-origin POST is accepted for replay operations. It does not accept shared
+database or Grok/Vercel deployment configuration. Do not use a proxy/tunnel,
+change the checkout during the build, run the internal middleware entry directly,
+or use this demo as a production server. PGLite is disposable, all data resets
+when the process stops, and normal public checker/branding network requests
+remain possible. The development and Grok deployment workflows are unchanged.
+
 ## What it does
 
 - **Plan, then build.** Composer reads the code, posts a plan, and waits for

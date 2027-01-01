@@ -36,3 +36,26 @@ export async function inOneTab(
   if (!locks) await run();
   return started;
 }
+
+/** Longer than a save takes. A tab that is stuck must not keep another one from saving. */
+const TURN_MS = 20_000;
+
+/**
+ * Runs `work` when no other tab of this browser is at the same thing. Unlike `inOneTab` this one waits
+ * for its turn, and runs in any case: without locks, or when the other tab does not come to an end.
+ */
+export async function oneAfterAnother<T>(
+  name: string,
+  work: () => Promise<T>,
+  locks: Pick<LockManager, "request"> | undefined = globalThis.navigator?.locks,
+  waitMs = TURN_MS,
+): Promise<T> {
+  let running: Promise<T> | undefined;
+  const run = () => (running ??= work());
+  try {
+    await locks?.request(name, { signal: AbortSignal.timeout(waitMs) }, run);
+  } catch {
+    // The work's own failure comes from `run` below. Else it has not begun: it goes on without a turn.
+  }
+  return run();
+}

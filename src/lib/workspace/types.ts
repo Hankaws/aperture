@@ -87,6 +87,8 @@ export type VerifyReport = {
   status: "passed" | "failed" | "not_run";
   /** One line: what failed, or why nothing ran. */
   detail: string;
+  /** With "failed": the script fails the same way without the edits (`sandbox/old-failures.ts`). */
+  preexisting?: true;
   /** True when this is the re-run after the agent revised a failing edit. */
   rechecked?: boolean;
   /** The checks of the skills this turn loaded, as they last ran (`agent/skill-checks.ts`). */

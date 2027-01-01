@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inOneTab } from "./one-tab.ts";
+import { inOneTab, oneAfterAnother } from "./one-tab.ts";
 
 type Locks = NonNullable<Parameters<typeof inOneTab>[2]>;
 
@@ -58,4 +58,56 @@ test("the tab that finished may start again at once, and is not ignored", async 
   finish();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([await again(), await first, runs], [true, true, 1]);
+});
+
+/** As the browser without `ifAvailable`: each waits for the one before, until its signal ends the waiting. */
+function queue(): Locks {
+  let last: Promise<unknown> = Promise.resolve();
+  const request = (_: string, { signal }: LockOptions, work: () => Promise<unknown>) => {
+    const before = last;
+    const turn = new Promise<void>((resolve, reject) => {
+      signal!.addEventListener("abort", () => reject(signal!.reason));
+      void before.then(() => resolve());
+    });
+    const held = turn.then(work);
+    // Who gives up waiting leaves the queue as it was.
+    last = Promise.all([before, held.catch(() => undefined)]);
+    return held;
+  };
+  return { request } as unknown as Locks;
+}
+
+test("one after another: the second waits, and both do their work", async () => {
+  const locks = queue();
+  const log: string[] = [];
+  const tab = (name: string) =>
+    oneAfterAnother(
+      "save",
+      async () => {
+        log.push(`${name} starts`);
+        await new Promise((resolve) => setImmediate(resolve));
+        log.push(`${name} ends`);
+        return name;
+      },
+      locks,
+    );
+  assert.deepEqual(await Promise.all([tab("a"), tab("b")]), ["a", "b"]);
+  assert.deepEqual(log, ["a starts", "a ends", "b starts", "b ends"]);
+});
+
+test("a tab that never ends is not waited for, and work that fails is not done twice", async () => {
+  const locks = queue();
+  void oneAfterAnother("save", () => new Promise(() => {}), locks);
+  // Node does not stay awake for the timeout of a signal alone.
+  const awake = setTimeout(() => {}, 5_000);
+  assert.equal(await oneAfterAnother("save", async () => "mine", locks, 20), "mine");
+  clearTimeout(awake);
+  assert.equal(await oneAfterAnother("save", async () => "no locks", undefined), "no locks");
+  let runs = 0;
+  const fails = async () => {
+    runs += 1;
+    throw new Error("no");
+  };
+  await assert.rejects(oneAfterAnother("save", fails, queue()), /no/);
+  assert.equal(runs, 1);
 });

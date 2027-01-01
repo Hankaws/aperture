@@ -221,7 +221,7 @@ export async function runComposerStreaming(
     if (!r.ok) return [label + " — " + r.error];
     if (r.question || r.sandboxApproval || r.mcpCalls?.some((c) => c.status === "pending"))
       return [label + " needs user input. Continue with one builder to review the request."];
-    if (r.incomplete || r.verify?.status === "failed")
+    if (r.incomplete || (r.verify?.status === "failed" && !r.verify.preexisting))
       return [label + " needs review before dependent work can continue."];
     return [];
   });

@@ -11,16 +11,19 @@ const CLAIMED_DONE =
   /(?:^|\n)\s*(?:done|all done|fixed|all fixed|that(?:'s| is) (?:it|done)|i(?:'ve| have) (?:fixed|done) (?:it|this))[.!]?\s*$/i;
 
 /** Our line, or null where the server has nothing to say about the change. */
-export function closeLine(verify: Pick<VerifyReport, "status"> | null | undefined): string | null {
+export function closeLine(
+  verify: Pick<VerifyReport, "status" | "preexisting"> | null | undefined,
+): string | null {
   if (!verify || verify.status === "not_run") return null;
-  if (verify.status === "failed") return "Not done. A check is red, so Apply stays off.";
+  if (verify.status === "failed" && !verify.preexisting)
+    return "Not done. A check is red, so Apply stays off.";
   return "Checked. Nothing new failed. Apply is yours.";
 }
 
 /** The model's text, without a trailing claim of done, then our line. */
 export function replyClose(
   text: string,
-  verify: Pick<VerifyReport, "status"> | null | undefined,
+  verify: Pick<VerifyReport, "status" | "preexisting"> | null | undefined,
 ): string {
   const close = closeLine(verify);
   const body = text.replace(CLAIMED_DONE, "").trim();

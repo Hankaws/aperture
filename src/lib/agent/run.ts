@@ -717,6 +717,7 @@ export async function submitAgent(
           !opts?.automatic &&
           !reviewOnly &&
           event.verify?.status === "failed" &&
+          !event.verify.preexisting &&
           !edits.some((edit) => edit.path === LESSONS_PATH)
         ) {
           const grown = lessonEditForFailure(

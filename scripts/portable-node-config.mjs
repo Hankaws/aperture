@@ -44,6 +44,12 @@ export function nodeEnvironment(source, platform = process.platform) {
 }
 
 export function assertNodeEnvironment(source, marker) {
+  // macOS adds this preference after spawn, even with an explicit environment.
+  // Discard it in the actual child before checking the full set of keys. Never
+  // forward a parent value or accept arbitrary Core Foundation settings.
+  if (process.platform === "darwin" && source === process.env) {
+    delete source.__CF_USER_TEXT_ENCODING;
+  }
   const expected = nodeEnvironment(source);
   const value = source[marker];
   if (typeof value !== "string" || value.length === 0) {

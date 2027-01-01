@@ -404,12 +404,19 @@ that did not run reads "not run" with the reason and never counts as a pass.
     line. With several failing tests, a fix for one changes the first error
     line, which must not blame the change for the rest. The report turn names
     the tests the edits fixed ("Now passing").
-  - The server's own run is judged the same way. After a failure the loop runs
-    the script once more on the project without the edits (one run a turn, from
-    the same allowance), and `sandbox/old-failures.ts` compares the two
-    outputs. Old only: `verify.preexisting`, amber, no fix prompt. It says
-    "old" only when every failure is accounted for; anything uncertain stays
-    red. An old failure still goes back to the agent when the task is about it.
+  - The server's own run is judged more strictly (`sandbox/old-failures.ts`).
+    After a failure the loop runs the script once more on the applied project,
+    without any waiting edit (one run a script and turn, from the same
+    allowance). Old only: `verify.preexisting`, amber, no fix prompt.
+    - Only complete TAP or spec output of a direct `node --test` script counts
+      as proof, and only when each failed assertion is the same in both runs,
+      with its place, plain values and stack. Vitest, Jest, Mocha, `tsc`, ESLint and
+      cut-off output stay red, and cost no second run.
+    - So do edits outside ordinary source files (tests, config, scripts,
+      `package.json`), scripts that need an approval, and a script that a
+      loaded skill asks for.
+    - An old failure the task is about goes back to the agent, and stays red
+      until it passes.
   - The report turn and the automatic fix are sent with `automatic: true`.
     The chat shows them as "Automatic", not "You".
 - `runScript` returns `ran`. A run that never executed (no sandbox, no

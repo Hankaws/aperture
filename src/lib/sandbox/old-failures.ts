@@ -1,15 +1,16 @@
 /**
  * Evidence that a failed server check was already failing on the applied project.
- * Only complete Node test reporter assertion records are comparable. Names alone,
+ * Only complete assertion records of Node's, Vitest's and Jest's own test reporters are
+ * comparable (the last two are read in `test-reports.ts`). Names alone,
  * unfamiliar reporters, missing summaries and interrupted runs never turn red to amber.
  * Keep diagnostic text private to the comparison; return only the test labels.
  */
 import { isTestPath } from "../runner/tampering.ts";
+import { jestReport, vitestReport, type Failure } from "./test-reports.ts";
 
 type Run = { text: string; full?: string };
 type Edit = { path: string; oldText: string; newText: string; deleted?: boolean };
 
-type Failure = { name: string; diagnostic: string };
 type Evidence = {
   script: string;
   reporter: string;
@@ -37,15 +38,18 @@ export function comparableEdits(edits: Edit[]): boolean {
   );
 }
 
-/** Only direct Node test invocations, with conventional test selectors and no npm hooks.
+const NODE =
+  /^node(?: --experimental-strip-types)? --test(?: --test-reporter(?:=| )(?:tap|spec))?(?= |$)/;
+// In the sandbox CI is set, so a bare `vitest` runs once and ends.
+const VITEST = /^vitest(?: run| --run)?(?: --passWithNoTests)?(?= |$)/;
+const JEST = /^jest(?: (?:--ci|--runInBand|-i|--passWithNoTests))*(?= |$)/;
+
+/** Only direct Node, Vitest or Jest invocations, with conventional test selectors and no npm hooks.
  * An arbitrary command can print a valid-looking reporter while failing for another reason. */
 export function comparableScript(body: string, manifest: string, script: string): boolean {
-  const direct =
-    /^node(?: --experimental-strip-types)? --test(?: --test-reporter(?:=| )(?:tap|spec))?(.*)$/.exec(
-      body,
-    );
-  if (!direct || (direct[1] && !direct[1].startsWith(" "))) return false;
-  const selectors = direct[1]!.trim();
+  const direct = [NODE, VITEST, JEST].map((tool) => tool.exec(body)?.[0]).find(Boolean);
+  if (!direct) return false;
+  const selectors = body.slice(direct.length).trim();
   if (
     selectors &&
     !selectors.split(/ +/).every((part) => {
@@ -269,8 +273,14 @@ function evidence(run: Run): Evidence | null {
   // An install failure, timeout, signal, or reporter without the normal failure exit proves nothing.
   const script = /^Run failed at "([^"\r\n]+)" with exit code 1\.$/.exec(lines.shift() ?? "")?.[1];
   if (!script || script === "install") return null;
-  const reporter = lines.includes("TAP version 13") ? "tap" : "spec";
-  const found = reporter === "tap" ? tap(lines) : spec(lines);
+  const reporter = lines.includes("TAP version 13")
+    ? "tap"
+    : lines.some((line) => line.startsWith(" RUN  v"))
+      ? "vitest"
+      : lines.at(-1)?.startsWith("Ran all test suites")
+        ? "jest"
+        : "spec";
+  const found = { tap, spec, vitest: vitestReport, jest: jestReport }[reporter](lines);
   if (
     !found ||
     found.failures.some((f) => /<anonymous>/i.test(f.name)) ||

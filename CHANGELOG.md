@@ -9,6 +9,8 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
+- **Run a standalone replay demo.** `npm run portable:build` packages Aperture for use from a local folder, with an integrity check before startup and a loopback-only listener. ([#856](https://github.com/Hankaws/aperture/pull/856))
+
 - **Run the local recorded demo without the Grok environment wrapper.** `npm run portable:demo` uses fixed replay settings and an explicit loopback listener, refusing database/deployment or dotenv configuration. The existing Grok deployment workflow is unchanged.
 
 - **Go back to the project you had before.** Without an account, opening another folder or repository threw the open project away, and what was typed in a tab you closed could not be reached. Both stay in the browser now: the Open project menu lists the last three you replaced and those of other tabs, and opens them as they were, with the conversation. With an account, it lists what has not been saved there. ([#847](https://github.com/Hankaws/aperture/pull/847))

@@ -1,0 +1,54 @@
+name: Standalone replay
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/portable-node.yml"
+      - "scripts/portable-*.mjs"
+      - "scripts/smoke-portable-node.mjs"
+      - "scripts/ci-install-chromium.sh"
+      - "scripts/test-browser.mjs"
+      - "scripts/migration-plan.mjs"
+      - "src/routes/api/health.ts"
+      - "src/lib/health.ts"
+      - "src/lib/db.ts"
+      - "migrations/*.sql"
+      - "server/**"
+      - "vite.config.ts"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-node-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: Build and run a relocated Node demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+      - name: Build standalone artifact
+        run: npm run portable:build
+      - name: Check relocated launcher, database, request guards and editor
+        shell: bash
+        run: |
+          shopt -s nullglob
+          outputs=(artifacts/portable-node/build-*/output)
+          test "${#outputs[@]}" -eq 1
+          test ! -e node_modules/.nitro/last-build.json
+          node scripts/smoke-portable-node.mjs "${outputs[0]}"

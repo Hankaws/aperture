@@ -110,6 +110,20 @@ or use this demo as a production server. PGLite is disposable, all data resets
 when the process stops, and normal public checker/branding network requests
 remain possible. The development and Grok deployment workflows are unchanged.
 
+### Verify a standalone build
+
+With the checkout's dependencies and Playwright Chromium installed, run
+`node scripts/smoke-portable-node.mjs <output-directory>` on a trusted build
+from this checkout. Keep port 8098 free. The test copies the build to a
+temporary folder, starts its launcher there and checks the embedded database,
+migration count and request guards. Chromium opens the recorded demo and
+stages the sample fix with external page requests blocked. The original
+output stays in place.
+
+The [Standalone replay workflow](.github/workflows/portable-node.yml) runs
+this check for packaging changes on pull requests. It also supports a manual
+run. It never publishes the artifact or deploys the app.
+
 ## What it does
 
 - **Plan, then build.** Composer reads the code, posts a plan, and waits for

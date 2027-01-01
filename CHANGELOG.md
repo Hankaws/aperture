@@ -25,6 +25,8 @@ down to the previous version.
 
 ### Fixed
 
+- **Hosted GitHub checks bind the delivery and the pull request.** The signature covers the exact incoming bytes. A saved repository ID and the provider's current PR number, repository identity and visibility must agree before posting a status or comment, and changes to the head or base during verification require another check. A signed old delivery alone cannot restore an outdated repository name.
+
 - **Paid checkout stays closed when the site cannot confirm it is open.** Pricing and Settings no longer use static payment links or start a checkout for an outdated account; the server rechecks sales before opening a new session. Existing subscribers can still manage or cancel their plan.
 
 - **The local portable replay starts with an isolated environment on Windows and macOS.** The Vite child and standalone launcher share empty Windows environment masks and discard the macOS-injected text-encoding preference before validating the exact environment. Existing deployment restrictions are unchanged.

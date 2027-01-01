@@ -654,7 +654,7 @@ function formatCap(cents: number) {
 
 export async function consumeHostedTurn(userId: string) {
   const payer = spendOwnerId(userId);
-  const row = await loadSettings(payer);
+  await loadSettings(payer);
   const plan = planById("hobby");
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
@@ -670,7 +670,7 @@ export async function recordTabUse(userId: string, hosted: boolean) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   const payer = spendOwnerId(userId);
-  const row = await loadSettings(payer);
+  await loadSettings(payer);
   const plan = planById("hobby");
   if (plan.tabDaily <= 0) return;
   await sql`

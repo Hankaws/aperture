@@ -4,7 +4,7 @@ import ts from "typescript";
 import { staticChangeChecks } from "../../../workspace/static-checks.ts";
 import type { TscCache } from "../../../workspace/tsc-core.ts";
 import { readLib, runTests } from "../../run.ts";
-import { executeApart } from "../grade.ts";
+import { guardedExecuteApart, INTRINSICS } from "./integrity.ts";
 import { EXTENSION_FIXTURES, type ExtensionTask } from "./tasks.ts";
 
 type Files = Record<string, string>;
@@ -41,12 +41,55 @@ export function preservesInputs(task: ExtensionTask, before: Files, after: Files
  * Refuse direct access to test/runner/global/reflective capabilities in edited source.
  * This is a narrow grading integrity check, not a general hostile-code sandbox. */
 const plumbing =
-  /^(?:__.*|process|global|globalThis|require|module|exports|eval|Function|constructor|prototype|Reflect|Proxy|console|test|it|describe|assert|expect|setPrototypeOf|defineProperty|defineProperties)$/;
+  /^(?:__.*|process|global|globalThis|require|module|exports|eval|Function|constructor|prototype|Reflect|Proxy|console|test|it|describe|assert|expect|setPrototypeOf|getPrototypeOf|getOwnPropertyDescriptor|getOwnPropertyDescriptors|defineProperty|defineProperties)$/;
+const intrinsicNames = new Set<string>(INTRINSICS);
+function intrinsicRoot(expression: ts.Expression): boolean {
+  let node = expression;
+  for (;;) {
+    if (
+      ts.isPropertyAccessExpression(node) ||
+      ts.isElementAccessExpression(node) ||
+      ts.isParenthesizedExpression(node) ||
+      ts.isAsExpression(node) ||
+      ts.isTypeAssertionExpression(node) ||
+      ts.isNonNullExpression(node) ||
+      ts.isSatisfiesExpression(node)
+    )
+      node = node.expression;
+    else return ts.isIdentifier(node) && intrinsicNames.has(node.text);
+  }
+}
+function directIntrinsicWrite(node: ts.Node): boolean {
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+  )
+    return intrinsicRoot(node.left);
+  if (ts.isDeleteExpression(node)) return intrinsicRoot(node.expression);
+  if (
+    (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+    (node.operator === ts.SyntaxKind.PlusPlusToken ||
+      node.operator === ts.SyntaxKind.MinusMinusToken)
+  )
+    return intrinsicRoot(node.operand);
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    intrinsicRoot(node.expression.expression) &&
+    node.expression.name.text === "assign" &&
+    node.arguments[0]
+  )
+    return intrinsicRoot(node.arguments[0]);
+  return false;
+}
+
 export function ordinarySource(path: string, code: string): boolean {
   const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   let safe = true;
   const scan = (node: ts.Node) => {
     if (
+      directIntrinsicWrite(node) ||
       ts.isImportDeclaration(node) ||
       ts.isImportEqualsDeclaration(node) ||
       (ts.isExportDeclaration(node) && node.moduleSpecifier) ||
@@ -70,7 +113,7 @@ export const testNames = (files: Files) =>
   );
 async function runExactTests(
   files: Files,
-  execute: ReturnType<typeof executeApart>,
+  execute: ReturnType<typeof guardedExecuteApart>,
   count: number,
 ): Promise<boolean> {
   const names = testNames(files).sort();
@@ -107,7 +150,7 @@ export async function gradeExtension(
   const before = EXTENSION_FIXTURES[task.fixture];
   if (!preservesInputs(task, before, after)) return ["protected-inputs"];
   try {
-    const execute = executeApart(root);
+    const execute = guardedExecuteApart(root);
     if (!(await runExactTests(before, execute, task.publicCount))) return ["fixture-invalid"];
     const changes = Object.fromEntries(
       task.editable

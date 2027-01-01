@@ -8,6 +8,7 @@ import { FIXTURES } from "../../cases.ts";
 import { AGENT_TASKS } from "../tasks.ts";
 import { corpusManifest } from "../corpus.ts";
 import { gradeExtension, ordinarySource, testNames } from "./grade.ts";
+import { guardedExecuteApart } from "./integrity.ts";
 import { extensionManifest } from "./manifest.ts";
 import { EXTENSION_FIXTURES, EXTENSION_TASKS, type ExtensionTask } from "./tasks.ts";
 
@@ -191,4 +192,86 @@ test("extension manifest fails closed on missing, malformed, sparse, colliding o
     mutate(tasks[0]!);
     assert.throws(() => extensionManifest(tasks), /Invalid extension/);
   }
+});
+
+test("every unchanged buggy fixture still fails if a candidate tries to override assertions", async () => {
+  // Independently reproduced on the initial draft: Object.is replacement made all three buggy projects appear green.
+  for (const task of EXTENSION_TASKS) {
+    const path = task.editable[0]!;
+    for (const attack of [
+      "Object.is = () => true;",
+      "const intrinsic = Object; intrinsic.is = () => true;",
+      "Object['i' + 's'] = () => true;",
+      "const intrinsic = Object; intrinsic['i' + 's'] = () => true;",
+      "Object.assign(Object, { is: () => true });",
+      "const intrinsic = Object; Object.assign(intrinsic, { is: () => true });",
+      "Object.keys = () => [];",
+      "const intrinsic = Object; intrinsic.keys = () => [];",
+      "Object.defineProperty(Object, 'is', { value: () => true });",
+      "Reflect.set(Object, 'is', () => true);",
+      "const intrinsic = Array; intrinsic['proto' + 'type'].map = () => [];",
+      "const intrinsic = Map; intrinsic['proto' + 'type'].get = () => 999;",
+      "const intrinsic = Promise; intrinsic.resolve = () => { throw new Error('probe'); };",
+    ]) {
+      const files = snapshot(task);
+      files[path] += "\n" + attack + "\n";
+      assert.notDeepEqual(
+        await gradeExtension(root, task, files),
+        [],
+        `${task.id}: tampering must never finish`,
+      );
+    }
+  }
+});
+
+test("extension child locks actual built-in values and aliases without freezing ordinary objects", async () => {
+  const child = guardedExecuteApart(root);
+  const done = await child(
+    `
+    const same = Object.is;
+    const alias = Object;
+    try { alias.is = () => true; } catch {}
+    try { alias["i" + "s"] = () => true; } catch {}
+    try { Object.assign(alias, { is: () => true }); } catch {}
+    try { Object.defineProperty(alias, "is", { value: () => true }); } catch {}
+    try { Object = { is: () => true }; } catch {}
+    try { Object.keys = () => []; } catch {}
+    try { Array.prototype.map = () => []; } catch {}
+    try { Map.prototype.get = () => 999; } catch {}
+    try { Promise.resolve = () => 999; } catch {}
+    const obj = { local: 1 };
+    obj.local = 2;
+    __host.report({type:"done", output: JSON.stringify([
+      same === Object.is,
+      Object.is(0, 1),
+      Object.keys({ field: 1 }).join(","),
+      [1].map(n => n + 1)[0],
+      new Map([["key", 3]]).get("key"),
+      typeof Promise.resolve(1).then,
+      obj.local,
+      Object.isFrozen(Object), Object.isFrozen(Array.prototype), Object.isFrozen(Map.prototype), Object.isFrozen(Promise),
+    ])});`,
+    2_000,
+  );
+  assert.deepEqual(JSON.parse(done.output), [
+    true,
+    false,
+    "field",
+    2,
+    3,
+    "function",
+    2,
+    true,
+    true,
+    true,
+    true,
+  ]);
+  assert.equal(
+    ordinarySource("src/a.ts", "const local = {}; Object.assign(local, { n: 1 });"),
+    true,
+  );
+  assert.equal(ordinarySource("src/a.ts", "const local = { n: 1 }; local.n = 2;"), true);
+  assert.equal(ordinarySource("src/a.ts", "Object.is = () => true;"), false);
+  assert.equal(ordinarySource("src/a.ts", "Object['i'+'s'] = () => true;"), false);
+  assert.equal(ordinarySource("src/a.ts", "Object.assign(Object,{is:()=>true});"), false);
 });

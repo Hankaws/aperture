@@ -22,6 +22,11 @@ test("ordinary core, loopback rehearsal and empty previews need no paid configur
     {},
     { APERTURE_MODEL: "replay" },
     { DATABASE_URL: local },
+    {
+      GROK_PROJECT_ID: "rehearsal",
+      DATABASE_URL: local,
+      APERTURE_DEPLOYMENT_MODE: "self-hosted",
+    },
     { VERCEL: "1", VERCEL_ENV: "preview" },
     { APERTURE_DEPLOYMENT_MODE: "self-hosted", DATABASE_URL: remote },
   ])

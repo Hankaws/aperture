@@ -82,6 +82,8 @@ try {
     NODE_OPTIONS: `--import ${new URL("model-stand-in.mjs", import.meta.url)}`,
     // As on Grok's hosting, where an account can be deleted without a journal.
     GROK_PROJECT_ID: "rehearsal",
+    // Explicitly select the independent edition for these loopback test servers.
+    APERTURE_DEPLOYMENT_MODE: "self-hosted",
   };
   const start = async (port, root) => {
     const server = await serve(port, url, extra, root);

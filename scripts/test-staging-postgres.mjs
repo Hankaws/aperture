@@ -86,7 +86,10 @@ try {
   const [unbound, onGrok, journaled] = await Promise.all([
     site(8161, open),
     // Grok's hosting: it names its project, and has no journal.
-    site(8163, grok, { GROK_PROJECT_ID: "rehearsal" }),
+    site(8163, grok, {
+      GROK_PROJECT_ID: "rehearsal",
+      APERTURE_DEPLOYMENT_MODE: "self-hosted",
+    }),
     site(8162, bound, {
       APERTURE_DELETION_LEDGER_DATABASE_URL: writerUrl.href,
       APERTURE_DELETION_LEDGER_ID: ledgerId,

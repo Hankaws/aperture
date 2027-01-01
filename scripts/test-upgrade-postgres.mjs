@@ -67,6 +67,8 @@ async function serve(root, databaseUrl) {
         APERTURE_MODEL: "replay",
         // As on Grok's hosting, where an account can be deleted without a journal.
         GROK_PROJECT_ID: "rehearsal",
+        // This is an isolated, loopback community rehearsal, not a hosted deployment.
+        APERTURE_DEPLOYMENT_MODE: "self-hosted",
       },
     },
   );

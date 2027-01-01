@@ -544,143 +544,133 @@ test("an export list with inline type names still lists every name", () => {
   assert.deepEqual(importIssues("src/x.ts", files), []);
 });
 
-test("tsconfig `paths` are relative to its `baseUrl`, and `x.js` is the source `x.ts`", () => {
-  // From a real pull request (codemie-ai/codemie-code#915): `"baseUrl": "./src"`, `"@/*": ["./*"]`.
+// Synthetic projects. The PR references identify the regressions they exercise.
+test("a path alias relative to baseUrl finds TypeScript through a .js import", () => {
+  // codemie-ai/codemie-code#915
   const files = {
-    "tsconfig.json": '{"compilerOptions":{"baseUrl":"./src","paths":{"@/*":["./*"]}}}',
-    "src/utils/header-value.ts": "export const headerValue = 1;",
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { baseUrl: "./work", paths: { "~/*": ["./*"] } },
+    }),
+    "work/labels/price.ts": "export const currency = 'NOK';",
   };
-  assert.deepEqual(readAliases(files), [["@/", "src/"]]);
-  assert.deepEqual(resolveSpecifier("src/a/b.ts", "@/utils/header-value.js", files), {
+  const page = "work/views/order.ts";
+  assert.deepEqual(readAliases(files), [["~/", "work/"]]);
+  assert.deepEqual(resolveSpecifier(page, "~/labels/price.js", files), {
     kind: "file",
-    path: "src/utils/header-value.ts",
+    path: "work/labels/price.ts",
   });
-  assert.deepEqual(resolveSpecifier("src/a/b.ts", "@/utils/gone.js", files), {
+  assert.deepEqual(resolveSpecifier(page, "~/labels/stock.js", files), {
     kind: "missing",
-    path: "src/utils/gone.js",
+    path: "work/labels/stock.js",
   });
 });
 
-test("a package's own tsconfig resolves its imports, `baseUrl` folders before packages", () => {
-  // From a real pull request (Official-MoonDao/MoonDAO#1913): `ui/tsconfig.json` has `"baseUrl": "./"`,
-  // so `const/abis/X.json` is `ui/const/abis/X.json`, not an npm package named "const".
+test("a nested package resolves local data through its own baseUrl before looking for dependencies", () => {
+  // Official-MoonDao/MoonDAO#1913
+  const page = "market/views/cart.ts";
+  const product = "market/catalog/tea.json";
+  const local = "catalog/tea.json";
   const files = {
     "package.json": "{}",
-    "ui/package.json": '{"name":"moondao-app","dependencies":{"react":"18"}}',
-    "ui/tsconfig.json":
-      '{\n  // comments\n  "compilerOptions": { "baseUrl": "./", "paths": { "@/lib/*": ["lib/*"] } },\n}',
-    "ui/const/abis/ConditionalTokens.json": "[]",
-    "ui/lib/picks.ts":
-      'import ABI from "const/abis/ConditionalTokens.json";\nimport { useState } from "react";\nimport { x } from "@/lib/x";\nexport const a = [ABI, useState, x];\n',
-    "ui/lib/x.ts": "export const x = 1;",
+    "tsconfig.json": '{"compilerOptions":{"baseUrl":"."}}',
+    "market/tsconfig.json":
+      '{\n  // package paths\n  "compilerOptions": { "baseUrl": "./", "paths": { "@views/*": ["views/*"] } },\n}',
+    "market/package.json": '{"dependencies":{"zod":"^3"}}',
+    "market/views/panel.ts": "export const panel = 'Cart';",
+    [page]: `import tea from "${local}";\nimport { z } from "zod";\nimport { panel } from "@views/panel";`,
   };
-  assert.deepEqual(readAliases(files, "ui/lib/picks.ts"), [["@/lib/", "ui/lib/"]]);
-  assert.deepEqual(
-    resolveSpecifier("ui/lib/picks.ts", "const/abis/ConditionalTokens.json", files),
-    {
-      kind: "file",
-      path: "ui/const/abis/ConditionalTokens.json",
-    },
-  );
-  assert.deepEqual(resolveSpecifier("ui/lib/picks.ts", "react", files), {
-    kind: "external",
-    pkg: "react",
+  const stocked = { ...files, [product]: '{"price":90}' };
+  assert.deepEqual(readAliases(stocked, page), [["@views/", "market/views/"]]);
+  assert.deepEqual(resolveSpecifier(page, local, stocked), { kind: "file", path: product });
+  assert.deepEqual(resolveSpecifier(page, "zod", stocked), { kind: "external", pkg: "zod" });
+  assert.deepEqual(resolveSpecifier(page, "@views/panel", stocked), {
+    kind: "file",
+    path: "market/views/panel.ts",
   });
-  assert.deepEqual(importIssues("ui/lib/picks.ts", files), []);
-  // Without the folder, it is a package the project does not declare, as before.
-  const gone = Object.fromEntries(
-    Object.entries(files).filter(([path]) => !path.startsWith("ui/const/")),
-  );
-  assert.match(importIssues("ui/lib/picks.ts", gone).join("\n"), /"const" .* not in package\.json/);
+  assert.deepEqual(importIssues(page, stocked), []);
+  assert.match(importIssues(page, files).join("\n"), /"catalog" .* not in package\.json/);
 });
 
-test("a name declared in the `.d.ts` beside a JavaScript module is exported", () => {
-  // From a real pull request (jefersonreinert/bklit-ui#132): Convex's `_generated/server.js` and `server.d.ts`.
-  const files = {
-    "convex/_generated/server.js":
-      "export const mutation = mutationGeneric;\nexport const query = queryGeneric;\n",
-    "convex/_generated/server.d.ts":
-      "export declare const mutation: MutationBuilder;\nexport type MutationCtx = GenericMutationCtx<DataModel>;\n",
-    "convex/media.ts":
-      'import { mutation, type MutationCtx } from "./_generated/server";\nexport const m = (ctx: MutationCtx) => mutation;\n',
-  };
-  assert.deepEqual(importIssues("convex/media.ts", files), []);
-  const bare = Object.fromEntries(
-    Object.entries(files).filter(([path]) => !path.endsWith(".d.ts")),
-  );
-  assert.match(importIssues("convex/media.ts", bare).join("\n"), /does not export it/);
+test("a JavaScript module can declare an exported type in a sibling declaration file", () => {
+  // jefersonreinert/bklit-ui#132
+  const page = "store/register.ts";
+  for (const spec of ["./generated/till", "./generated/till.js"]) {
+    const runtime = {
+      [page]: `import { scan, type Receipt } from "${spec}";`,
+      "store/generated/till.js": "export function scan() { return 42; }",
+    };
+    assert.deepEqual(
+      importIssues(page, {
+        ...runtime,
+        "store/generated/till.d.ts": "export type Receipt = { total: number };",
+      }),
+      [],
+      spec,
+    );
+    assert.match(importIssues(page, runtime).join("\n"), /Receipt.*does not export it/, spec);
+  }
 });
 
-test("a missing file in a build's output folder is not called missing", () => {
-  // From a real pull request (kerbaras/deckpress#192): `../dist/*.js` is built in CI and gitignored.
+test("missing build products are left unjudged while missing source files are reported", () => {
+  // kerbaras/deckpress#192 and JesusFilm/core#10664
+  const page = "shop/invoice.ts";
   const files = {
-    "src/print.ts": 'import init from "../dist/deckpress_core_wasm.js";\nexport const go = init;\n',
+    [page]: 'import "../dist/print.js";\nimport "./__generated__/rates/table";',
   };
-  assert.deepEqual(resolveSpecifier("src/print.ts", "../dist/deckpress_core_wasm.js", files), {
+  for (const spec of ["../dist/print.js", "./__generated__/rates/table"]) {
+    assert.deepEqual(resolveSpecifier(page, spec, files), { kind: "unknown" }, spec);
+  }
+  assert.deepEqual(importIssues(page, files), []);
+  assert.deepEqual(resolveSpecifier(page, "./print.js", files), {
+    kind: "missing",
+    path: "shop/print.js",
+  });
+  assert.deepEqual(resolveSpecifier("shop/__generated__/daily/ledger.ts", "./daily-total.js", {}), {
     kind: "unknown",
   });
-  assert.deepEqual(importIssues("src/print.ts", files), []);
-  assert.deepEqual(resolveSpecifier("src/print.ts", "./nowhere.js", files), {
-    kind: "missing",
-    path: "src/nowhere.js",
-  });
-  // JesusFilm/core#10664: Prisma writes `__generated__/client/` at build time.
-  assert.deepEqual(
-    resolveSpecifier("libs/media/src/__generated__/pothos-types.ts", "./client/client.js", {}),
-    { kind: "unknown" },
-  );
 });
 
-test("an Nx app's aliases come from the tsconfig it extends, exact ones too, longest prefix first", () => {
-  // JesusFilm/core: apps/videos-admin/tsconfig.json extends ../../tsconfig.base.json, whose paths
-  // map `@core/shared/gql` exactly and `@core/shared/ui/*` and `@core/*` by prefix.
-  const files: Record<string, string> = {
-    "package.json": JSON.stringify({ name: "core", dependencies: { react: "19.0.0" } }),
-    "tsconfig.base.json": `{
-      // comments, as Nx writes them
-      "compilerOptions": {
-        "baseUrl": ".",
-        "paths": {
-          "@core/shared/gql": ["libs/shared/gql/src"],
-          "@core/*": ["libs/other/*"],
-          "@core/shared/ui/*": ["libs/shared/ui/src/*"]
-        }
-      }
-    }`,
-    "apps/videos-admin/tsconfig.json": JSON.stringify({
+test("an Nx app inherits exact and wildcard aliases and tries the longest prefix first", () => {
+  // JesusFilm/core — inherited paths in a workspace app.
+  const page = "apps/till/src/receipt.tsx";
+  const config = "apps/till/tsconfig.json";
+  const files = {
+    [config]: JSON.stringify({
       extends: "../../tsconfig.base.json",
       compilerOptions: { strict: false },
     }),
-    "libs/shared/gql/src/index.ts": "export const graphql = (text: string) => text;\n",
-    "libs/shared/ui/src/Button.tsx": "export const Button = () => null;\n",
-    "apps/videos-admin/src/page.tsx": [
-      'import { graphql } from "@core/shared/gql";',
-      'import { Button } from "@core/shared/ui/Button";',
-      'import { gone } from "@core/shared/gone";',
-      "export const page = [graphql, Button, gone];",
-      "",
+    "tsconfig.base.json": `{
+      // shared paths
+      "compilerOptions": {
+        "baseUrl": ".",
+        "paths": {
+          "@shop/*": ["packages/general/*"],
+          "@shop/ui/*": ["packages/widgets/*"],
+          "@shop/ui/total": ["packages/cost"],
+        },
+      },
+    }`,
+    "packages/cost/index.ts": "export const total = 42;",
+    "packages/widgets/label.ts": "export const label = 'Total';",
+    [page]: [
+      'import { total } from "@shop/ui/total";',
+      'import { label } from "@shop/ui/label";',
+      'import "@shop/no-stock";',
     ].join("\n"),
   };
-  assert.deepEqual(readAliases(files, "apps/videos-admin/src/page.tsx"), [
-    ["@core/shared/ui/", "libs/shared/ui/src/"],
-    ["@core/", "libs/other/"],
+  assert.deepEqual(readAliases(files, page), [
+    ["@shop/ui/", "packages/widgets/"],
+    ["@shop/", "packages/general/"],
   ]);
-  assert.deepEqual(resolveSpecifier("apps/videos-admin/src/page.tsx", "@core/shared/gql", files), {
+  assert.deepEqual(resolveSpecifier(page, "@shop/ui/total", files), {
     kind: "file",
-    path: "libs/shared/gql/src/index.ts",
+    path: "packages/cost/index.ts",
   });
-  // The exact alias and the longer prefix resolve; a name under the shorter prefix that is not there is missing, not a package.
-  assert.deepEqual(importIssues("apps/videos-admin/src/page.tsx", files), [
-    'imports "@core/shared/gone" at line 3, which does not exist in the project',
+  assert.deepEqual(importIssues(page, files), [
+    'imports "@shop/no-stock" at line 3, which does not exist in the project',
   ]);
-  // A config the project's tsconfig extends from a package is not in the project, and is skipped.
-  const fromPackage = {
-    ...files,
-    "apps/videos-admin/tsconfig.json": JSON.stringify({
-      extends: "@tsconfig/node20/tsconfig.json",
-    }),
-  };
-  assert.deepEqual(readAliases(fromPackage, "apps/videos-admin/src/page.tsx"), []);
+  const external = { ...files, [config]: '{"extends":"@tsconfig/node20/tsconfig.json"}' };
+  assert.deepEqual(readAliases(external, page), []);
 });
 
 test("a tsconfig is read again when one that it extends has changed", () => {

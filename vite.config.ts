@@ -11,6 +11,7 @@ import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
+import { portableNitroOptions } from "./scripts/portable-node-config.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { olderServerPlugin } from "./scripts/older-server-plugin.mjs";
 
@@ -188,6 +189,7 @@ export default defineConfig(({ command, isPreview }) => ({
       ? [
           nitro({
             preset: "vercel",
+            ...portableNitroOptions(process.cwd(), command, isPreview, process.env),
             // Auto-registers server/middleware/* (the PWA install page +
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.

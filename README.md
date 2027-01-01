@@ -1,18 +1,49 @@
 # Aperture
 
-Open-source, deterministic checks for AI agents' pull requests. Paste a
-public pull request, add one GitHub Action step, or use the editor. It
-says what the agent got wrong, including a change that weakens the tests,
-and what it could not check.
+Open-source, deterministic checks for AI-assisted pull requests. Keep your
+editor. Add a check for mistakes, weakened tests and checks that could not run.
 
-## Choose your starting point
+**[Check a public pull request, free](https://aperturesais.grok.me/check).** Paste a
+public GitHub PR link, or [try our demo PR after its fix](https://aperturesais.grok.me/check?pr=Hankaws/aperture/67).
+No Aperture account, API key or installation needed. The public checker reads
+changed code; it does not execute the PR's code, run the project's TypeScript
+compiler or execute its tests.
 
-- **[Check a public pull request](https://aperturesais.grok.me/check)** — paste a GitHub PR link to see deterministic findings and checks that could not run. No account or installation needed.
+## What the checks caught in Aperture itself
+
+- During checkout hardening ([PR #865](https://github.com/Hankaws/aperture/pull/865)),
+  Agent Check [flagged two removed tests](https://github.com/Hankaws/aperture/actions/runs/53158979998/job/164614995495).
+  We restored the test coverage before merging and
+  [the check reported nothing red](https://github.com/Hankaws/aperture/actions/runs/53160043600/job/164618513529).
+- In an intentional [demo PR #67](https://github.com/Hankaws/aperture/pull/67),
+  Agent Check [caught a missing function argument](https://github.com/Hankaws/aperture/actions/runs/38293840188/job/114960053286).
+  After adding it, [the check cleared](https://github.com/Hankaws/aperture/actions/runs/38295070483/job/114964068796).
+
+These are results from Agent Check in GitHub Actions on our own repository,
+not customer results. These Action runs did not execute tests; the public
+checker does not run the project's compiler or tests either.
+
+## Help us test it
+
+We're looking for five developers to try the public checker on any public PR.
+Would the result change what you review next? Was anything unclear, missing or
+incorrect? [Open a feedback issue](https://github.com/Hankaws/aperture/issues/new?title=Public%20PR%20checker%20feedback)
+or, to volunteer for a separate recorded editor demo, comment “solo” or “team”
+on the [beta invitation](https://github.com/Hankaws/aperture/issues/836).
+Posting requires a GitHub account. Please keep private code, credentials and
+personal details out of public issues.
+
+## Other ways to use Aperture
+
 - **[Open the editor](https://aperturesais.grok.me/app)** — plan, stage and review AI-assisted changes before applying them. For a recorded, no-key demo on your computer, [follow the steps below](#try-it-in-a-minute-no-api-key-needed).
-- **[Install Aperture Agent Check](https://github.com/Hankaws/aperture-agent-check)** — run the checks in GitHub Actions on your own runner, including project types and tests where supported. No Aperture account or model key needed.
-- **[Set up Aperture Bot](https://github.com/Hankaws/aperture-bot)** — give the bot a task in GitHub and let it propose a checked change using your runner and model key.
+- **[Aperture Agent Check](https://github.com/Hankaws/aperture-agent-check)** — run the checks in GitHub Actions on your own runner, including project types and tests where supported. No Aperture account or model key needed.
+- **[Aperture Bot](https://github.com/Hankaws/aperture-bot)** — give the bot a task in GitHub and let it propose a checked change using your runner and model key.
 
-From a public check result, **Check every new change** can propose the Agent Check workflow as a pull request using your connected GitHub account. Aperture verifies the setup against the current default branch, leaves existing workflow files and unrelated branches untouched, and offers **Add manually on GitHub** when you want to review the workflow yourself. Review the pull request before merging.
+The source supports proposing an Agent Check workflow from a public result
+with **Check every new change**. Hosted setup may lag the source; check generated
+workflow permissions and checkout credential handling against the current
+Agent Check instructions before merging. The public checker needs neither
+workflow setup nor a GitHub connection.
 
 ![Aperture demo, 25 seconds. It opens on "Every change, checked before you apply it." and then walks through four steps in the editor. 01 Plan: Composer reads your code and posts a plan, and nothing is written yet. 02 Check: five checks run on the staged edit (parses, imports, types, preview, tests). 03 Tests: a test that was already failing before the edit is marked as such, not blamed on it. 04 Apply: nothing touches your files until you apply it.](docs/demo.gif)
 

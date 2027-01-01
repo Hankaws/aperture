@@ -192,7 +192,7 @@ function SettingsPage() {
               </div>
             </div>
             <BillingCard
-              key={user.id}
+              key={`billing-${user.id}`}
               userId={user.id}
               account={account}
               justPaid={checkout === "done"}

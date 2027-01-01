@@ -367,3 +367,38 @@ test("object inspection and incomplete scalar fields never certify old diagnosti
     assert.equal(blameFor(removed, removed, []).kind, "unclear");
   }
 });
+
+test("explicit short fix requests match a meaningful test or file term, not generic words", () => {
+  const old = [
+    "tests/auth.test.ts › login",
+    "tests/auth.test.ts › rejects invalid password",
+    "tests/cart.test.ts › fixes an error",
+  ];
+  assert.deepEqual(askedFor("Fix login", old), [old[0]]);
+  assert.deepEqual(askedFor("Repair password", old), [old[1]]);
+  assert.deepEqual(askedFor("Fix auth", old), old.slice(0, 2));
+  assert.deepEqual(askedFor("Fix checkout error", old), []);
+  assert.deepEqual(askedFor("Fix the price", old), []);
+});
+
+test("actual Node unnamed and nested anonymous test records cannot be certified pre-existing", () => {
+  for (const reporter of ["tap", "spec"] as const) {
+    for (const code of [
+      "test(() => assert.equal(1,2));",
+      "describe('suite', () => { test(() => assert.equal(1,2)); });",
+      "describe(() => { test('named leaf', () => assert.equal(1,2)); });",
+    ]) {
+      const source = `import { test, describe } from 'node:test'; import assert from 'node:assert/strict'; ${code}`;
+      const child = spawnSync(
+        process.execPath,
+        [`--test-reporter=${reporter}`, "--input-type=module", "--eval", source],
+        { encoding: "utf8", env: { PATH: process.env.PATH, CI: "1" } },
+      );
+      assert.equal(child.status, 1);
+      assert.match(child.stdout, /<anonymous>/);
+      const failure = failed(child.stdout.trimEnd());
+      assert.equal(comparableFailure(failure, "test"), false);
+      assert.equal(blameFor(failure, failure, []).kind, "unclear");
+    }
+  }
+});

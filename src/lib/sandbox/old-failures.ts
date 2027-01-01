@@ -132,6 +132,9 @@ function tap(lines: string[]) {
     const result = /^( *)(not ok|ok) (\d+) - (.+)$/.exec(line);
     if (!result || / # (?:TODO|SKIP)\b/i.test(result[4]!)) return null;
     const [, indent, status, number, name] = result;
+    // A named failed leaf can belong to an unnamed suite; the generated suite
+    // label is not stable evidence either.
+    if (status === "not ok" && /<anonymous>/i.test(name!)) return null;
     if (!indent && Number(number) !== ++top) return null;
     const prefix = `${indent}  `;
     if (body[++i] !== `${prefix}---`) return null;
@@ -207,7 +210,7 @@ function spec(lines: string[]) {
       continue;
     }
     const end = /^( *)([✔✖]) (.+) \(\d+(?:\.\d+)?ms\)$/.exec(line);
-    if (!end) return null;
+    if (!end || (end[2] === "✖" && /<anonymous>/i.test(end[3]!))) return null;
     const suite = opened.at(-1);
     if (suite && end[1] === suite.indent) {
       if (end[3] !== suite.name) return null;
@@ -268,7 +271,11 @@ function evidence(run: Run): Evidence | null {
   if (!script || script === "install") return null;
   const reporter = lines.includes("TAP version 13") ? "tap" : "spec";
   const found = reporter === "tap" ? tap(lines) : spec(lines);
-  if (!found || new Set(found.failures.map((f) => f.name)).size !== found.failures.length)
+  if (
+    !found ||
+    found.failures.some((f) => /<anonymous>/i.test(f.name)) ||
+    new Set(found.failures.map((f) => f.name)).size !== found.failures.length
+  )
     return null;
   return { script, reporter, ...found };
 }
@@ -312,6 +319,12 @@ const ASKS_TO_FIX =
 const A_CHECK = /\b(?:tests?|specs?|suite|ci|build|lint(?:er)?|types?|type-?check|checks?)\b/i;
 const SMALL =
   /^(?:a|an|the|is|are|be|to|of|in|on|at|it|its|and|or|for|with|when|that|not|no|does|should)$/;
+// A one-word overlap is useful for an explicit fix request, but words like
+// “test”, “fix” and “error”, or common filename extensions, are not targets.
+const GENERIC_TARGET =
+  /^(?:fix(?:e|es)?|repair|fail(?:ure|ing|ed)?|broken|red|green|pass(?:e|es|ing)?|test|spec|suite|ci|build|lint(?:er)?|type|check|case|code|app|function|error|bug|issue|problem|make|work|src|lib|ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
+const meaningful = (word: string) =>
+  word.length >= 2 && !GENERIC_TARGET.test(word) && !/^\d{1,2}$/.test(word);
 
 /** Words as they compare: "titles" is "title", "rejects" is "reject". */
 const words = (text: string) =>
@@ -329,6 +342,10 @@ export function askedFor(task: string, failures: string[]): string[] {
   return failures.filter((name) => {
     const says = [...new Set(words(name.split(/ (?:›|>) /).at(-1)!))];
     const shared = says.filter((word) => asked.has(word)).length;
-    return shared >= 2 && shared * 2 > says.length;
+    // “Fix login” is about a test called “login” (or auth/login.test.ts),
+    // even if the request or the test's description contains just one useful word.
+    const explicitTarget =
+      ASKS_TO_FIX.test(task) && words(name).some((word) => meaningful(word) && asked.has(word));
+    return explicitTarget || (shared >= 2 && shared * 2 > says.length);
   });
 }

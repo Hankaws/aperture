@@ -151,3 +151,20 @@ test("notRunReport says why nothing ran", () => {
   assert.match(notRunReport({ script: null, hasRunner: true }).detail, /No test, typecheck/);
   assert.equal(notRunReport({ script: "test", hasRunner: false }).status, "not_run");
 });
+
+test("the fix prompt never promotes labels missing from its visible clipped log", () => {
+  const visible =
+    'Run failed at "test" with exit code 1.\n… 900 earlier characters omitted …\ntest at tests/shop.test.ts:1:1\n✖ visible failure (1ms)';
+  const hidden = "tests/private-full-log.test.ts › private-full-log name";
+  const shown = "tests/shop.test.ts › visible failure";
+  for (const blame of [
+    { kind: "mixed" as const, brought: [hidden], before: [shown] },
+    { kind: "old" as const, failures: [hidden, shown] },
+    { kind: "mixed" as const, brought: [shown], before: [hidden] },
+  ]) {
+    const prompt = fixPrompt("test", visible, blame);
+    assert.match(prompt, /1 more \(names not repeated here\)/);
+    assert.ok(prompt.includes(shown));
+    assert.doesNotMatch(prompt, /private-full-log/);
+  }
+});

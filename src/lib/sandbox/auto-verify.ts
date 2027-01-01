@@ -134,11 +134,19 @@ export function failedLine(script: string, preexisting = false): string {
   return `Not verified: \`npm run ${script}\` fails against these edits. See the check results before applying.`;
 }
 
-const list = (names: string[]) =>
-  [
-    ...names.slice(0, 10).map((name) => `- ${name.slice(0, 200)}`),
-    ...(names.length > 10 ? [`- and ${names.length - 10} more`] : []),
+/** Labels are derived from the complete report, which may contain text omitted
+ * from the ordinary model-facing output. Only repeat components already visible
+ * there; never promote previously unseen log content into a fix prompt. */
+function list(names: string[], output: string): string {
+  const visible = names
+    .filter((name) => name.split(" › ").every((part) => part.length > 0 && output.includes(part)))
+    .slice(0, 10);
+  const omitted = names.length - visible.length;
+  return [
+    ...visible.map((name) => `- ${name.slice(0, 200)}`),
+    ...(omitted ? [`- ${omitted} more (names not repeated here)`] : []),
   ].join("\n");
+}
 
 /**
  * What the agent is told when its own check fails.
@@ -150,16 +158,18 @@ export function fixPrompt(script: string, output: string, blame: Blame = { kind:
   const known =
     blame.kind === "mixed"
       ? [
-          `These did not fail before your edits:\n${list(blame.brought)}`,
+          `These did not fail before your edits:\n${list(blame.brought, output)}`,
           ...(blame.before.length
-            ? [`These did, so leave them unless the task is about them:\n${list(blame.before)}`]
+            ? [
+                `These did, so leave them unless the task is about them:\n${list(blame.before, output)}`,
+              ]
             : []),
         ]
       : blame.kind === "unclear"
         ? ["It failed before your edits too, though maybe not in the same way."]
         : blame.kind === "old"
           ? [
-              `These failed before your edits and are part of the task, so they are not fixed yet:\n${list(blame.failures)}`,
+              `These failed before your edits and are part of the task, so they are not fixed yet:\n${list(blame.failures, output)}`,
             ]
           : [];
   return [

@@ -472,3 +472,52 @@ test("test machinery changes and omitted project files keep red without a baseli
     assert.equal(result.verify?.preexisting, undefined);
   }
 });
+
+test("an explicit one-word target still failing after the fix remains red", async () => {
+  const { runs, runScript } = tests(["login"], ["login"], ["login"]);
+  const { result, asked } = await turn(
+    [raise, rename],
+    { ...SHOP, instruction: "Fix login" },
+    runScript,
+  );
+  assert(result.ok);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(
+    runs.map((r) => r.edits),
+    [1, 0, 1],
+  );
+  assert.equal(result.verify?.preexisting, undefined);
+  assert.equal(result.verify?.rechecked, true);
+  assert.match(result.text, /Not verified/);
+});
+
+test("a mixed failure can use full-log proof without repeating hidden names to the model", async () => {
+  const { runs, runScript } = tests(
+    ["adds up"],
+    ["internal-full-only-label", "adds up"],
+    ["adds up"],
+  );
+  const clipped: LoopHost["runScript"] = async (...args) => {
+    const run = await runScript(...args);
+    if (!run.text.includes("internal-full-only-label")) return run;
+    return {
+      ...run,
+      full: run.text,
+      text:
+        'Run failed at "test" with exit code 1.\n\n… 400 earlier characters omitted …\n' +
+        run.text.slice(run.text.lastIndexOf("test at tests/shop.test.ts")),
+    };
+  };
+  const { result, asked } = await turn([raise, rename], SHOP, clipped);
+  assert(result.ok);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(
+    runs.map((r) => r.edits),
+    [1, 0, 1],
+  );
+  const prompt = asked[1]!.at(-1)!.content!;
+  assert.match(prompt, /names not repeated here/);
+  assert.match(prompt, /tests\/shop\.test\.ts › adds up/);
+  assert.doesNotMatch(prompt, /internal-full-only-label/);
+  assert.equal(result.verify?.preexisting, true);
+});

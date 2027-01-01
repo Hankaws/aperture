@@ -12,7 +12,7 @@ import type { Sql } from "../db.ts";
 import { authorizeHostedPrCheck } from "../billing/enforcement.server.ts";
 import { isRecord } from "../guards.ts";
 import { overLimit } from "../security/rate-limit.ts";
-import { readCapped } from "../security/read-capped.ts";
+import { readBytes } from "../security/read-capped.ts";
 import { decryptSecret, encryptSecret } from "../security/secrets.server.ts";
 import {
   HOSTED_CONTEXT,
@@ -96,10 +96,12 @@ async function github(
   method: string,
   path: string,
   body?: unknown,
+  redirect: RequestRedirect = "follow",
 ): Promise<Answer> {
   try {
     const res = await fetch(`${API}${path}`, {
       method,
+      redirect,
       headers: {
         ...apiHeaders(token),
         "User-Agent": "aperture-hosted-check",
@@ -411,7 +413,7 @@ export async function listHosted(deps: HostedDeps, userId: string): Promise<Host
 
 // ——— GitHub's message ———
 
-function signedBy(secret: string, body: string, signature: string | null): boolean {
+function signedBy(secret: string, body: Uint8Array, signature: string | null): boolean {
   if (!signature) return false;
   const expected = Buffer.from(
     `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`,
@@ -437,54 +439,94 @@ export async function handleHook(
   const [row] = await deps.sql<RepoRow>`select * from hosted_check_repos where id = ${id}`;
   const secret = decryptSecret(row?.hook_secret ?? null);
   if (!row || !secret) return say(404, { error: "Unknown webhook." });
-  const body = await readCapped(request, MAX_PAYLOAD);
+  const body = await readBytes(request, MAX_PAYLOAD);
   if (body === null) return say(413, { error: "Too large." });
   if (!signedBy(secret, body, request.headers.get("x-hub-signature-256")))
     return say(401, { error: "The signature does not fit." });
   let payload: unknown;
   try {
-    payload = JSON.parse(body);
+    payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
   } catch {
     return say(400, { error: "Not JSON." });
   }
   const event = pullEvent(request.headers.get("x-github-event"), payload);
   if (!event || event.repoId !== Number(row.repo_id)) return say(200, { checking: false });
-  if (event.repo !== row.repo || event.private !== row.private) {
-    // Renamed, moved, or made public or private since.
-    await deps.sql`
-      update hosted_check_repos set repo = ${event.repo}, private = ${event.private}
-       where id = ${row.id}
-    `;
-  }
-  const now = { ...row, repo: event.repo, private: event.private };
-  later(runCheck(deps, now, event.number, event.headSha));
+  // A signed delivery can still be old. Only the current GitHub API can establish the
+  // repository name and visibility; do not restore an old slug or privacy flag from a replay.
+  later(runCheck(deps, row, event.number, event.headSha, event.repo));
   return say(202, { checking: true });
 }
 
 // ——— The check ———
 
-/** The pull request has another commit by now. */
+/** The head, base commit, or base branch moved while reading the pull request. */
 class Moved extends Error {}
 
-type Pull = { facts: NonNullable<Awaited<ReturnType<PullSource["pull"]>>["facts"]>; sha: string };
+/** No trustworthy PR/repository binding: never send a status or comment to this route. */
+class UnboundPull extends NotDone {}
 
-async function readPull(token: string, link: PullLink): Promise<Pull> {
+type Pull = {
+  facts: NonNullable<Awaited<ReturnType<PullSource["pull"]>>["facts"]>;
+  sha: string;
+  baseSha: string;
+  baseRef: string;
+  repo: string;
+  private: boolean;
+};
+
+const commitSha = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
+
+/** A PR is identified by its number and the immutable ID of its base repository, not its slug. */
+async function readPull(token: string, link: PullLink, repoId: RepoRow["repo_id"]): Promise<Pull> {
   const { status, body } = await github(
     token,
     "GET",
     `/repos/${link.owner}/${link.repo}/pulls/${link.number}`,
   );
   if (status === 401)
-    throw new NotDone(
+    throw new UnboundPull(
       "GitHub refused the saved token. Connect GitHub again in Aperture's Settings.",
     );
   if (status === 404)
-    throw new NotDone("The GitHub account that turned this check on cannot see this pull request.");
-  const head = isRecord(body) && isRecord(body.head) ? body.head.sha : null;
-  if (status !== 200 || !isRecord(body) || typeof head !== "string") throw new NotDone(NO_ANSWER);
-  const base = isRecord(body.base) && isRecord(body.base.repo) ? body.base.repo : {};
+    throw new UnboundPull(
+      "The GitHub account that turned this check on cannot see this pull request.",
+    );
+  if (status !== 200 || !isRecord(body)) throw new UnboundPull(NO_ANSWER);
+  const head = isRecord(body.head) ? body.head.sha : null;
+  const base = isRecord(body.base) ? body.base : {};
+  const repository = isRecord(base.repo) ? base.repo : {};
+  const name = repository.full_name;
+  const id = repository.id;
+  const asked = `${link.owner}/${link.repo}`;
+  if (
+    typeof id !== "number" ||
+    !Number.isSafeInteger(id) ||
+    id < 1 ||
+    id !== Number(repoId) ||
+    typeof name !== "string" ||
+    !isRepoName(name) ||
+    name.toLowerCase() !== asked.toLowerCase() ||
+    typeof repository.private !== "boolean" ||
+    typeof repository.default_branch !== "string" ||
+    repository.default_branch.length === 0 ||
+    body.number !== link.number ||
+    !commitSha(head) ||
+    !commitSha(base.sha) ||
+    typeof base.ref !== "string" ||
+    base.ref.length === 0 ||
+    (body.state !== "open" && body.state !== "closed")
+  ) {
+    throw new UnboundPull(
+      "GitHub did not confirm this repository and pull request. No check result was sent to GitHub. Check the repository in Aperture's Settings.",
+    );
+  }
   return {
     sha: head,
+    baseSha: base.sha,
+    baseRef: base.ref,
+    repo: name,
+    private: repository.private,
     facts: {
       title: String(body.title ?? ""),
       author: isRecord(body.user) ? String(body.user.login ?? "") : "",
@@ -492,17 +534,43 @@ async function readPull(token: string, link: PullLink): Promise<Pull> {
       repo: link.repo,
       state: body.merged === true ? "merged" : body.state === "closed" ? "closed" : "open",
       body: typeof body.body === "string" ? body.body : "",
-      defaultBranch: typeof base.default_branch === "string" ? base.default_branch : null,
+      defaultBranch: repository.default_branch,
       headSha: head,
     },
   };
+}
+
+/** A PR diff is not pinned by its URL. Both ends and the base ref must still agree. */
+function samePull(expected: Pull, current: Pull): void {
+  if (
+    current.repo.toLowerCase() !== expected.repo.toLowerCase() ||
+    current.private !== expected.private ||
+    current.facts.state !== "open"
+  ) {
+    throw new UnboundPull(
+      "The repository or pull request changed while it was checked. Check it again.",
+    );
+  }
+  if (
+    current.sha !== expected.sha ||
+    current.baseSha !== expected.baseSha ||
+    current.baseRef !== expected.baseRef ||
+    current.facts.defaultBranch !== expected.facts.defaultBranch
+  )
+    throw new Moved();
 }
 
 const NO_ANSWER =
   "GitHub did not answer, so this was not checked. Check it again in Aperture's Settings, or push again.";
 
 /** The pull request at one commit, read from GitHub's API with the account's token. */
-function apiSource(token: string, asked: PullLink, sha: string): PullSource {
+function apiSource(
+  token: string,
+  asked: PullLink,
+  repoId: RepoRow["repo_id"],
+  expected: Pull,
+): PullSource {
+  const sha = expected.sha;
   const headers = apiHeaders(token, "application/vnd.github.raw+json");
   return {
     missing: "GitHub shows no such pull request.",
@@ -516,14 +584,20 @@ function apiSource(token: string, asked: PullLink, sha: string): PullSource {
         return { diff: { error: "large" }, facts: null, headSha: sha };
       if (res?.status !== 200) throw new NotDone(NO_ANSWER);
       const text = await textOf(res, DIFF_BYTES);
-      // GitHub gives the diff of the newest commit: it has to be the one that is checked.
-      const { facts, sha: now } = await readPull(token, asked);
-      if (now !== sha) throw new Moved();
-      return { diff: text === null ? { error: "large" } : { text }, facts, headSha: sha };
+      // GitHub gives the current diff, including the current base. Do not mix snapshots.
+      const current = await readPull(token, asked, repoId);
+      samePull(expected, current);
+      return {
+        diff: text === null ? { error: "large" } : { text },
+        facts: current.facts,
+        headSha: sha,
+      };
     },
     async file(link, path, branch) {
       const file = path.split("/").map(encodeURIComponent).join("/");
-      const url = `${API}/repos/${link.owner}/${link.repo}/contents/${file}?ref=${encodeURIComponent(branch ?? sha)}`;
+      // Policy reads from the base branch can be pinned to its observed commit, too.
+      const ref = branch === expected.baseRef ? expected.baseSha : (branch ?? sha);
+      const url = `${API}/repos/${link.owner}/${link.repo}/contents/${file}?ref=${encodeURIComponent(ref)}`;
       let res = await get(url, headers);
       if (!res || res.status >= 500) res = await get(url, headers);
       // A folder comes as a JSON list. Where code looks for a file, there is none.
@@ -548,11 +622,17 @@ type Done = { result: HostedResult; rows: Parameters<typeof hostedResult>[0] };
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function judge(deps: HostedDeps, token: string, link: PullLink, sha: string): Promise<Done> {
+async function judge(
+  deps: HostedDeps,
+  token: string,
+  link: PullLink,
+  repoId: RepoRow["repo_id"],
+  expected: Pull,
+): Promise<Done> {
   for (let tries = 0; ; tries += 1) {
     try {
       const found = await checkFrom(
-        apiSource(token, link, sha),
+        apiSource(token, link, repoId, expected),
         link,
         token,
         Date.now(),
@@ -585,31 +665,45 @@ function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
 
 /**
  * Checks one pull request and says on GitHub how it went. `headSha` is the commit GitHub's message
- * named, for saying so when the pull request cannot even be read. Never throws.
+ * named for the local record; a status or comment requires a corroborated provider identity.
+ * Never throws.
  */
 export async function runCheck(
   deps: HostedDeps,
   row: RepoRow,
   number: number,
   headSha: string | null,
+  requestedRepo = row.repo,
 ): Promise<void> {
   const { sql } = deps;
-  const [owner, repo] = row.repo.split("/") as [string, string];
+  const [owner, repo] = requestedRepo.split("/") as [string, string];
   const link: PullLink = { owner, repo, number };
   const runId = randomUUID();
-  // For everyone's to see where everyone may see the repository; a private one has its comment.
-  const page = row.private ? null : `${deps.site}/check?pr=${pullLinkPath(link)}`;
   let token: string | null = null;
   let sha = headSha;
+  const binding: { pull: Pull | null } = { pull: null };
+  let active = true;
+  const assertActive = () => {
+    if (!active) throw new NotDone("The check already ended.");
+  };
+  const page = () =>
+    binding.pull && !binding.pull.private ? `${deps.site}/check?pr=${pullLinkPath(link)}` : null;
   const status = async (at: string, state: HostedState | "pending", summary: string) =>
+    binding.pull !== null &&
     token !== null &&
     (
-      await github(token, "POST", `/repos/${row.repo}/statuses/${at}`, {
-        state,
-        context: HOSTED_CONTEXT,
-        description: statusDescription(summary),
-        ...(page ? { target_url: page } : {}),
-      })
+      await github(
+        token,
+        "POST",
+        `/repos/${binding.pull.repo}/statuses/${at}`,
+        {
+          state,
+          context: HOSTED_CONTEXT,
+          description: statusDescription(summary),
+          ...(page() ? { target_url: page() } : {}),
+        },
+        "error",
+      )
     ).status === 201;
 
   let done: Done;
@@ -625,19 +719,54 @@ export async function runCheck(
     if (!token) throw new NotDone("GitHub is not connected in Aperture any more.");
     const busy = await overLimit("hostedCheck", row.user_id);
     if (busy) throw new NotDone(busy);
-    const may = await authorizeHostedPrCheck(row.user_id, { env: deps.env, database: sql });
-    if (!may.ok) throw new NotDone(may.error);
     done = await inTime(
       (async () => {
-        // A push can come while the last one is being read: then the newest is the one to check.
+        // A push or a retarget can arrive while the diff is being read. Check the current
+        // head and base together, and do not publish against an unverified repository.
         for (let tries = 0; tries < 4; tries += 1) {
-          sha = (await readPull(token!, link)).sha;
+          const current = await readPull(token!, link, row.repo_id);
+          assertActive();
+          if (current.facts.state !== "open")
+            throw new UnboundPull("The pull request is no longer open.");
+          binding.pull = current;
+          sha = current.sha;
+          if (current.repo !== row.repo || current.private !== row.private) {
+            await sql`
+              update hosted_check_repos set repo = ${current.repo}, private = ${current.private}
+               where id = ${row.id}
+            `;
+          }
+          assertActive();
+          const may = await authorizeHostedPrCheck(row.user_id, { env: deps.env, database: sql });
+          assertActive();
+          if (!may.ok) throw new NotDone(may.error);
           await status(sha, "pending", "Checking this pull request");
           try {
-            return await judge(deps, token!, link, sha);
+            let judged: Done;
+            try {
+              judged = await judge(deps, token!, link, row.repo_id, current);
+            } catch (error) {
+              if (error instanceof Moved || error instanceof UnboundPull) throw error;
+              // Even an unsuccessful file/diff read is not permission to write into a slug
+              // that no longer identifies this repository.
+              assertActive();
+              samePull(current, await readPull(token!, link, row.repo_id));
+              assertActive();
+              throw error;
+            }
+            assertActive();
+            // File reads may take time too. Confirm the snapshot again before a verdict.
+            samePull(current, await readPull(token!, link, row.repo_id));
+            assertActive();
+            return judged;
           } catch (error) {
             if (!(error instanceof Moved)) throw error;
-            await status(sha, "error", "A newer commit came in before this one was checked");
+            assertActive();
+            await status(
+              sha,
+              "error",
+              "The head or base changed before this pull request was checked",
+            );
           }
         }
         throw new NotDone("New commits came in faster than they could be checked. Push again.");
@@ -645,6 +774,8 @@ export async function runCheck(
       deps.runMs ?? RUN_MS,
     );
   } catch (error) {
+    active = false;
+    if (error instanceof UnboundPull) binding.pull = null;
     if (!(error instanceof NotDone))
       console.error("[hosted-check] failed", error instanceof Error ? error.name : "unknown");
     const summary =
@@ -654,10 +785,11 @@ export async function runCheck(
     done = { result: { state: "error", summary }, rows: [] };
   }
 
+  active = false;
   try {
     let { result } = done;
     const said = sha ? await status(sha, result.state, result.summary) : false;
-    if (!said && token)
+    if (!said && token && binding.pull)
       result = {
         state: result.state === "failure" ? "failure" : "error",
         summary: `${result.summary}. GitHub did not take the result: the account may no longer push to this repository.`,
@@ -677,7 +809,15 @@ export async function runCheck(
          order by started_at desc offset ${KEPT}
       )
     `;
-    if (token && sha && said) await comment(deps, token, row, number, { ...done, sha, page }, mine);
+    if (token && sha && said && binding.pull)
+      await comment(
+        deps,
+        token,
+        { ...row, repo: binding.pull.repo, private: binding.pull.private },
+        number,
+        { ...done, sha, page: page() },
+        mine,
+      );
   } catch (error) {
     console.error("[hosted-check] not saved", error instanceof Error ? error.name : "unknown");
   }
@@ -703,13 +843,17 @@ async function comment(
   });
   if (kept.comment_id) {
     const path = `/repos/${row.repo}/issues/comments/${kept.comment_id}`;
-    const { status } = await github(token, "PATCH", path, { body });
+    const { status } = await github(token, "PATCH", path, { body }, "error");
     // Somebody deleted it: a new one only when there is something to say.
     if (status !== 404 || !found) return;
   }
-  const made = await github(token, "POST", `/repos/${row.repo}/issues/${number}/comments`, {
-    body,
-  });
+  const made = await github(
+    token,
+    "POST",
+    `/repos/${row.repo}/issues/${number}/comments`,
+    { body },
+    "error",
+  );
   const id = made.status === 201 ? idOf(made.body) : null;
   if (id !== null)
     await deps.sql`
@@ -736,7 +880,11 @@ export async function checkNow(
   // Asked first, so a number that is no pull request leaves no line behind.
   const [owner, repo] = row.repo.split("/") as [string, string];
   try {
-    const { sha, facts } = await readPull(token, { owner, repo, number: input.number });
+    const { sha, facts } = await readPull(
+      token,
+      { owner, repo, number: input.number },
+      row.repo_id,
+    );
     if (facts.state !== "open") return { ok: false, error: `#${input.number} is not open.` };
     later(runCheck(deps, row, input.number, sha));
     return { ok: true };

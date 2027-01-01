@@ -24,6 +24,8 @@ import {
 const SITE = "https://aperture.test";
 const SHA = "a".repeat(40);
 const NEXT = "b".repeat(40);
+const BASE = "c".repeat(40);
+const OTHER_BASE = "d".repeat(40);
 const realFetch = globalThis.fetch;
 let db: PGlite;
 let sql: Sql;
@@ -33,12 +35,27 @@ const diffOf = (path: string, lines: string[]) =>
 const CLEAN = ["export function sum(a: number, b: number): number {", "  return a + b;", "}"];
 const BROKEN = ["export function sum(a: number, b: number: number {", "  return a + ;", "}"];
 
-type Call = { method: string; path: string; body: Record<string, any> | null };
+type Call = {
+  method: string;
+  path: string;
+  search: string;
+  redirect?: RequestRedirect;
+  body: Record<string, any> | null;
+};
 
 /** GitHub, as far as the check uses it. */
 class FakeGithub {
   calls: Call[] = [];
   heads = [SHA];
+  bases = [BASE];
+  refs = ["main"];
+  defaultBranches = ["main"];
+  metadataHold: Promise<void> | null = null;
+  diffHold: Promise<void> | null = null;
+  repoId = 7;
+  repoName = "acme/app";
+  private = true;
+  metadata: Array<Record<string, unknown>> = [];
   lines = CLEAN;
   path = "src/sum.ts";
   /** Status for reading a file of the project, when not found or not answered. */
@@ -62,7 +79,13 @@ class FakeGithub {
       assert.equal(new Headers(init?.headers).get("authorization"), "Bearer gh-token");
       const method = init?.method ?? "GET";
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-      this.calls.push({ method, path: url.pathname, body });
+      this.calls.push({
+        method,
+        path: url.pathname,
+        search: url.search,
+        redirect: init?.redirect,
+        body,
+      });
       return this.answer(method, url, body, new Headers(init?.headers).get("accept") ?? "");
     }) as typeof fetch;
   }
@@ -70,12 +93,12 @@ class FakeGithub {
   answer(method: string, url: URL, body: any, accept: string): Response | Promise<Response> {
     const json = (status: number, value: unknown) => Response.json(value, { status });
     const gone = () => new Response(null, { status: 204 });
-    const path = url.pathname.replace("/repos/acme/app", "");
+    const path = url.pathname.replace(`/repos/${this.repoName}`, "").replace("/repos/acme/app", "");
     if (path === "")
       return json(200, {
-        id: 7,
-        full_name: "acme/app",
-        private: true,
+        id: this.repoId,
+        full_name: this.repoName,
+        private: this.private,
         permissions: { admin: this.admin },
       });
     if (path === "/hooks" && method === "GET") return json(200, this.hooks);
@@ -108,16 +131,42 @@ class FakeGithub {
     }
     if (path.startsWith("/statuses/")) return json(this.statusAnswer, {});
     if (/^\/pulls\/\d+$/.test(path)) {
-      if (this.hang) return new Promise(() => {});
-      if (accept.includes("diff")) return new Response(diffOf(this.path, this.lines));
+      if (accept.includes("diff")) {
+        if (this.diffHold) {
+          const release = this.diffHold;
+          this.diffHold = null;
+          return release.then(() => this.answer(method, url, body, accept));
+        }
+        return this.hang ? new Promise(() => {}) : new Response(diffOf(this.path, this.lines));
+      }
+      if (this.metadataHold) {
+        const release = this.metadataHold;
+        this.metadataHold = null;
+        return release.then(() => this.answer(method, url, body, accept));
+      }
       const head = this.heads.length > 1 ? this.heads.shift() : this.heads[0];
+      const base = this.bases.length > 1 ? this.bases.shift() : this.bases[0];
+      const ref = this.refs.length > 1 ? this.refs.shift() : this.refs[0];
+      const defaultBranch =
+        this.defaultBranches.length > 1 ? this.defaultBranches.shift() : this.defaultBranches[0];
       return json(200, {
+        number: Number(path.split("/").at(-1)),
         title: "Add sum",
         body: "",
         state: this.state,
         user: { login: "ann" },
         head: { sha: head },
-        base: { repo: { default_branch: "main" } },
+        base: {
+          sha: base,
+          ref,
+          repo: {
+            id: this.repoId,
+            full_name: this.repoName,
+            private: this.private,
+            default_branch: defaultBranch,
+          },
+        },
+        ...this.metadata.shift(),
       });
     }
     if (path.startsWith("/contents/")) {
@@ -233,6 +282,36 @@ async function push(
   return { status: res.status, started: work.length };
 }
 
+async function pushWire(body: Uint8Array<ArrayBuffer>, signed: Uint8Array = body, chunked = false) {
+  const { url, secret } = github.hooks.at(-1)!.config;
+  const signature = createHmac("sha256", secret!).update(signed).digest("hex");
+  const work: Promise<unknown>[] = [];
+  const res = await handleHook(
+    deps,
+    new Request(url, {
+      method: "POST",
+      body: chunked
+        ? new ReadableStream<Uint8Array<ArrayBuffer>>({
+            start(controller) {
+              // Split inside multibyte text as well as ASCII.
+              for (const byte of body) controller.enqueue(Uint8Array.of(byte));
+              controller.close();
+            },
+          })
+        : body,
+      ...(chunked ? { duplex: "half" } : {}),
+      headers: {
+        "x-github-event": "pull_request",
+        "x-hub-signature-256": `sha256=${signature}`,
+      },
+    }),
+    (p) => work.push(p),
+  );
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  await Promise.all(work);
+  return { status: res.status, started: work.length };
+}
+
 async function on(plan = "pro", block = false) {
   const user = await person(plan);
   const done = await turnOn(deps, user, { repo: "acme/app", block });
@@ -314,6 +393,132 @@ test("only a message signed with that repository's secret starts a check", async
   assert.equal(unknown.status, 404);
 });
 
+test("HMAC covers exact bytes, not BOM-stripped or repaired JSON text", async () => {
+  await on();
+  const wire = new TextEncoder().encode(JSON.stringify(message({ note: "ไทย — é" })));
+  const withBom = Uint8Array.from([0xef, 0xbb, 0xbf, ...wire]);
+  assert.deepEqual(await pushWire(withBom, wire), { status: 401, started: 0 });
+  const badUtf = Uint8Array.from([0x22, 0xff, 0x22]);
+  assert.deepEqual(await pushWire(badUtf), { status: 400, started: 0 });
+  assert.deepEqual(await pushWire(new TextEncoder().encode("{")), { status: 400, started: 0 });
+  assert.deepEqual(await pushWire(new Uint8Array(5_000_001)), { status: 413, started: 0 });
+  assert.equal(github.statuses().length, 0);
+  assert.deepEqual(await pushWire(wire, wire, true), { status: 202, started: 1 });
+  assert.equal(last().state, "success");
+});
+
+test("stale signed repository slug and wrong provider identity cannot post into another repository", async () => {
+  const user = await on();
+  const { id } = (await listHosted(deps, user))[0]!;
+  // A previous name may now be served by a different repository, even when its PR number exists.
+  github.repoId = 8;
+  assert.deepEqual(await push(), { status: 202, started: 1 });
+  assert.equal(github.statuses().length, 0);
+  assert.equal(github.comments.size, 0);
+  assert.equal((await listHosted(deps, user))[0]!.pulls[0]!.state, "error");
+  assert.match((await listHosted(deps, user))[0]!.pulls[0]!.summary, /did not confirm/);
+  const work: Promise<unknown>[] = [];
+  assert.equal((await checkNow(deps, user, { id, number: 3 }, (p) => work.push(p))).ok, false);
+  assert.equal(work.length, 0);
+  assert.equal(
+    github.calls.filter((c) => c.method !== "GET" && /statuses|comments/.test(c.path)).length,
+    0,
+  );
+});
+
+test("only the provider corroborates current repository name and privacy", async () => {
+  const user = await on();
+  // A real rename is allowed, and visibility comes from the current API, not a signed old flag.
+  github.repoName = "acme/renamed";
+  github.private = true;
+  const moved = message({ repository: { id: 7, full_name: "acme/renamed", private: false } });
+  await push(moved);
+  assert.equal(last().state, "success");
+  assert.equal(last().target_url, undefined);
+  assert.ok(github.calls.some((c) => c.path === `/repos/acme/renamed/statuses/${SHA}`));
+  assert.equal((await listHosted(deps, user))[0]!.repo, "acme/renamed");
+  const before = github.statuses().length;
+  await push(); // Old signed delivery to a redirect or re-used slug cannot restore the old name.
+  assert.equal(github.statuses().length, before);
+  assert.equal((await listHosted(deps, user))[0]!.repo, "acme/renamed");
+  const { rows } = await db.query<{ private: boolean }>("select private from hosted_check_repos");
+  assert.equal(rows[0]!.private, true);
+});
+
+test("incomplete or inconsistent provider pull metadata never authorizes writes", async () => {
+  const user = await on();
+  for (const metadata of [
+    { number: 4 },
+    { head: { sha: "bad" } },
+    { base: {} },
+    {
+      base: {
+        sha: BASE,
+        ref: "",
+        repo: { id: 7, full_name: "acme/app", private: true, default_branch: "main" },
+      },
+    },
+    {
+      base: {
+        sha: BASE,
+        ref: "main",
+        repo: { id: 7, full_name: "acme/other", private: true, default_branch: "main" },
+      },
+    },
+    {
+      base: {
+        sha: BASE,
+        ref: "main",
+        repo: { id: "7", full_name: "acme/app", private: true, default_branch: "main" },
+      },
+    },
+    {
+      base: {
+        sha: BASE,
+        ref: "main",
+        repo: { id: 7, full_name: "acme/app", default_branch: "main" },
+      },
+    },
+    { base: { sha: BASE, ref: "main", repo: { id: 7, full_name: "acme/app", private: true } } },
+    {
+      base: {
+        sha: "bad",
+        ref: "main",
+        repo: { id: 7, full_name: "acme/app", private: true, default_branch: "main" },
+      },
+    },
+    { state: "unknown" },
+  ]) {
+    github.metadata = [metadata];
+    await push();
+    assert.equal((await listHosted(deps, user))[0]!.pulls[0]!.state, "error");
+    assert.equal(github.statuses().length, 0);
+    assert.equal(github.comments.size, 0);
+  }
+});
+
+test("a repository identity mismatch after a diff prevents verdict and comment writes", async () => {
+  const user = await on();
+  github.lines = BROKEN;
+  github.metadata = [
+    {},
+    {
+      base: {
+        sha: BASE,
+        ref: "main",
+        repo: { id: 8, full_name: "acme/app", private: true, default_branch: "main" },
+      },
+    },
+  ];
+  await push();
+  assert.deepEqual(
+    github.statuses().map((s) => s.state),
+    ["pending"],
+  );
+  assert.equal(github.comments.size, 0);
+  assert.equal((await listHosted(deps, user))[0]!.pulls[0]!.state, "error");
+});
+
 test("code that parses is green, says what did not run, and gets no comment", async () => {
   const user = await on();
   assert.deepEqual(await push(), { status: 202, started: 1 });
@@ -371,14 +576,115 @@ test("a push while the last one is read: the newest is checked, the old one is n
   );
 });
 
+test("a same-head base ref change after the diff is read requires checking the new diff", async () => {
+  await on();
+  github.refs = ["main", "other"];
+  await push();
+  assert.deepEqual(
+    github.statuses().map((s) => [s.sha, s.state]),
+    [
+      [SHA, "pending"],
+      [SHA, "error"],
+      [SHA, "pending"],
+      [SHA, "success"],
+    ],
+  );
+  assert.match(github.statuses()[1]!.description, /head or base changed/);
+  assert.ok(
+    github.calls
+      .filter((c) => c.search.startsWith("?ref="))
+      .every((c) => c.search === `?ref=${SHA}`),
+  );
+});
+
+test("a same-head base commit change during file reads is checked again before success", async () => {
+  await on();
+  github.bases = [BASE, BASE, OTHER_BASE];
+  await push();
+  assert.deepEqual(
+    github.statuses().map((s) => s.state),
+    ["pending", "error", "pending", "success"],
+  );
+  assert.ok(
+    github.calls.filter((c) => /\/statuses\//.test(c.path)).every((c) => c.redirect === "error"),
+  );
+});
+
+test("maintainer policy on the PR base is read at the observed commit rather than the moving ref", async () => {
+  await on();
+  github.files[".aperture/checks.json"] = JSON.stringify({
+    maintainer: { duplicate: false, disclosure: true },
+  });
+  github.files["CONTRIBUTING.md"] = "Disclose AI use in pull requests.";
+  await push();
+  const policies = github.calls.filter((c) => c.path.endsWith("/contents/CONTRIBUTING.md"));
+  assert.ok(policies.some((c) => c.search === `?ref=${BASE}`));
+  assert.ok(policies.every((c) => c.search !== "?ref=main"));
+  assert.equal(last().state, "success");
+});
+
+test("a default branch change also invalidates policy evidence", async () => {
+  await on();
+  github.defaultBranches = ["main", "main", "trunk"];
+  await push();
+  assert.deepEqual(
+    github.statuses().map((s) => s.state),
+    ["pending", "error", "pending", "success"],
+  );
+});
+
+test("an unverified timeout writes only a local error, and a late response cannot start a check", async () => {
+  const user = await on();
+  let release!: () => void;
+  github.metadataHold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  deps.runMs = 250;
+  await push();
+  assert.equal(github.statuses().length, 0);
+  assert.match((await listHosted(deps, user))[0]!.pulls[0]!.summary, /too long/);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(github.statuses().length, 0);
+  assert.equal(github.comments.size, 0);
+});
+
+test("a timeout after verified metadata remains an error even after the old diff returns", async () => {
+  const user = await on();
+  let release!: () => void;
+  github.diffHold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  deps.runMs = 250;
+  await push();
+  assert.deepEqual(
+    github.statuses().map((s) => s.state),
+    ["pending", "error"],
+  );
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(
+    github.statuses().map((s) => s.state),
+    ["pending", "error"],
+  );
+  assert.equal(github.comments.size, 0);
+  assert.equal((await listHosted(deps, user))[0]!.pulls[0]!.state, "error");
+});
+
 test("a plan that ended and a check that takes too long are errors, never a pass", async () => {
   const user = await on();
   await db.query("update user_settings set plan = 'hobby' where user_id = $1", [user]);
+  const before = github.calls.length;
   await push();
   assert.equal(last().state, "error");
+  assert.equal(github.calls.slice(before).filter((c) => c.path.includes("/pulls/")).length, 1);
+  assert.equal(
+    github.calls.slice(before).some((c) => c.path.includes("/contents/")),
+    false,
+  );
   await db.query("update user_settings set plan = 'pro' where user_id = $1", [user]);
   github.hang = true;
-  deps.runMs = 30;
+  deps.runMs = 250;
   await push();
   assert.equal(last().state, "error");
   assert.match(last().description, /too long/);
@@ -395,6 +701,7 @@ test("a status GitHub does not take is said in Settings", async () => {
 
 test("a public repository's status links to the check", async () => {
   await on();
+  github.private = false;
   await push(message({ repository: { id: 7, full_name: "acme/app", private: false } }));
   assert.match(last().target_url, /^https:\/\/aperture\.test\/check\?pr=/);
 });

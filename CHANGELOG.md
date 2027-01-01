@@ -24,6 +24,8 @@ release notes are every line from there down to the previous version.
 
 ### Fixed
 
+- **The local portable replay starts with an isolated environment on Windows and macOS.** The Vite child and standalone launcher share empty Windows environment masks and discard the macOS-injected text-encoding preference before validating the exact environment. Existing deployment restrictions are unchanged.
+
 - **A proven pre-existing test failure need not block the agent's change.** Server verification compares complete Node test assertion failures with the same direct test script on the applied project, before pending edits. Only matching diagnostics on unchanged test machinery may be amber. New, changed and uncertain failures stay red, as do checks the task or a loaded skill requires; unsupported reporters do not spend an extra comparison run. ([#855](https://github.com/Hankaws/aperture/pull/855))
 - **A new project open in two tabs is made once in your account.** With a slow connection, a tab in which you typed before the other tab's first save had arrived made the project a second time. The account then had it twice, and the two tabs could go on as two projects, each without what was typed in the other. The tabs now take turns with the first save, and the second goes on with the project the first one made. ([#855](https://github.com/Hankaws/aperture/pull/855))
 - **Google sign-in starts authorization only once.** The browser follows the authentication client’s redirect instead of starting the same authorization twice, preventing one navigation from interrupting another. ([#846](https://github.com/Hankaws/aperture/pull/846))

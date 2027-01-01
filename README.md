@@ -59,6 +59,9 @@ npm run portable:demo -- --port 8081
 Open <http://127.0.0.1:8080/app> (or your chosen port). This launcher binds only
 to that IPv4 loopback address, does not read `.grok/app-env.json`, and passes
 only a small set of OS variables plus fixed replay settings to its Vite process.
+On Windows the child receives empty masks for OS-injected parent profile and
+search-path variables; on macOS it discards the exact system-injected
+`__CF_USER_TEXT_ENCODING` preference before checking its environment.
 It refuses database or Grok/Vercel deployment configuration and root `.env`, `.env.local`,
 `.env.development` or `.env.development.local` files, without reading their
 contents. Use a separate clean checkout and terminal rather than changing or

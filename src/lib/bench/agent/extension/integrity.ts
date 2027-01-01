@@ -52,7 +52,7 @@ export const INTRINSICS = [
 // native data properties and prototypes without invoking getters, and make the
 // global bindings non-writable. Keep the host and ordinary candidate objects
 // mutable. No changes to the original suite, runtime bundle or browser runner.
-const LOCK = `;(() => {
+const LOCK = `"use strict";(() => {
   "use strict";
   const global = globalThis;
   const { freeze, getPrototypeOf, getOwnPropertyDescriptor, defineProperty } = Object;

@@ -27,6 +27,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  child:
+    name: Verify standalone child on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # A synthetic environment only. Log key names added by the OS, never values.
+      - name: Check the launcher environment after Node starts
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { spawnSync } from "node:child_process";
+          import { nodeEnvironment, NODE_PORT_KEY } from "./scripts/portable-node-config.mjs";
+          const { SYSTEMROOT, WINDIR, TEMP } = process.env;
+          const env = { ...nodeEnvironment({ SYSTEMROOT, WINDIR, TEMP }), [NODE_PORT_KEY]: "8081" };
+          const child = spawnSync(process.execPath, ["--input-type=module", "-e", `
+            import { nodeRuntimePort } from "./scripts/portable-node-config.mjs";
+            const expected = new Set(${JSON.stringify(Object.keys(env))});
+            console.log("Extra OS keys:", Object.keys(process.env).filter(name => !expected.has(name)));
+            nodeRuntimePort(process.env);
+          `], { env, stdio: "inherit" });
+          if (child.status !== 0) throw new Error("The isolated child rejected its environment.");
+          NODE
+      - run: node --test scripts/portable-node.test.mjs
+
   replay:
     name: Build and run a relocated Node demo
     runs-on: ubuntu-latest

@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { PortableDemoError } from "./portable-demo-config.mjs";
 import { NODE_ENTRY, NODE_PRESET } from "./portable-node-config.mjs";
 
@@ -159,6 +160,8 @@ export function verifyArtifact(root) {
     if (requireFile(path).size > 4_000_000) invalid();
     const recorded = JSON.parse(readFileSync(path, "utf8"));
     if (JSON.stringify(recorded) !== JSON.stringify(expectedManifest(root))) invalid();
+    // Resolve the generated entry only after checking the complete artifact.
+    return pathToFileURL(join(root, NODE_ENTRY));
   } catch {
     invalid();
   }

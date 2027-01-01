@@ -9,10 +9,10 @@ try {
     throw new PortableDemoError("Invalid standalone runtime invocation.");
   const port = nodeRuntimePort(process.env);
   const root = fileURLToPath(new URL("./", import.meta.url));
-  verifyArtifact(root);
+  const entry = verifyArtifact(root);
   // Only the isolated, integrity-checked child imports Nitro. Its middleware
   // preset does not bind a socket; this wrapper owns the only listener.
-  const { middleware } = await import("./server/index.mjs");
+  const { middleware } = await import(entry.href);
   if (typeof middleware !== "function") {
     throw new PortableDemoError("The standalone artifact does not expose the guarded handler.");
   }

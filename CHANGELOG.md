@@ -9,10 +9,11 @@ release notes are every line from there down to the previous version.
 
 ### Added
 
-- **Build a guarded local replay artifact.** `npm run portable:build` creates a relocatable Node replay demo with verified embedded database resources, an integrity manifest and a loopback-only guarded launcher. Grok's default build is unchanged.
+- **Run a standalone replay demo.** `npm run portable:build` packages Aperture for use from a local folder, with an integrity check before startup and a loopback-only listener. ([#856](https://github.com/Hankaws/aperture/pull/856))
 
 - **Run the local recorded demo without the Grok environment wrapper.** `npm run portable:demo` uses fixed replay settings and an explicit loopback listener, refusing database/deployment or dotenv configuration. The existing Grok deployment workflow is unchanged.
 
+- **Go back to the project you had before.** Without an account, opening another folder or repository threw the open project away, and what was typed in a tab you closed could not be reached. Both stay in the browser now: the Open project menu lists the last three you replaced and those of other tabs, and opens them as they were, with the conversation. With an account, it lists what has not been saved there. ([#847](https://github.com/Hankaws/aperture/pull/847))
 - **Confirm the email of an older password account.** An account made with a password never had its address confirmed, so Google could not sign in to it and staff could not open `/admin` with it. Settings → Plan now offers Confirm with Google: sign in with your password, add the Google account with the same address, and both open the account from then on. A sign-in with Google from outside still never joins an unconfirmed account. ([#843](https://github.com/Hankaws/aperture/pull/843))
 
 ### Changed

@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -112,30 +113,33 @@ test("c12's hidden config directory is rejected without opening it", (t) => {
   writeFileSync(hidden, "synthetic");
   assert.throws(() => preflightNodeBuild(root), /without additional Nitro configuration/);
   rmSync(hidden);
-  try {
-    symlinkSync(join(root, "missing-dir"), hidden, "dir");
-  } catch (error) {
-    if (["EPERM", "EACCES", "ENOSYS"].includes(error.code)) return;
-    throw error;
+  const target = join(root, "missing-dir");
+  if (process.platform === "win32") {
+    mkdirSync(target);
+    symlinkSync(target, hidden, "junction");
+    rmSync(target, { recursive: true });
+  } else {
+    symlinkSync(target, hidden, "dir");
   }
+  assert.ok(lstatSync(hidden).isSymbolicLink());
   assert.throws(() => preflightNodeBuild(root), /without additional Nitro configuration/);
 });
 
-test(
-  "a hidden config FIFO is rejected by metadata without blocking",
-  { skip: process.platform === "win32" },
-  (t) => {
-    const root = buildRoot(t);
-    const made = spawnSync("mkfifo", [join(root, ".config")], { shell: false, timeout: 5000 });
-    if (made.error?.code === "ENOENT") {
-      t.skip("mkfifo is unavailable on this runner.");
-      return;
-    }
+test("a non-regular hidden config is refused without opening it", (t) => {
+  const root = buildRoot(t);
+  const hidden = join(root, ".config");
+  if (process.platform === "win32") {
+    // Windows has directory junctions instead of POSIX filesystem FIFOs.
+    symlinkSync(temp(t), hidden, "junction");
+    assert.ok(lstatSync(hidden).isSymbolicLink());
+  } else {
+    const made = spawnSync("mkfifo", [hidden], { shell: false, timeout: 5000 });
     assert.equal(made.error, undefined);
     assert.equal(made.status, 0);
-    assert.throws(() => preflightNodeBuild(root), /without additional Nitro configuration/);
-  },
-);
+    assert.ok(lstatSync(hidden).isFIFO());
+  }
+  assert.throws(() => preflightNodeBuild(root), /without additional Nitro configuration/);
+});
 
 test("only a fresh generated output is accepted and only its own pointer is removed", (t) => {
   const root = buildRoot(t);
@@ -168,15 +172,9 @@ test("only a fresh generated output is accepted and only its own pointer is remo
 test("symlink ancestors are refused even when they lead to a real directory", (t) => {
   const root = buildRoot(t);
   const outside = temp(t);
-  try {
-    symlinkSync(outside, join(root, "artifacts"), "dir");
-  } catch (error) {
-    if (["EPERM", "EACCES", "ENOSYS"].includes(error.code)) {
-      t.skip("Creating symlinks is unavailable on this runner.");
-      return;
-    }
-    throw error;
-  }
+  const ancestor = join(root, "artifacts");
+  symlinkSync(outside, ancestor, process.platform === "win32" ? "junction" : "dir");
+  assert.ok(lstatSync(ancestor).isSymbolicLink());
   assert.throws(() => allocateNodeOutput(root), /real directories/);
 });
 
@@ -219,13 +217,39 @@ test("artifact integrity covers entry, WASM pairs, notices and the exact file in
   assert.throws(() => verifyArtifact(root), /integrity/);
   writeFileSync(wasm, bytes);
   verifyArtifact(root);
-  try {
-    symlinkSync(entry, extra, "file");
-  } catch (error) {
-    if (["EPERM", "EACCES", "ENOSYS"].includes(error.code)) return;
-    throw error;
-  }
+  if (process.platform === "win32") symlinkSync(temp(t), extra, "junction");
+  else symlinkSync(entry, extra, "file");
+  assert.ok(lstatSync(extra).isSymbolicLink());
   assert.throws(() => verifyArtifact(root), /integrity/);
+});
+
+test("the relocated runtime loads only the verified entry, even with URL characters in the path", (t) => {
+  const built = fixture(t);
+  // Deliberately omit the handler to stop before binding a socket.
+  writeFileSync(join(built, "server", "index.mjs"), 'console.log("fixture loaded");');
+  packageArtifact(sourceRoot, built);
+  const parent = temp(t);
+  const moved = join(parent, "demo #1 %");
+  renameSync(built, moved);
+  const run = () =>
+    spawnSync(process.execPath, [join(moved, "runtime.mjs")], {
+      cwd: parent,
+      env: { ...nodeEnvironment({ SYSTEMROOT: process.env.SYSTEMROOT }), [NODE_PORT_KEY]: "8081" },
+      encoding: "utf8",
+      timeout: 10000,
+    });
+  const valid = run();
+  assert.equal(valid.error, undefined);
+  assert.equal(valid.status, 1);
+  assert.equal(valid.stdout.trim(), "fixture loaded");
+  assert.match(valid.stderr, /does not expose the guarded handler/);
+
+  writeFileSync(join(moved, "server", "index.mjs"), 'console.log("unexpected execution");');
+  const changed = run();
+  assert.equal(changed.error, undefined);
+  assert.equal(changed.status, 1);
+  assert.equal(changed.stdout, "");
+  assert.match(changed.stderr, /integrity check failed/);
 });
 
 test("packaging refuses ambiguous PGLite inputs and an existing destination", (t) => {

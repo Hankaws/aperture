@@ -71,7 +71,20 @@ import {
   type SyncState,
 } from "./sync";
 import { holdsMore, KnownSaves, sameProject, takeIn, type SharedProject } from "./other-tabs";
-import { keepForTab, keepNewest, keptForThisTab, keptOf, tabShows, tabWrote } from "./tab-projects";
+import {
+  allKept,
+  forget,
+  keepEarlier,
+  keepForTab,
+  keepNewest,
+  keepNewestEarlier,
+  keptForThisTab,
+  keptOf,
+  nameOf,
+  tabLeft,
+  tabShows,
+  tabWrote,
+} from "./tab-projects";
 import { applyStackMemory } from "@/lib/agent/stack";
 import { findRules } from "./rules";
 import type {
@@ -243,7 +256,7 @@ function validRefusals(raw: unknown): string[] {
 const saves = new KnownSaves();
 
 function persist() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || reopening) return;
   // Somebody signed out, or back in, since this page read the project: it is not theirs to keep now.
   if (LocalUserData.pageState(LocalUserData.browser()) !== "current") return;
   // Another tab wrote since: what it did there stays.
@@ -252,7 +265,7 @@ function persist() {
   const state = useWorkspace.getState();
   const stores = LocalUserData.browser();
   // That tab has another project open, and gets it back when it is loaded again.
-  if (over) keepForTab(stores, over.project, over.text);
+  if (over) keepForTab(stores, over.project, over.text, Date.now(), state);
   const { full, base } = toSave(state);
   const write = (shape: object) => {
     const text = saves.write(shape);
@@ -266,8 +279,14 @@ function persist() {
     return true;
   };
   if (write(full)) return;
-  // Out of room. First to go are the projects of tabs long closed, then this one's own steps, and
-  // the project of the last other tab only when this one does not fit beside it.
+  // Out of room. First to go are the projects this tab had before, oldest first.
+  for (const earlier of [2, 1, 0]) {
+    if (keepNewestEarlier(stores, earlier) === 0) continue;
+    sayEarlierWent();
+    if (write(full)) return;
+  }
+  // Then those of tabs long closed, then this one's own steps, and the project of the last other
+  // tab only when this one does not fit beside it.
   for (const others of [1, 0]) {
     keepNewest(stores, others);
     if (write(full) || write(base)) return;
@@ -480,6 +499,128 @@ function followOtherTabs() {
   });
 }
 
+/** Another project is opened from here on: what this tab still holds is saved already. */
+let reopening = false;
+
+/** The demo as it came, which can always be opened again. */
+function isPlainDemo(project: SharedProject): boolean {
+  return (
+    project.name === DEMO_WORKSPACE_NAME &&
+    project.messages.length === 0 &&
+    project.commits.length === 0 &&
+    workspaceHash(project.name, project.files) === DEMO_SYNC_HASH
+  );
+}
+
+/** Whether something of the project is nowhere but in this browser. */
+function onlyHere(project: SharedProject): boolean {
+  if (isPlainDemo(project)) return false;
+  const saved = project.projectId !== null && project.syncedHash !== null;
+  return (
+    !saved || workspaceHash(project.name, withoutSecrets(project.files)) !== project.syncedHash
+  );
+}
+
+/**
+ * Keeps the open project among the earlier ones, before another one takes its place. Without its
+ * secret files, as in an account. False when there is nothing to keep, or no room for it.
+ */
+export function keepOpenProject(): boolean {
+  if (typeof window === "undefined") return false;
+  const stores = LocalUserData.browser();
+  // Where each tab signs in for itself, the next one to look may be somebody else.
+  if (stores.perTab || LocalUserData.pageState(stores) !== "current") return false;
+  const state = useWorkspace.getState();
+  const { full, base } = toSave(state);
+  const mine = sharedIn(JSON.stringify(full));
+  if (!mine || !onlyHere(mine)) return false;
+  return [full, base].some((shape) => {
+    const text = LocalUserData.workspaceWithoutSecrets(saves.write(shape));
+    return text !== null && keepEarlier(stores, state, text);
+  });
+}
+
+/** Before another project is opened in this tab. */
+function leaveOpenProject() {
+  if (keepOpenProject()) tabLeft(LocalUserData.browser());
+}
+
+/** After its account deleted a project: the copies beside the open one go too. */
+export function forgetProject(projectId: string) {
+  if (typeof window !== "undefined") forget(LocalUserData.browser(), projectId);
+}
+
+export type EarlierProject = { id: string; name: string; at: number | null };
+
+/**
+ * The projects that are only in this browser, besides the one in this tab: those another one was
+ * opened in place of, and those of other tabs, open or closed. Newest first.
+ */
+export function earlierProjects(): EarlierProject[] {
+  if (typeof window === "undefined") return [];
+  const stores = LocalUserData.browser();
+  if (stores.perTab || LocalUserData.pageState(stores) !== "current") return [];
+  const state = useWorkspace.getState();
+  const rows: EarlierProject[] = [];
+  const add = (text: string | null, at: number | null) => {
+    const project = sharedIn(text);
+    if (!project || sameProject(project, state) || !onlyHere(project)) return;
+    const id = nameOf(project);
+    const { github } = project;
+    const name = github ? `${github.owner}/${github.repo}` : project.name;
+    if (rows.some((row) => row.id === id)) return;
+    if (at === null) rows.unshift({ id, name, at });
+    else rows.push({ id, name, at });
+  };
+  for (const kept of allKept(stores)) add(kept.text, kept.at);
+  try {
+    // Another tab's, the last one worked on. It has no time of its own.
+    add(localStorage.getItem(STORAGE_KEY), null);
+  } catch {
+    // Storage blocked: nothing is kept either.
+  }
+  return rows;
+}
+
+/**
+ * Makes this tab show one of them at its next load. The project it shows now stays in the browser,
+ * whole, as that of another tab does. False, and nothing changes, when it cannot be kept.
+ */
+export function reopenProject(id: string): boolean {
+  if (typeof window === "undefined") return false;
+  const stores = LocalUserData.browser();
+  const isThere = (name: string) =>
+    allKept(stores).some((one) => one.name === name) || inBrowser() === name;
+  const inBrowser = () => {
+    const open = sharedIn(localStorage.getItem(STORAGE_KEY));
+    return open && nameOf(open);
+  };
+  try {
+    const wanted = allKept(stores).find((one) => one.name === id);
+    flushWorkspacePersist();
+    const state = useWorkspace.getState();
+    const mine = sharedIn(JSON.stringify(toSave(state).full));
+    if (mine && onlyHere(mine) && !isThere(nameOf(state))) return false;
+    // Making room for this tab's project can have pushed out the very one that is asked for.
+    if (!isThere(id) && !(wanted && keepEarlier(stores, named(id), wanted.text))) return false;
+    tabShows(stores, named(id));
+    reopening = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const named = (id: string) => ({ projectId: null, workspaceInstanceId: id });
+
+/** Said each time: the dialog told that it stays. */
+function sayEarlierWent() {
+  toast.warning("An earlier project is no longer kept.", {
+    description: "This browser had no room for it beside the open one.",
+    duration: 12_000,
+  });
+}
+
 let warnedStorageFull = false;
 
 /** Once per page load: the browser's copy stopped updating, which nothing else would show. */
@@ -512,6 +653,7 @@ export function discardLocalProject() {
     persistTimer = null;
   }
   keepNewest(LocalUserData.browser(), 0);
+  keepNewestEarlier(LocalUserData.browser(), 0);
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem("aperture-standing");
@@ -972,6 +1114,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
     loadDemo: () => {
       markProjectStarted();
+      // The demo started over takes nobody's place.
+      if (get().name !== DEMO_WORKSPACE_NAME) leaveOpenProject();
       const files = applyStackMemory({ ...DEMO_FILES }, DEMO_WORKSPACE_NAME);
       set({
         opened: get().opened + 1,
@@ -1012,6 +1156,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const paths = Object.keys(nextFiles).sort();
       if (paths.length === 0) return;
       markProjectStarted();
+      leaveOpenProject();
       useIdeUi.setState({ sidebarOpen: true });
       const preferred =
         paths.find((p) => /^(readme\.md|readme)$/i.test(p.split("/").pop() ?? "")) ??

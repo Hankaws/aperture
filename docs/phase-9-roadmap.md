@@ -151,6 +151,11 @@ the production PostgreSQL engine, or cut over DNS from this phase.
 
 ### 9.3 — Baseline-aware agent verification (P1)
 
+**Status:** the comparison below is in since
+[#855](https://github.com/Hankaws/aperture/pull/855), for complete output of
+Node's own test runner only. Other tools stay red, and the scripted benchmark
+takes as many calls as before. The next paragraph describes the code before it.
+
 The [Phase 6 findings](phase-6-agent-maturity.md) describe an existing
 failure causing an unnecessary model call in three of the four harbor-api
 jobs. Current server-side code still runs the staged version in

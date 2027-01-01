@@ -63,7 +63,13 @@ export function pullEvent(event: string | null, payload: unknown): PullEvent | n
   const headSha = pull.head.sha;
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) return null;
   if (typeof headSha !== "string" || !/^[0-9a-f]{40}$/.test(headSha)) return null;
-  if (typeof repository.id !== "number" || typeof repository.full_name !== "string") return null;
+  if (
+    typeof repository.id !== "number" ||
+    !Number.isSafeInteger(repository.id) ||
+    repository.id < 1 ||
+    typeof repository.full_name !== "string"
+  )
+    return null;
   if (!isRepoName(repository.full_name)) return null;
   return {
     repoId: repository.id,

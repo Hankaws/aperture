@@ -50,7 +50,7 @@ function buildRoot(t) {
 }
 
 test("standalone environment is fixed, rejects deployment context and checks its internal markers", () => {
-  const clean = nodeEnvironment({
+  const supplied = {
     NODE_OPTIONS: "synthetic",
     NODE_PATH: "synthetic",
     HOME: "synthetic",
@@ -59,7 +59,10 @@ test("standalone environment is fixed, rejects deployment context and checks its
     APERTURE_MODEL: "xai",
     APERTURE_SCHEDULE_SECRET: "synthetic",
     NITRO_HOST: "0.0.0.0",
-  });
+    Path: "synthetic",
+    USERPROFILE: "synthetic",
+  };
+  const clean = nodeEnvironment(supplied, "linux");
   assert.deepEqual(clean, {
     NODE_ENV: "production",
     APERTURE_MODEL: "replay",
@@ -67,7 +70,21 @@ test("standalone environment is fixed, rejects deployment context and checks its
   });
   assert.throws(() => nodeEnvironment({ DATABASE_URL: "synthetic" }), /database or deployment/);
   assert.throws(() => nodeEnvironment({ GROK_PROJECT_ID: "synthetic" }), /database or deployment/);
-  const runtime = { ...clean, [NODE_PORT_KEY]: "8081" };
+  const windows = nodeEnvironment(supplied, "win32");
+  assert.deepEqual(windows, {
+    ...clean,
+    HOMEDRIVE: "",
+    HOMEPATH: "",
+    LOGONSERVER: "",
+    PATH: "",
+    SYSTEMDRIVE: "",
+    USERDOMAIN: "",
+    USERNAME: "",
+    USERPROFILE: "",
+  });
+  const runtime = { ...nodeEnvironment(supplied), [NODE_PORT_KEY]: "8081" };
+  assert.throws(() => nodeRuntimePort({ ...runtime, PATH: "synthetic" }));
+  assert.throws(() => nodeRuntimePort({ ...runtime, USERPROFILE: "synthetic" }));
   assert.equal(nodeRuntimePort(runtime), 8081);
   assert.throws(() => nodeRuntimePort({ ...runtime, VITE_AUTH_ENABLED: "true" }));
   assert.throws(() => nodeRuntimePort({ ...runtime, HOST: "0.0.0.0" }));
@@ -234,14 +251,21 @@ test("the relocated runtime loads only the verified entry, even with URL charact
   const run = () =>
     spawnSync(process.execPath, [join(moved, "runtime.mjs")], {
       cwd: parent,
-      env: { ...nodeEnvironment({ SYSTEMROOT: process.env.SYSTEMROOT }), [NODE_PORT_KEY]: "8081" },
+      env: {
+        ...nodeEnvironment({
+          SYSTEMROOT: process.env.SYSTEMROOT,
+          WINDIR: process.env.WINDIR,
+          TEMP: process.env.TEMP,
+        }),
+        [NODE_PORT_KEY]: "8081",
+      },
       encoding: "utf8",
       timeout: 10000,
     });
   const valid = run();
   assert.equal(valid.error, undefined);
   assert.equal(valid.status, 1);
-  assert.equal(valid.stdout.trim(), "fixture loaded");
+  assert.equal(valid.stdout.trim(), "fixture loaded", valid.stderr);
   assert.match(valid.stderr, /does not expose the guarded handler/);
 
   writeFileSync(join(moved, "server", "index.mjs"), 'console.log("unexpected execution");');

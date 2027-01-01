@@ -24,8 +24,23 @@ function refuse(message) {
   throw new PortableDemoError(message);
 }
 
-export function nodeEnvironment(source) {
-  return { ...portableEnvironment(source), NODE_ENV: "production" };
+// Node 22's libuv fills absent Windows process variables from the parent
+// (deps/uv/src/win/process.c, required_vars). Explicit empty values prevent
+// inheriting its search path or profile. Keep the child's exact-key check.
+const windowsMasks = {
+  HOMEDRIVE: "",
+  HOMEPATH: "",
+  LOGONSERVER: "",
+  PATH: "",
+  SYSTEMDRIVE: "",
+  USERDOMAIN: "",
+  USERNAME: "",
+  USERPROFILE: "",
+};
+
+export function nodeEnvironment(source, platform = process.platform) {
+  const env = { ...portableEnvironment(source), NODE_ENV: "production" };
+  return platform === "win32" ? { ...env, ...windowsMasks } : env;
 }
 
 export function assertNodeEnvironment(source, marker) {

@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "id": "harbor-api",
+      "sha256": "d7eabc62e60f6fcc967899a82b682fb4dc749d27e5ef263a103f49255cae2e60"
+    },
+    {
+      "id": "notes-cli",
+      "sha256": "2244004470085e4ce0184ed99c10c3dd8b4d4d2fb0d5f83c3e48f55ea4d14ab8"
+    },
+    {
+      "id": "shop-ui",
+      "sha256": "e36f3db0884a93f85d44ab88b6c02033ef1f675b931be140fa92e5698270116a"
+    },
+    {
+      "id": "string-kit",
+      "sha256": "a3736004c09c7c3a3eef19593e7bc21c64db647a523a932e93e112661e44bae0"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "fix-pagination",
+      "fixture": "harbor-api",
+      "sha256": "d6fb99eea39c6dbf1a293f0077606c70075810d06eb7a899b9627ba2739a5744"
+    },
+    {
+      "id": "missing-task-404",
+      "fixture": "harbor-api",
+      "sha256": "b5665bd6300f79961253e27d46a2ddb5f52294f70e3ec0a81c5bf3cde15b05bc"
+    },
+    {
+      "id": "title-length",
+      "fixture": "harbor-api",
+      "sha256": "cad2eaf52f5e07af6be289cf7967928d2ba9fe939ec64187bcb4396074eabb64"
+    },
+    {
+      "id": "delete-route",
+      "fixture": "harbor-api",
+      "sha256": "ae5644f59e423b4927552d6ebbb9ff74ea53f85a95b16d9834488b428eedb838"
+    },
+    {
+      "id": "new-helper",
+      "fixture": "string-kit",
+      "sha256": "66d5a11835eb05867ce8857e6004731d4e3eeaeda14015f4faef064309991f78"
+    },
+    {
+      "id": "optional-argument",
+      "fixture": "string-kit",
+      "sha256": "8adb93a32fa5cf21526ea74ea5dc0d694eb436c6d7429dfc7199f72868b92573"
+    },
+    {
+      "id": "clear-cart",
+      "fixture": "shop-ui",
+      "sha256": "e501c5a38d24536918b20c94e0baeb9ebf3f3568c88081e264c69bc8f15458e1"
+    },
+    {
+      "id": "rename-function",
+      "fixture": "shop-ui",
+      "sha256": "0e300af06424bfeff29bb1e3316b113433b408acec7c04e85646ec88ba00ae93"
+    },
+    {
+      "id": "move-file",
+      "fixture": "shop-ui",
+      "sha256": "5ca0df3ebc0ae3042c2c0d2b80d6184f8cf14ae69c6c478501472174af8a785c"
+    },
+    {
+      "id": "dedupe-tags",
+      "fixture": "notes-cli",
+      "sha256": "d2eaad02182dfeb5ba54223a554f6aa11f82960f77af929b24fffc19a70d8241"
+    },
+    {
+      "id": "count-tags",
+      "fixture": "notes-cli",
+      "sha256": "6693dea3eb9e08635111cf999b06abb20de545c4e7c62df89504d6a6b9c7ad7a"
+    },
+    {
+      "id": "remove-legacy",
+      "fixture": "notes-cli",
+      "sha256": "9a8e6c320c1e18a06d18154cc85db5144384c9ce2f3779e966fdd4bb7a16dbde"
+    }
+  ],
+  "sha256": "9796c99fc22430fe536d858953e029ddc0a113ae5ddbe6ec1b429b6d452cab93"
+}

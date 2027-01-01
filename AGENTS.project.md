@@ -408,10 +408,14 @@ that did not run reads "not run" with the reason and never counts as a pass.
     After a failure the loop runs the script once more on the applied project,
     without any waiting edit (one run a script and turn, from the same
     allowance). Old only: `verify.preexisting`, amber, no fix prompt.
-    - Only complete TAP or spec output of a direct `node --test` script counts
-      as proof, and only when each failed assertion is the same in both runs,
-      with its place, plain values and stack. Vitest, Jest, Mocha, `tsc`, ESLint and
+    - Only the complete report of a direct `node --test`, `vitest run` or `jest`
+      script counts as proof, and only when each failed assertion is the same in
+      both runs, with its place, plain values and stack. Mocha, `tsc`, ESLint and
       cut-off output stay red, and cost no second run.
+    - Vitest 2 to 5 and Jest 29 and 30 are read in `sandbox/test-reports.ts`,
+      which refuses every line it does not know. Its tests run on real output,
+      kept in `test-reports.samples.txt`. Support for a new version starts with
+      a sample of what it prints, without a terminal and with `CI=1`.
     - So do edits outside ordinary source files (tests, config, scripts,
       `package.json`), scripts that need an approval, and a script that a
       loaded skill asks for.

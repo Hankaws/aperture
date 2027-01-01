@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -316,6 +316,31 @@ test("a test that failed before the edits costs no fix, and does not hold them b
   assert.equal(result.verify?.preexisting, true);
   assert.match(result.text, /`npm run test` was failing before these edits/);
   assert.doesNotMatch(result.text, /Not verified/);
+});
+
+test("the same holds for a project that uses Vitest", async () => {
+  const samples = readFileSync(
+    new URL("../sandbox/test-reports.samples.txt", import.meta.url),
+    "utf8",
+  );
+  const text = samples
+    .split(/^===== vitest 5\.1\.2 · basic · .+$/m)[1]!
+    .split(/^=====/m)[0]!
+    .trim();
+  const edits: number[] = [];
+  const runScript: LoopHost["runScript"] = async (...args) => {
+    edits.push(args[7]?.length ?? 0);
+    return { text, passed: false, ran: true };
+  };
+  const files = [
+    SHOP.files[0]!,
+    { path: "package.json", content: '{"scripts":{"test":"vitest run"}}' },
+  ];
+  const { result, asked } = await turn([raise], { files }, runScript);
+  assert(result.ok);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(edits, [1, 0]);
+  assert.equal(result.verify?.preexisting, true);
 });
 
 test("the agent is told which failures are its own, and the project is run without edits once", async () => {

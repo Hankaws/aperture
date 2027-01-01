@@ -1,0 +1,1791 @@
+What Vitest and Jest really printed (CI=1, no terminal, colours removed), for test-reports.test.ts.
+A heading names the version, the case and whether the report is complete evidence.
+
+===== vitest 2.1.9 · basic · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v2.1.9 /work
+
+ ✓ tests/b.test.js (1 test) 3ms
+ ❯ tests/a.test.js (4 tests | 3 failed) 10ms
+   × adds 6ms
+     → expected -1 to be 3 // Object.is equality
+   × cart > clears 1ms
+     → expected 1 to be 2 // Object.is equality
+   × cart > deep > more 1ms
+     → expected 'a' to be 'b' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4| describe('cart', () => {
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/a.test.js > cart > clears
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/a.test.js:5:39
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+      4| describe('cart', () => {
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+       |                                       ^
+      6|   test('ok', () => { expect(ok()).toBe(1); });
+      7|   describe('deep', () => { test('more', () => { expect('a').toBe('b');…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/a.test.js > cart > deep > more
+AssertionError: expected 'a' to be 'b' // Object.is equality
+
+Expected: "b"
+Received: "a"
+
+ ❯ tests/a.test.js:7:61
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+      6|   test('ok', () => { expect(ok()).toBe(1); });
+      7|   describe('deep', () => { test('more', () => { expect('a').toBe('b');…
+       |                                                             ^
+      8| });
+      9| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  3 failed | 2 passed (5)
+   Start at  14:30:52
+   Duration  293ms (transform 28ms, setup 0ms, collect 31ms, tests 12ms, environment 0ms, prepare 127ms)
+
+===== vitest 3.2.7 · basic · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v3.2.7 /work
+
+ ✓ tests/b.test.js (1 test) 2ms
+ ❯ tests/a.test.js (4 tests | 3 failed) 19ms
+   × adds 12ms
+     → expected -1 to be 3 // Object.is equality
+   × cart > clears 4ms
+     → expected 1 to be 2 // Object.is equality
+   ✓ cart > ok 0ms
+   × cart > deep > more 1ms
+     → expected 'a' to be 'b' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4| describe('cart', () => {
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/a.test.js > cart > clears
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/a.test.js:5:39
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+      4| describe('cart', () => {
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+       |                                       ^
+      6|   test('ok', () => { expect(ok()).toBe(1); });
+      7|   describe('deep', () => { test('more', () => { expect('a').toBe('b');…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/a.test.js > cart > deep > more
+AssertionError: expected 'a' to be 'b' // Object.is equality
+
+Expected: "b"
+Received: "a"
+
+ ❯ tests/a.test.js:7:61
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+      6|   test('ok', () => { expect(ok()).toBe(1); });
+      7|   describe('deep', () => { test('more', () => { expect('a').toBe('b');…
+       |                                                             ^
+      8| });
+      9| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  3 failed | 2 passed (5)
+   Start at  14:30:21
+   Duration  514ms (transform 70ms, setup 0ms, collect 28ms, tests 21ms, environment 0ms, prepare 245ms)
+
+===== vitest 4.1.12 · basic · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v4.1.12 /work
+
+ ✓ tests/b.test.js (1 test) 3ms
+ ❯ tests/a.test.js (4 tests | 3 failed) 12ms
+   × adds 8ms
+     × clears 1ms
+     ✓ ok 0ms
+       × more 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4| describe('cart', () => {
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/a.test.js > cart > clears
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/a.test.js:5:39
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+      4| describe('cart', () => {
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+       |                                       ^
+      6|   test('ok', () => { expect(ok()).toBe(1); });
+      7|   describe('deep', () => { test('more', () => { expect('a').toBe('b');…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/a.test.js > cart > deep > more
+AssertionError: expected 'a' to be 'b' // Object.is equality
+
+Expected: "b"
+Received: "a"
+
+ ❯ tests/a.test.js:7:61
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+      6|   test('ok', () => { expect(ok()).toBe(1); });
+      7|   describe('deep', () => { test('more', () => { expect('a').toBe('b');…
+       |                                                             ^
+      8| });
+      9|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  3 failed | 2 passed (5)
+   Start at  14:31:31
+   Duration  181ms (transform 46ms, setup 0ms, import 76ms, tests 15ms, environment 0ms)
+
+===== vitest 5.1.2 · basic · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ✓ tests/b.test.js (1 test) 16ms
+ ❯ tests/a.test.js (4 tests | 3 failed) 39ms
+   × adds 29ms
+   ❯ cart (3)
+     × clears 1ms
+     ✓ ok 3ms
+     ❯ deep (1)
+       × more 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4| describe('cart', () => {
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/a.test.js > cart > clears
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/a.test.js:5:39
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+      4| describe('cart', () => {
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+       |                                       ^
+      6|   test('ok', () => { expect(ok()).toBe(1); });
+      7|   describe('deep', () => { test('more', () => { expect('a').toBe('b');…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/a.test.js > cart > deep > more
+AssertionError: expected 'a' to be 'b' // Object.is equality
+
+Expected: "b"
+Received: "a"
+
+ ❯ tests/a.test.js:7:61
+      5|   test('clears', () => { expect(ok()).toBe(2); });
+      6|   test('ok', () => { expect(ok()).toBe(1); });
+      7|   describe('deep', () => { test('more', () => { expect('a').toBe('b');…
+       |                                                             ^
+      8| });
+      9|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  3 failed | 2 passed (5)
+   Start at  14:30:21
+   Duration  342ms (transform 45%, import 32%, tests 18%, worker 5%)
+
+===== vitest 5.1.2 · shared · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/a.test.js (5 tests | 5 failed) 10ms
+   × n 1 6ms
+   × n 2 1ms
+   × n 3 1ms
+   × p 1ms
+   × q 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > n 1
+ FAIL  tests/a.test.js > n 2
+ FAIL  tests/a.test.js > n 3
+AssertionError: expected 1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ 1
+
+ ❯ tests/a.test.js:3:49
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test.each([1,2,3])('n %i', () => { expect(ok()).toBe(3); });
+       |                                                 ^
+      4| const same=()=>expect(ok()).toBe(9);
+      5| test('p', same);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/a.test.js > p
+ FAIL  tests/a.test.js > q
+AssertionError: expected 1 to be 9 // Object.is equality
+
+- Expected
++ Received
+
+- 9
++ 1
+
+ ❯ same tests/a.test.js:4:29
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test.each([1,2,3])('n %i', () => { expect(ok()).toBe(3); });
+      4| const same=()=>expect(ok()).toBe(9);
+       |                             ^
+      5| test('p', same);
+      6| test('q', same);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  14:34:13
+   Duration  199ms (transform 61%, import 20%, tests 14%, worker 5%)
+
+===== vitest 5.1.2 · helper · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/a.test.js (1 test | 1 failed) 8ms
+   × uses helper 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > uses helper
+AssertionError: expected 1 to be 7 // Object.is equality
+
+- Expected
++ Received
+
+- 7
++ 1
+
+ ❯ check src/check.js:2:37
+      1| import {expect} from 'vitest';
+      2| export const check=(n)=>{ expect(n).toBe(7); };
+       |                                     ^
+      3|
+ ❯ tests/a.test.js:4:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  14:30:39
+   Duration  212ms (transform 67%, import 18%, tests 10%, worker 5%)
+
+===== vitest 5.1.2 · many · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ✓ tests/m0.test.js (1 test) 5ms
+ ❯ tests/a.test.js (1 test | 1 failed) 11ms
+   × adds 8ms
+ ❯ tests/c.test.js (1 test | 1 failed) 10ms
+   ❯ q (1)
+     × subs 9ms
+ ✓ tests/m1.test.js (1 test) 3ms
+ ✓ tests/m10.test.js (1 test) 4ms
+ ✓ tests/m11.test.js (1 test) 4ms
+ ✓ tests/m12.test.js (1 test) 5ms
+ ✓ tests/m13.test.js (1 test) 4ms
+ ✓ tests/m14.test.js (1 test) 3ms
+ ✓ tests/m15.test.js (1 test) 3ms
+ ✓ tests/m17.test.js (1 test) 3ms
+ ✓ tests/m16.test.js (1 test) 3ms
+ ✓ tests/m18.test.js (1 test) 4ms
+ ✓ tests/m19.test.js (1 test) 3ms
+ ✓ tests/m2.test.js (1 test) 3ms
+ ✓ tests/m20.test.js (1 test) 3ms
+ ✓ tests/m21.test.js (1 test) 7ms
+ ✓ tests/m4.test.js (1 test) 3ms
+ ✓ tests/m3.test.js (1 test) 12ms
+ ✓ tests/m5.test.js (1 test) 3ms
+ ✓ tests/m7.test.js (1 test) 3ms
+ ✓ tests/m6.test.js (1 test) 7ms
+ ✓ tests/m8.test.js (1 test) 6ms
+ ✓ tests/m9.test.js (1 test) 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/c.test.js > q > subs
+AssertionError: expected 1 to deeply equal 5
+
+- Expected
++ Received
+
+- 5
++ 1
+
+ ❯ tests/c.test.js:3:57
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| describe('q', () => { test('subs', () => { expect(ok()).toEqual(5); })…
+       |                                                         ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 22 passed (24)
+      Tests  2 failed | 22 passed (24)
+   Start at  14:30:40
+   Duration  1.58s (transform 43%, import 35%, tests 12%, worker 9%)
+
+    Isolate  24 workers spawned · ~135ms startup each (spawn + environment, per file)
+             at least ~947ms faster with isolate: false — reuses workers across files instead of one per file
+
+===== jest 29.7.0 · basic · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+PASS tests/b.test.js
+FAIL tests/a.test.js
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 | describe('cart', () => {
+      4 |   test('clears', () => { expect(ok()).toBe(2); });
+      5 |   test('ok', () => { expect(ok()).toBe(1); });
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+  ● cart › clears
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+      3 | describe('cart', () => {
+    > 4 |   test('clears', () => { expect(ok()).toBe(2); });
+        |                                       ^
+      5 |   test('ok', () => { expect(ok()).toBe(1); });
+      6 |   describe('deep', () => { test('more', () => { expect('a').toBe('b'); }); });
+      7 | });
+
+      at Object.toBe (tests/a.test.js:4:39)
+
+  ● cart › deep › more
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      4 |   test('clears', () => { expect(ok()).toBe(2); });
+      5 |   test('ok', () => { expect(ok()).toBe(1); });
+    > 6 |   describe('deep', () => { test('more', () => { expect('a').toBe('b'); }); });
+        |                                                             ^
+      7 | });
+      8 |
+
+      at Object.toBe (tests/a.test.js:6:61)
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       3 failed, 2 passed, 5 total
+Snapshots:   0 total
+Time:        0.738 s
+Ran all test suites.
+
+===== jest 30.5.2 · basic · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+PASS tests/b.test.js
+FAIL tests/a.test.js
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 | describe('cart', () => {
+      4 |   test('clears', () => { expect(ok()).toBe(2); });
+      5 |   test('ok', () => { expect(ok()).toBe(1); });
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+  ● cart › clears
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+      3 | describe('cart', () => {
+    > 4 |   test('clears', () => { expect(ok()).toBe(2); });
+        |                                       ^
+      5 |   test('ok', () => { expect(ok()).toBe(1); });
+      6 |   describe('deep', () => { test('more', () => { expect('a').toBe('b'); }); });
+      7 | });
+
+      at Object.toBe (tests/a.test.js:4:39)
+
+  ● cart › deep › more
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      4 |   test('clears', () => { expect(ok()).toBe(2); });
+      5 |   test('ok', () => { expect(ok()).toBe(1); });
+    > 6 |   describe('deep', () => { test('more', () => { expect('a').toBe('b'); }); });
+        |                                                             ^
+      7 | });
+      8 |
+
+      at Object.toBe (tests/a.test.js:6:61)
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       3 failed, 2 passed, 5 total
+Snapshots:   0 total
+Time:        0.805 s
+Ran all test suites.
+
+===== jest 30.5.2 · single · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/a.test.js
+  ✕ adds (4 ms)
+  cart
+    ✕ clears (1 ms)
+    ✓ ok
+
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 | describe('cart', () => {
+      4 |   test('clears', () => { expect(ok()).toBe(2); });
+      5 |   test('ok', () => { expect(ok()).toBe(1); });
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+  ● cart › clears
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+      3 | describe('cart', () => {
+    > 4 |   test('clears', () => { expect(ok()).toBe(2); });
+        |                                       ^
+      5 |   test('ok', () => { expect(ok()).toBe(1); });
+      6 | });
+      7 |
+
+      at Object.toBe (tests/a.test.js:4:39)
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 1 passed, 3 total
+Snapshots:   0 total
+Time:        0.418 s
+Ran all test suites.
+
+===== jest 30.5.2 · verbose · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/c.test.js
+  ✕ subs (12 ms)
+
+  ● subs
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: 5
+    Received: 1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('subs', () => { expect(ok()).toEqual(5); });
+        |                                   ^
+      3 |
+
+      at Object.toEqual (tests/c.test.js:2:35)
+
+PASS tests/b.test.js
+  ✓ fine (4 ms)
+
+FAIL tests/a.test.js
+  ✕ adds (5 ms)
+
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 |
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+Test Suites: 2 failed, 1 passed, 3 total
+Tests:       2 failed, 1 passed, 3 total
+Snapshots:   0 total
+Time:        0.678 s
+Ran all test suites.
+
+===== jest 30.5.2 · many · evidence =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+PASS tests/m9.test.js
+PASS tests/m8.test.js
+FAIL tests/a.test.js
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 |
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+PASS tests/m7.test.js
+FAIL tests/c.test.js
+  ● q › subs
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: 5
+    Received: 1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | describe('q', () => { test('subs', () => { expect(ok()).toEqual(5); }); });
+        |                                                         ^
+      3 |
+
+      at Object.toEqual (tests/c.test.js:2:57)
+
+PASS tests/m5.test.js
+PASS tests/m6.test.js
+PASS tests/m4.test.js
+PASS tests/m3.test.js
+PASS tests/m13.test.js
+PASS tests/m20.test.js
+PASS tests/m21.test.js
+PASS tests/m19.test.js
+PASS tests/m2.test.js
+PASS tests/m18.test.js
+PASS tests/m17.test.js
+PASS tests/m16.test.js
+PASS tests/m15.test.js
+PASS tests/m14.test.js
+PASS tests/m11.test.js
+PASS tests/m12.test.js
+PASS tests/m10.test.js
+PASS tests/m1.test.js
+PASS tests/m0.test.js
+
+Summary of all failing tests
+FAIL tests/a.test.js
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 |
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+FAIL tests/c.test.js
+  ● q › subs
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: 5
+    Received: 1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | describe('q', () => { test('subs', () => { expect(ok()).toEqual(5); }); });
+        |                                                         ^
+      3 |
+
+      at Object.toEqual (tests/c.test.js:2:57)
+
+
+Test Suites: 2 failed, 22 passed, 24 total
+Tests:       2 failed, 22 passed, 24 total
+Snapshots:   0 total
+Time:        0.843 s
+Ran all test suites.
+
+===== vitest 5.1.2 · serial-bail · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/c.test.js (2 tests | 1 failed) 9ms
+   × c1 6ms
+   · c2
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/c.test.js > c1
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/c.test.js:2:30
+      1| import {test,expect} from 'vitest';
+      2| test('c1', () => { expect(1).toBe(2); });
+       |                              ^
+      3| test('c2', () => { expect(1).toBe(2); });
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (4)
+      Tests  1 failed (2)
+   Start at  14:33:32
+   Duration  184ms (transform 50%, import 27%, tests 16%, worker 7%)
+
+===== vitest 5.1.2 · retry · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ✓ tests/b.test.js (1 test) 7ms
+ ❯ tests/a.test.js (1 test | 1 failed) 20ms
+   × adds 18ms (retry x2)
+ ❯ tests/c.test.js (1 test | 1 failed) 21ms
+   × subs 19ms (retry x2)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds (initial run, 1st retry, 2nd retry)
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/c.test.js > subs (initial run, 1st retry, 2nd retry)
+AssertionError: expected 1 to deeply equal 5
+
+- Expected
++ Received
+
+- 5
++ 1
+
+ ❯ tests/c.test.js:3:35
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('subs', () => { expect(ok()).toEqual(5); });
+       |                                   ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  2 failed | 1 passed (3)
+   Start at  14:30:46
+   Duration  531ms (transform 58%, import 22%, tests 12%, worker 7%)
+
+===== vitest 5.1.2 · coverage · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+      Coverage enabled with v8
+
+ ✓ tests/b.test.js (1 test) 4ms
+ ❯ tests/c.test.js (1 test | 1 failed) 19ms
+   × subs 18ms
+ ❯ tests/a.test.js (1 test | 1 failed) 18ms
+   × adds 17ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/c.test.js > subs
+AssertionError: expected 1 to deeply equal 5
+
+- Expected
++ Received
+
+- 5
++ 1
+
+ ❯ tests/c.test.js:3:35
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('subs', () => { expect(ok()).toEqual(5); });
+       |                                   ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  2 failed | 1 passed (3)
+   Start at  14:30:47
+   Duration  753ms (transform 44%, import 24%, worker 23%, tests 9%)
+
+===== vitest 5.1.2 · log · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ✓ tests/b.test.js (1 test) 3ms
+stdout | tests/a.test.js > adds
+hi
+
+stderr | tests/a.test.js > adds
+he
+
+ ❯ tests/a.test.js (1 test | 1 failed) 10ms
+   × adds 9ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/a.test.js:3:72
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { console.log('hi'); console.error('he'); expect(1)…
+       |                                                                        ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  14:30:35
+   Duration  193ms (transform 59%, import 22%, tests 11%, worker 7%)
+
+===== vitest 5.1.2 · skip · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/a.test.js (3 tests | 1 failed | 1 skipped | 1 todo) 9ms
+   × adds 8ms
+   ↓ s
+   □ t
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4| test.skip('s', () => {});
+      5| test.todo('t');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped | 1 todo (3)
+   Start at  14:30:35
+   Duration  256ms (transform 68%, import 17%, tests 11%, worker 4%)
+
+===== vitest 5.1.2 · unhandled · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/a.test.js (2 tests | 1 failed) 50ms
+   × adds 17ms
+   ✓ leaks 31ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/a.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4| test('leaks', () => { setTimeout(() => { throw new Error('late'); }, 0…
+      5|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯⎯ Uncaught Exception ⎯⎯⎯⎯⎯
+Error: late
+ ❯ Timeout._onTimeout tests/a.test.js:4:48
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+      4| test('leaks', () => { setTimeout(() => { throw new Error('late'); }, 0…
+       |                                                ^
+      5|
+ ❯ listOnTimeout node:internal/timers:585:17
+ ❯ process.processTimers node:internal/timers:521:7
+
+This error originated in "tests/a.test.js" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The last test to run before this error was "leaks". This means either:
+- the error was thrown while Vitest was running this test, or
+- the error was thrown after the test completed, and this was the most recent test at that point.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+     Errors  1 error
+   Start at  14:30:36
+   Duration  270ms (transform 51%, tests 35%, import 12%, worker 2%)
+
+===== vitest 5.1.2 · thrown · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/a.test.js (1 test | 1 failed) 5ms
+   × boom 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > boom
+TypeError: no
+ ❯ boom src/math.js:3:31
+      1| export const add=(a,b)=>a-b;
+      2| export const ok=()=>1;
+      3| export const boom=()=>{ throw new TypeError('no'); };
+       |                               ^
+      4|
+ ❯ tests/a.test.js:3:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  14:30:26
+   Duration  195ms (transform 72%, import 16%, tests 7%, worker 5%)
+
+===== vitest 5.1.2 · timeout · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/a.test.js (1 test | 1 failed) 56ms
+   × slow 54ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > slow
+TestTimeoutError: Test timed out in 50ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ tests/a.test.js:3:1
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('slow', async () => { await new Promise(() => {}); }, 50);
+       | ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  14:30:27
+   Duration  269ms (tests 47%, transform 39%, import 10%, worker 3%)
+
+===== vitest 5.1.2 · objects · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/a.test.js (1 test | 1 failed) 11ms
+   × obj 9ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > obj
+AssertionError: expected { a: 1, b: { c: [ 1, 2 ] } } to deeply equal { a: 2, b: { c: [ 1, 3 ] } }
+
+- Expected
++ Received
+
+  {
+-   "a": 2,
++   "a": 1,
+    "b": {
+      "c": [
+        1,
+-       3,
++       2,
+      ],
+    },
+  }
+
+ ❯ tests/a.test.js:3:47
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('obj', () => { expect({a:1,b:{c:[1,2]}}).toEqual({a:2,b:{c:[1,3]}…
+       |                                               ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  14:30:25
+   Duration  225ms (transform 68%, import 15%, tests 13%, worker 4%)
+
+===== vitest 5.1.2 · suite · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/b.test.js (1 test | 1 failed) 7ms
+   × adds 6ms
+ ❯ tests/a.test.js (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js [ tests/a.test.js ]
+Error: Cannot find module './missing.js' imported from /work/tests/a.test.js
+ ❯ tests/a.test.js:3:1
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| import x from './missing.js';
+       | ^
+      4| test('fine', () => { expect(ok()).toBe(1); });
+      5|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/b.test.js > adds
+AssertionError: expected -1 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ -1
+
+ ❯ tests/b.test.js:3:40
+      1| import {test,expect,describe,vi} from 'vitest';
+      2| import {add,ok,boom} from '../src/math.js';
+      3| test('adds', () => { expect(add(1, 2)).toBe(3); });
+       |                                        ^
+      4|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  1 failed (1)
+   Start at  14:30:34
+   Duration  182ms (transform 57%, import 17%, worker 13%, tests 12%, environment 1%)
+
+===== vitest 5.1.2 · hook · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> vitest run
+
+
+ RUN  v5.1.2 /work
+
+ ❯ tests/a.test.js (1 test | 1 failed) 9ms
+   ❯ h (1)
+     × x 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/a.test.js > h > x
+AssertionError: expected 3 to be 4 // Object.is equality
+
+- Expected
++ Received
+
+- 4
++ 3
+
+ ❯ tests/a.test.js:4:92
+      2| import {add,ok,boom} from '../src/math.js';
+      3| import {beforeAll,afterEach} from 'vitest';
+      4| describe('h', () => { afterEach(() => { expect(1).toBe(2); }); test('x…
+       |                                                                                            ^
+      5|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/a.test.js > h > x
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ tests/a.test.js:4:51
+      2| import {add,ok,boom} from '../src/math.js';
+      3| import {beforeAll,afterEach} from 'vitest';
+      4| describe('h', () => { afterEach(() => { expect(1).toBe(2); }); test('x…
+       |                                                   ^
+      5|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  14:30:38
+   Duration  184ms (transform 68%, import 14%, tests 13%, worker 5%)
+
+===== jest 30.5.2 · serial-bail · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/d.test.js
+  ● d1
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+    > 1 | test('d1', () => { expect(1).toBe(2); });
+        |                              ^
+      2 | test('d2', () => { expect(1).toBe(2); });
+      3 |
+
+      at Object.toBe (tests/d.test.js:1:30)
+
+  ● d2
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      1 | test('d1', () => { expect(1).toBe(2); });
+    > 2 | test('d2', () => { expect(1).toBe(2); });
+        |                              ^
+      3 |
+
+      at Object.toBe (tests/d.test.js:2:30)
+
+Test Suites: 1 failed, 1 of 4 total
+Tests:       2 failed, 2 total
+Snapshots:   0 total
+Time:        0.279 s
+Ran all test suites.
+
+===== jest 30.5.2 · coverage · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+PASS tests/b.test.js
+FAIL tests/c.test.js
+  ● subs
+
+    expect(received).toEqual(expected) // deep equality
+
+    Expected: 5
+    Received: 1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('subs', () => { expect(ok()).toEqual(5); });
+        |                                   ^
+      3 |
+
+      at Object.toEqual (tests/c.test.js:2:35)
+
+FAIL tests/a.test.js
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 |
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+----------|---------|----------|---------|---------|-------------------
+File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+----------|---------|----------|---------|---------|-------------------
+All files |   83.33 |      100 |   66.66 |     100 |                   
+ math.js  |   83.33 |      100 |   66.66 |     100 |                   
+----------|---------|----------|---------|---------|-------------------
+Test Suites: 2 failed, 1 passed, 3 total
+Tests:       2 failed, 1 passed, 3 total
+Snapshots:   0 total
+Time:        0.573 s
+Ran all test suites.
+
+===== jest 30.5.2 · log · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+PASS tests/b.test.js
+FAIL tests/a.test.js
+  ● Console
+
+    console.log
+      hi
+
+      at Object.log (tests/a.test.js:2:30)
+
+    console.error
+      he
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { console.log('hi'); console.error('he'); expect(1).toBe(2); });
+        |                                                 ^
+      3 |
+
+      at Object.error (tests/a.test.js:2:49)
+
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { console.log('hi'); console.error('he'); expect(1).toBe(2); });
+        |                                                                        ^
+      3 |
+
+      at Object.toBe (tests/a.test.js:2:72)
+
+Test Suites: 1 failed, 1 passed, 2 total
+Tests:       1 failed, 1 passed, 2 total
+Snapshots:   0 total
+Time:        0.584 s
+Ran all test suites.
+
+===== jest 30.5.2 · skip · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/a.test.js
+  ✕ adds (4 ms)
+  ○ skipped s
+  ✎ todo t
+
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 | test.skip('s', () => {});
+      4 | test.todo('t');
+      5 |
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 skipped, 1 todo, 3 total
+Snapshots:   0 total
+Time:        0.376 s
+Ran all test suites.
+
+===== jest 30.5.2 · unhandled · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/a.test.js
+  ✕ adds (8 ms)
+  ✕ leaks (30 ms)
+
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 | test('leaks', () => { setTimeout(() => { throw new Error('late'); }, 0); return new Promise((r) => setTimeout(r, 30)); });
+      4 |
+
+      at Object.toBe (tests/a.test.js:2:40)
+
+  ● leaks
+
+    late
+
+      1 | const {add,ok,boom}=require('../src/math');
+      2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+    > 3 | test('leaks', () => { setTimeout(() => { throw new Error('late'); }, 0); return new Promise((r) => setTimeout(r, 30)); });
+        |                                                ^
+      4 |
+
+      at Timeout._onTimeout (tests/a.test.js:3:48)
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 2 total
+Snapshots:   0 total
+Time:        0.434 s
+Ran all test suites.
+
+===== jest 30.5.2 · thrown · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/a.test.js
+  ✕ boom (2 ms)
+
+  ● boom
+
+    TypeError: no
+
+      1 | exports.add=(a,b)=>a-b;
+      2 | exports.ok=()=>1;
+    > 3 | exports.boom=()=>{ throw new TypeError('no'); };
+        |                          ^
+      4 |
+
+      at exports.boom (src/math.js:3:26)
+      at Object.boom (tests/a.test.js:2:22)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        0.291 s
+Ran all test suites.
+
+===== jest 30.5.2 · timeout · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/a.test.js
+  ✕ slow (52 ms)
+
+  ● slow
+
+    thrown: "Exceeded timeout of 50 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout."
+
+      at _getError (../node_modules/jest-circus/build/jestAdapterInit.js:1985:12)
+          at Array.map (<anonymous>)
+
+    Cause:
+        thrown: "Exceeded timeout of 50 ms for a test.
+        Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout."
+
+          1 | const {add,ok,boom}=require('../src/math');
+        > 2 | test('slow', async () => { await new Promise(() => {}); }, 50);
+            | ^
+          3 |
+
+          at Object.test (tests/a.test.js:2:1)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        0.342 s
+Ran all test suites.
+
+===== jest 30.5.2 · objects · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/a.test.js
+  ✕ obj (5 ms)
+
+  ● obj
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 2
+    + Received  + 2
+
+      Object {
+    -   "a": 2,
+    +   "a": 1,
+        "b": Object {
+          "c": Array [
+            1,
+    -       3,
+    +       2,
+          ],
+        },
+      }
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('obj', () => { expect({a:1,b:{c:[1,2]}}).toEqual({a:2,b:{c:[1,3]}}); });
+        |                                               ^
+      3 |
+
+      at Object.toEqual (tests/a.test.js:2:47)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        0.295 s
+Ran all test suites.
+
+===== jest 30.5.2 · suite · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/a.test.js
+  ● Test suite failed to run
+
+    Cannot find module './missing' from 'tests/a.test.js'
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | require('./missing');
+        | ^
+      3 | test('fine', () => { expect(ok()).toBe(1); });
+      4 |
+
+      at Resolver._throwModNotFoundError (../node_modules/jest-resolve/build/index.js:1031:11)
+      at Object.require (tests/a.test.js:2:1)
+
+FAIL tests/b.test.js
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: -1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | test('adds', () => { expect(add(1, 2)).toBe(3); });
+        |                                        ^
+      3 |
+
+      at Object.toBe (tests/b.test.js:2:40)
+
+Test Suites: 2 failed, 2 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        0.627 s
+Ran all test suites.
+
+===== jest 30.5.2 · hook · refused =====
+Run failed at "test" with exit code 1.
+
+
+> test
+> jest
+
+FAIL tests/a.test.js
+  h
+    ✕ x (6 ms)
+
+  ● h › x
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 4
+    Received: 3
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | describe('h', () => { afterEach(() => { expect(1).toBe(2); }); test('x', () => { expect(3).toBe(4); }); });
+        |                                                                                            ^
+      3 |
+
+      at Object.toBe (tests/a.test.js:2:92)
+
+  ● h › x
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      1 | const {add,ok,boom}=require('../src/math');
+    > 2 | describe('h', () => { afterEach(() => { expect(1).toBe(2); }); test('x', () => { expect(3).toBe(4); }); });
+        |                                                   ^
+      3 |
+
+      at Object.toBe (tests/a.test.js:2:51)
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 total
+Snapshots:   0 total
+Time:        0.338 s
+Ran all test suites.

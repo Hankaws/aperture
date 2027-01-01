@@ -270,3 +270,149 @@ test("the report exposes hashes and public IDs only, not task or grader text", (
   assert.ok(report.tasks.every(({ sha256 }) => /^[0-9a-f]{64}$/.test(sha256)));
   assert.ok(report.fixtures.every(({ sha256 }) => /^[0-9a-f]{64}$/.test(sha256)));
 });
+
+const shapeErrors = new Set([
+  "The evaluation corpus needs plain data objects.",
+  "The evaluation corpus needs plain data fields.",
+  "The evaluation corpus needs dense arrays.",
+  "The evaluation corpus needs text strings.",
+  "The evaluation corpus needs canonical relative file paths.",
+  "The evaluation corpus must include tasks and fixtures.",
+  "Evaluation task IDs must be unique, nonempty kebab-case names.",
+  "Evaluation fixture IDs must be nonempty kebab-case names.",
+  "An evaluation task references an unknown fixture.",
+  "Held-out files must be nonempty and not collide with project or answer paths.",
+]);
+const isShapeError = (error: unknown) => error instanceof Error && shapeErrors.has(error.message);
+
+test("malformed required fields and map text are refused rather than coerced or omitted", () => {
+  const { task, fixtures } = sample();
+  type Inputs = Parameters<typeof corpusManifest>;
+  const rejected = (tasks: unknown, maps: unknown, label: string) =>
+    assert.throws(() => corpusManifest(tasks as Inputs[0], maps as Inputs[1]), isShapeError, label);
+  const sparse = new Array<unknown>(1);
+  for (const tasks of [undefined, null, {}, "", sparse, [undefined], [null], [1]]) {
+    rejected(tasks, fixtures, "malformed task array or task");
+  }
+  for (const maps of [undefined, null, [], 1, new Map()]) {
+    rejected([task], maps, "malformed fixture map");
+  }
+  for (const value of [undefined, null, [], 1, new Map()]) {
+    rejected([task], { ...fixtures, "harbor-api": value }, "malformed fixture files");
+  }
+  for (const key of ["id", "fixture", "ask", "accept", "solution", "wrong"] as const) {
+    const missing: Record<string, unknown> = { ...task };
+    delete missing[key];
+    rejected([missing], fixtures, `missing ${key}`);
+    for (const value of [undefined, null, 1, true, {}, Object("sample")]) {
+      rejected([{ ...task, [key]: value }], fixtures, `malformed ${key}`);
+    }
+  }
+  for (const value of [undefined, null, 0, false, {}, []]) {
+    rejected(
+      [task],
+      { ...fixtures, "harbor-api": { ...fixtures["harbor-api"], "a.ts": value } },
+      "malformed fixture text",
+    );
+    rejected(
+      [{ ...task, accept: { ...task.accept, "tests/a.test.ts": value } }],
+      fixtures,
+      "malformed held-out text",
+    );
+  }
+  rejected([{ ...task, accept: [] }], fixtures, "array instead of held-out map");
+});
+
+test("edit and removal arrays reject holes, missing fields and non-string values", () => {
+  const { task, fixtures } = sample();
+  type Inputs = Parameters<typeof corpusManifest>;
+  const rejected = (value: unknown, label: string) =>
+    assert.throws(() => corpusManifest([value] as Inputs[0], fixtures), isShapeError, label);
+  const sparse = new Array<unknown>(1);
+  const edit = task.solution.edits[0]!;
+  const malformedEdits: unknown[] = [
+    undefined,
+    null,
+    false,
+    {},
+    "not an array",
+    sparse,
+    [undefined],
+    [null],
+    [0],
+    [{}],
+  ];
+  for (const key of ["path", "search", "replace"] as const) {
+    const missing: Record<string, unknown> = { ...edit };
+    delete missing[key];
+    malformedEdits.push([missing]);
+    for (const invalid of [undefined, null, 0, true, {}, []])
+      malformedEdits.push([{ ...edit, [key]: invalid }]);
+  }
+  for (const edits of malformedEdits) {
+    rejected({ ...task, solution: { ...task.solution, edits } }, "malformed solution edits");
+    rejected({ ...task, wrong: edits }, "malformed wrong edits");
+  }
+  for (const paths of [
+    null,
+    false,
+    {},
+    "not an array",
+    sparse,
+    [undefined],
+    [null],
+    [0],
+    [true],
+    [{}],
+    ["../escape"],
+  ]) {
+    rejected({ ...task, removed: paths }, "malformed required removals");
+    rejected(
+      { ...task, solution: { ...task.solution, remove: paths } },
+      "malformed answer removals",
+    );
+  }
+  const absent: AgentTask = { ...task, solution: { edits: task.solution.edits } };
+  delete absent.removed;
+  const explicitlyAbsent = {
+    ...absent,
+    removed: undefined,
+    solution: { ...absent.solution, remove: undefined },
+  };
+  assert.deepEqual(
+    corpusManifest([explicitlyAbsent], fixtures),
+    corpusManifest([absent], fixtures),
+  );
+  // Empty strings are legitimate text, and empty arrays are different from absent optional arrays.
+  const valid: AgentTask = {
+    ...task,
+    ask: "",
+    accept: { "tests/empty.test.ts": "" },
+    removed: [],
+    solution: { edits: [{ path: "a.ts", search: "", replace: "" }], remove: [] },
+    wrong: [],
+  };
+  assert.doesNotThrow(() => corpusManifest([valid], fixtures));
+});
+
+test("accessors in required data and arrays are refused without evaluating them", () => {
+  const { task, fixtures } = sample();
+  let reads = 0;
+  const read = () => {
+    reads++;
+    throw new Error("must not evaluate or print this");
+  };
+  const withAccessor = { ...task };
+  Object.defineProperty(withAccessor, "ask", { get: read, enumerable: true });
+  assert.throws(() => corpusManifest([withAccessor], fixtures), /plain data fields/);
+  const file = { ...task.accept };
+  Object.defineProperty(file, "tests/a.test.ts", { get: read, enumerable: true });
+  assert.throws(() => corpusManifest([{ ...task, accept: file }], fixtures), /plain data fields/);
+  const edits = [...task.solution.edits];
+  Object.defineProperty(edits, "0", { get: read, enumerable: true });
+  assert.throws(
+    () => corpusManifest([{ ...task, solution: { ...task.solution, edits } }], fixtures),
+    /dense arrays/,
+  );
+  assert.equal(reads, 0);
+});

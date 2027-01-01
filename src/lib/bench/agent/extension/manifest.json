@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "suite": "invariants-v1",
+  "fixtures": [
+    {
+      "id": "job-transitions",
+      "sha256": "39e93f1f3aede0f59ce847b15a1c07f89b890d64ae37c05d3d011f4d971ac16f"
+    },
+    {
+      "id": "stock-reservations",
+      "sha256": "0136043c71e8670ff26171f4d100d17605a64b91ea1c1edb846d649204ae26c5"
+    },
+    {
+      "id": "tenant-documents",
+      "sha256": "3a2852b71245ac8c1ffa1368d6781d1e792efd81c9780093b74aec2b835609fd"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "tenant-document-isolation",
+      "fixture": "tenant-documents",
+      "sha256": "fa4c82ae2bfa2fffc52ca8655bbff0013614d36f9c550a195d983c710a3c06d7"
+    },
+    {
+      "id": "idempotent-stock-reservation",
+      "fixture": "stock-reservations",
+      "sha256": "3c9a4a66aef2c9c9a615e02c617410b75cceacfa89813aa7abe86bd71becbfca"
+    },
+    {
+      "id": "atomic-job-transition-batch",
+      "fixture": "job-transitions",
+      "sha256": "c86dd140a79a5f8b3cc8558e4a8cd8f933d10aa1ce1dd440df97470a18fc66c5"
+    }
+  ],
+  "sha256": "9f622ee86b470110a163e076c3bb6372d94dda21fb2a67f109594bc3b7539a89"
+}

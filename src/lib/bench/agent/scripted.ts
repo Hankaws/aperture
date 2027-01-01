@@ -202,6 +202,11 @@ const tokens = (value: unknown) =>
 export function scriptedModel(id: string): Model {
   const script = SCRIPTS[id];
   if (!script) throw new Error(`No script for ${id}.`);
+  return scriptedSteps(script);
+}
+
+/** Reuse the deterministic scripted transport (not a provider) for a separate suite. */
+export function scriptedSteps(script: Script): Model {
   const at = { plan: 0, build: 0 };
   return async (_cfg, messages, _useTools, _signal, tools) => {
     const phase = tools?.some((tool) => tool.function.name === "propose_edit") ? "build" : "plan";

@@ -68,8 +68,23 @@ export async function runTask(
   cfg: CompletionCfg,
   model: Model,
 ): Promise<TaskResult> {
+  return runFixtureTask(root, task, cfg, model, FIXTURES[task.fixture], (after) =>
+    grade(root, task, after),
+  );
+}
+
+/** The same bounded agent loop for an independently versioned fixture and grader.
+ * The original runTask keeps its existing inputs and original grader. */
+export async function runFixtureTask(
+  root: string,
+  task: Pick<AgentTask, "id" | "ask">,
+  cfg: CompletionCfg,
+  model: Model,
+  fixture: Readonly<Record<string, string>>,
+  judge: (after: Record<string, string>) => Promise<string[]>,
+): Promise<TaskResult> {
   const started = Date.now();
-  const before: Record<string, string> = { ...FIXTURES[task.fixture] };
+  const before: Record<string, string> = { ...fixture };
   const budget = new Budget(Infinity);
   let edited = 0;
   // A turn that has staged edits can end well without its next call, so remember our limit.
@@ -117,7 +132,7 @@ export async function runTask(
       if (edit.deleted) delete after[edit.path];
       else after[edit.path] = edit.newText;
     }
-  const why = out.ok ? await grade(root, task, after) : [out.error];
+  const why = out.ok ? await judge(after) : [out.error];
   if (stopped && !why.includes(stopped)) why.unshift(stopped);
   return {
     id: task.id,

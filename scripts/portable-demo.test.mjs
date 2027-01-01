@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -190,35 +190,51 @@ test("all development-mode dotenv paths are rejected by existence, not contents"
   assert.throws(() => rejectDotenv(root), /without local dotenv configuration/);
 });
 
-test("a dangling dotenv symlink is not treated as absent", (t) => {
+test("a dangling dotenv link or unavailable-link directory is not treated as absent", (t) => {
   const root = disposableRoot(t);
-  try {
-    symlinkSync(join(root, "not-present"), join(root, ".env.local"), "file");
-  } catch (error) {
-    if (["EPERM", "EACCES", "ENOSYS"].includes(error.code)) {
-      t.skip("Creating symlinks is not available on this runner.");
-      return;
+  const path = join(root, ".env.local");
+  const target = join(root, "not-present");
+  if (process.platform === "win32") {
+    // Windows junctions do not require the file-symlink privilege. Remove the
+    // target to exercise a dangling junction; where the capability is denied,
+    // still exercise real non-regular metadata and the same refusal.
+    mkdirSync(target);
+    let hasJunction = true;
+    try {
+      symlinkSync(target, path, "junction");
+    } catch (error) {
+      if (!["EPERM", "EACCES", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"].includes(error.code)) {
+        throw error;
+      }
+      hasJunction = false;
+      mkdirSync(path);
     }
-    throw error;
+    rmSync(target, { recursive: true });
+    const metadata = lstatSync(path);
+    if (hasJunction) assert.ok(metadata.isSymbolicLink());
+    else assert.ok(metadata.isDirectory());
+  } else {
+    // On POSIX the actual dangling symlink is required; creation errors fail.
+    symlinkSync(target, path, "file");
+    assert.ok(lstatSync(path).isSymbolicLink());
   }
   assert.throws(() => rejectDotenv(root), /without local dotenv configuration/);
 });
 
-test(
-  "a dotenv FIFO is rejected without opening and blocking on it",
-  { skip: process.platform === "win32" },
-  (t) => {
-    const root = disposableRoot(t);
-    const made = spawnSync("mkfifo", [join(root, ".env.development")], {
-      shell: false,
-      timeout: 5_000,
-    });
-    if (made.error?.code === "ENOENT") {
-      t.skip("mkfifo is unavailable on this runner.");
-      return;
-    }
+test("a dotenv FIFO or Windows non-regular substitute is rejected without opening it", (t) => {
+  const root = disposableRoot(t);
+  const path = join(root, ".env.development");
+  if (process.platform === "win32") {
+    // Windows does not provide a POSIX filesystem FIFO. A real directory is
+    // non-regular metadata at this path and must still be refused.
+    mkdirSync(path);
+    assert.ok(lstatSync(path).isDirectory());
+  } else {
+    // On POSIX the actual FIFO is required; missing mkfifo or an error fails.
+    const made = spawnSync("mkfifo", [path], { shell: false, timeout: 5_000 });
     assert.equal(made.error, undefined);
     assert.equal(made.status, 0);
-    assert.throws(() => rejectDotenv(root), /without local dotenv configuration/);
-  },
-);
+    assert.ok(lstatSync(path).isFIFO());
+  }
+  assert.throws(() => rejectDotenv(root), /without local dotenv configuration/);
+});

@@ -31,6 +31,15 @@ import {
   type Finding,
 } from "../src/lib/release-verify.ts";
 import { GH_MAX_BUFFER, GhRefused, ghRead, type GhRun } from "../src/lib/release-publish.ts";
+import {
+  readStrictMetadata,
+  releaseMetadata,
+  withdrawnTagRefs,
+  withdrawnVersion,
+  withdrawnTarget,
+  strictTagCommit,
+  validReleaseVersion,
+} from "../src/lib/release-withdrawal.ts";
 import { ACTIONS, APERTURE, bundleInputs, root } from "./release-actions.ts";
 import { pageProblem, siteHealth, siteUrl } from "./site-health.ts";
 
@@ -54,8 +63,13 @@ function signedInGh(): GhRun | null {
 }
 const viaGh = signedInGh();
 
-async function gh<T>(path: string): Promise<T | null> {
+async function gh<T>(path: string, strict = false): Promise<T | null> {
   if (viaGh) {
+    if (strict)
+      return (await readStrictMetadata(
+        (p) => viaGh(["api", p], { maxBuffer: GH_MAX_BUFFER }),
+        path,
+      )) as T | null;
     try {
       return ghRead<T>(viaGh, path);
     } catch (error) {
@@ -69,9 +83,11 @@ async function gh<T>(path: string): Promise<T | null> {
   };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const res = await fetch(`https://api.github.com/${path}`, { headers });
-  if (res.status === 404 || res.status === 422) return null;
+  if (res.status === 404 || (!strict && res.status === 422)) return null;
   if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}`);
-  return (await res.json()) as T;
+  const value: unknown = await res.json();
+  if (strict && value === null) throw new Error(`GitHub returned null metadata for ${path}.`);
+  return value as T;
 }
 
 /** The commit a tag is on, through an annotated tag object if there is one. */
@@ -94,28 +110,51 @@ async function appFindings(): Promise<{
   const changelog = parseChangelog(readFileSync(`${root}CHANGELOG.md`, "utf8"))
     .sections.map((s) => parseHeading(s.title).version)
     .filter((v): v is string => v !== null);
-  const releases =
-    (await gh<Array<{ tag_name: string; draft: boolean; published_at?: string | null }>>(
-      `repos/${APERTURE}/releases?per_page=100`,
-    )) ?? [];
+  const strict = (path: string) => gh<unknown>(path, true);
+  const releases = await releaseMetadata(strict, APERTURE);
+  const withdrawnRefs = await withdrawnTagRefs(strict, APERTURE);
   const published = releases.filter((r) => !r.draft).map((r) => r.tag_name);
-  const newest = [...published].sort(compareVersions).slice(0, 3);
+  const newest = published
+    .filter((tag) => !withdrawnVersion(tag))
+    .sort(compareVersions)
+    .slice(0, 3);
   const versionAtTag: Record<string, string | null> = {};
+  const releaseTargets: Record<string, string | null> = {};
   for (const tag of newest) {
-    const file = await gh<{ content: string }>(
-      `repos/${APERTURE}/contents/package.json?ref=${tag}`,
-    );
-    versionAtTag[tag] = file
-      ? ((JSON.parse(Buffer.from(file.content, "base64").toString("utf8")) as { version?: string })
-          .version ?? null)
-      : null;
+    const commit = await strictTagCommit(strict, APERTURE, tag);
+    releaseTargets[tag] = commit;
+    if (!commit || withdrawnTarget(commit)) {
+      versionAtTag[tag] = null;
+      continue;
+    }
+    const file = (await strict(`repos/${APERTURE}/contents/package.json?ref=${commit}`)) as {
+      content?: unknown;
+    } | null;
+    const at =
+      typeof file?.content === "string"
+        ? (
+            JSON.parse(Buffer.from(file.content, "base64").toString("utf8")) as {
+              version?: unknown;
+            }
+          ).version
+        : null;
+    versionAtTag[tag] = typeof at === "string" && validReleaseVersion(at) ? at : null;
   }
   const liveTag = newest[0];
-  const liveCommit = liveTag ? await tagCommit(APERTURE, liveTag) : null;
+  const target = liveTag ? releaseTargets[liveTag] : null;
+  const liveCommit = target && !withdrawnTarget(target) ? target : null;
   const publishedAt = releases.find((r) => r.tag_name === liveTag)?.published_at;
   const ageHours = publishedAt ? (Date.now() - Date.parse(publishedAt)) / 3_600_000 : null;
   return {
-    findings: judgeApp({ version, changelog, published, versionAtTag }),
+    findings: judgeApp({
+      version,
+      changelog,
+      published,
+      versionAtTag,
+      withdrawnRefs,
+      releaseTargets,
+      drafts: releases.filter((r) => r.draft).map((r) => r.tag_name),
+    }),
     live:
       liveTag && liveCommit
         ? {

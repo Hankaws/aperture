@@ -2,8 +2,9 @@
 
 What changed in Aperture, newest first. Every pull request adds its line
 under **Unreleased**; the site shows this file at `/changelog`. A heading
-with a version number is the day that version was released, and its
-release notes are every line from there down to the previous version.
+with a version number records the prepared release and date; an explicitly
+withdrawn entry was never published. Release notes are every line from there
+down to the previous version.
 
 ## Unreleased
 
@@ -34,6 +35,10 @@ release notes are every line from there down to the previous version.
 - **Agent Check setup never reuses an unrelated branch.** It verifies the exact workflow-only change and matching pull request before reusing a setup branch, leaves existing workflow files untouched, and offers manual setup when GitHub cannot confirm the change. ([#842](https://github.com/Hankaws/aperture/pull/842))
 
 ## 0.59.0 - 2026-12-31
+
+### Security
+
+- **v0.59.0 was withdrawn before publication.** Its original release merge contains a removed noncommercial fixture. Do not publish, retag, backfill or build distributions from that target. The next planned release is v0.60.0, subject to a separate preflight and approval. ([#850](https://github.com/Hankaws/aperture/pull/850))
 
 ### Fixed
 

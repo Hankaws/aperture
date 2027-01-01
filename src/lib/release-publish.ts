@@ -6,6 +6,43 @@
  * the facts from GitHub and runs the steps.
  */
 
+import {
+  assertEligibleRelease,
+  assertEligibleTarget,
+  withdrawnVersion,
+  unexpectedWithdrawals,
+} from "./release-withdrawal.ts";
+import { newerPublished, skippedVersions, waitingVersions } from "./release-verify.ts";
+
+/** The CLI selection policy is pure so withdrawal cannot be bypassed by a batch path. */
+export function selectReleaseVersions(input: {
+  merged: readonly string[];
+  published: readonly string[];
+  asked?: string;
+  all: boolean;
+}): { skipped: string[]; waiting: string[] } {
+  if (unexpectedWithdrawals(input.published, []).length > 0)
+    throw new Error("Unexpected withdrawn published release. Stop and investigate.");
+  if (input.all && input.asked !== undefined) throw new Error("Give a version or --all, not both.");
+  if (!input.all) {
+    const version = input.asked ?? input.merged[0];
+    if (!version) throw new Error("CHANGELOG.md on main names no version yet.");
+    assertEligibleRelease(version);
+    return { skipped: [], waiting: [version] };
+  }
+  const skipped = skippedVersions(input.merged, input.published);
+  const waiting = waitingVersions(input.merged, input.published);
+  if (
+    skipped.length === 0 &&
+    waiting.length === 0 &&
+    input.merged.some((v) => withdrawnVersion(v) && !newerPublished(v, input.published))
+  )
+    throw new Error(
+      "No eligible waiting releases. The recorded withdrawn release must not be backfilled; prepare a new reviewed version.",
+    );
+  return { skipped, waiting };
+}
+
 export type PublishAction = {
   name: string;
   repo: string;
@@ -55,7 +92,15 @@ export type Step =
       /** The newer release that stays the latest, when it is known. */
       newer?: string;
     }
-  | { kind: "build"; name: string; repo: string; release: string; ref: string; why: string }
+  | {
+      kind: "build";
+      name: string;
+      repo: string;
+      release: string;
+      ref: string;
+      target: string;
+      why: string;
+    }
   | { kind: "npm"; tag: string; target: string };
 
 export type Plan = { steps: Step[]; done: string[] };
@@ -73,6 +118,7 @@ function listed(files: string[], max = 3): string {
 }
 
 export function publishPlan(facts: PublishFacts): Plan {
+  assertEligibleRelease(facts.version, facts.target);
   const tag = `v${facts.version}`;
   const steps: Step[] = [];
   const done: string[] = [];
@@ -111,6 +157,7 @@ export function publishPlan(facts: PublishFacts): Plan {
       repo: action.repo,
       release: nextRelease(action.latestTag),
       ref: tag,
+      target: facts.target,
       why,
     });
   }
@@ -140,14 +187,18 @@ export function publishAllPlan(input: {
   older: readonly OlderRelease[];
   newest: { version: string; plan: Plan } | null;
 }): Plan {
-  const release = (r: OlderRelease, latest: boolean): Step => ({
-    kind: "release",
-    tag: `v${r.version}`,
-    target: r.target,
-    title: `Aperture ${r.version}`,
-    notesFile: r.notesFile,
-    ...(latest ? {} : { latest: false }),
-  });
+  const release = (r: OlderRelease, latest: boolean): Step => {
+    assertEligibleRelease(r.version, r.target);
+    return {
+      kind: "release",
+      tag: `v${r.version}`,
+      target: r.target,
+      title: `Aperture ${r.version}`,
+      notesFile: r.notesFile,
+      ...(latest ? {} : { latest: false }),
+    };
+  };
+  if (input.newest) assertEligibleRelease(input.newest.version);
   const steps = [
     ...input.skipped.map((r) => release(r, false)),
     ...input.older.map((r) => release(r, true)),
@@ -161,11 +212,22 @@ export function publishAllPlan(input: {
     );
   else if (earlier.length > 0)
     done.push("Builds and npm: from the newest release, published already.");
+  assertEligiblePlan({ steps, done });
   return { steps, done };
+}
+
+/** Validate every step before displaying or carrying out a plan. */
+export function assertEligiblePlan(plan: Plan): void {
+  for (const step of plan.steps) {
+    if (step.kind === "release") assertEligibleRelease(step.tag.replace(/^v/, ""), step.target);
+    else if (step.kind === "build") assertEligibleRelease(step.ref.replace(/^v/, ""), step.target);
+    else assertEligibleTarget(step.target);
+  }
 }
 
 /** The plan as it is shown before asking to go ahead. */
 export function planText(plan: Plan): string {
+  assertEligiblePlan(plan);
   const lines: string[] = [];
   if (plan.steps.length === 0) lines.push("Nothing left to publish.");
   else {
@@ -177,7 +239,9 @@ export function planText(plan: Plan): string {
           `${n} Publish the GitHub release ${step.title} (tag ${step.tag} on ${step.target.slice(0, 9)})${step.latest === false ? `, not as the latest${step.newer ? ` (${step.newer} is newer and stays the latest)` : ""}` : ""}.`,
         );
       else if (step.kind === "build")
-        lines.push(`${n} Build ${step.name} ${step.release} from ${step.ref}: ${step.why}.`);
+        lines.push(
+          `${n} Build ${step.name} ${step.release} from ${step.ref} (${step.target.slice(0, 9)}): ${step.why}.`,
+        );
       else
         lines.push(
           `${n} Push the tag ${step.tag} on ${step.target.slice(0, 9)}, which publishes it to npm.`,

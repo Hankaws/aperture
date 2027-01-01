@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyBundleLicenses } from "./bundle-licenses.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -44,6 +45,9 @@ for (const path of [
   "package/dist/lib/lib.d.ts",
   "package/dist/ts6/typescript.cjs",
   "package/dist/lib6/lib.d.ts",
+  "package/dist/LICENSE",
+  "package/dist/THIRD_PARTY_NOTICES.md",
+  "package/dist/licenses/manifest.json",
   "package/README.md",
   "package/LICENSE",
   "package/hooks/claude/settings.json",
@@ -59,6 +63,17 @@ const install = mkdtempSync(join(tmpdir(), "agent-check-install-"));
 writeFileSync(join(install, "package.json"), JSON.stringify({ name: "pack-smoke", private: true }));
 start("npm", ["install", "--no-fund", "--no-audit", tarball], { cwd: install, stdio: "inherit" });
 const bin = join(install, "node_modules", ".bin", "aperture-agent-check");
+const notices = verifyBundleLicenses({
+  root,
+  dist: join(install, "node_modules", "aperture-agent-check", "dist"),
+  kind: "agent-check",
+});
+for (const row of notices.packages)
+  for (const notice of row.notices)
+    check(
+      listing.split(/\r?\n/).includes(`package/dist/${notice.path}`),
+      `tarball retains ${notice.path}`,
+    );
 
 function run(args, opts = {}) {
   return start(bin, args, {

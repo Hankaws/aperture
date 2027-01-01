@@ -32,18 +32,18 @@ The `check` command is optional when you already pass flags:
 
 ## Options
 
-| Flag | What it does |
-| --- | --- |
-| `--base <ref>` | Branch, tag or commit to compare against (default: `origin/main`) |
-| `--cwd <dir>` | Project folder (default: the current directory) |
-| `--no-tests` | Skip the project's tests |
-| `--test-script <name>` | `package.json` script that runs the tests (default: `test`) |
-| `--test-command <cmd>` | Shell command that runs the tests, e.g. `"pnpm -r test"` (default: detected, see the Action's README) |
-| `--test-dir <dir>` | Folder the tests run in, relative to `--cwd` (default: the project folder) |
+| Flag                    | What it does                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--base <ref>`          | Branch, tag or commit to compare against (default: `origin/main`)                                       |
+| `--cwd <dir>`           | Project folder (default: the current directory)                                                         |
+| `--no-tests`            | Skip the project's tests                                                                                |
+| `--test-script <name>`  | `package.json` script that runs the tests (default: `test`)                                             |
+| `--test-command <cmd>`  | Shell command that runs the tests, e.g. `"pnpm -r test"` (default: detected, see the Action's README)   |
+| `--test-dir <dir>`      | Folder the tests run in, relative to `--cwd` (default: the project folder)                              |
 | `--timeout-minutes <n>` | How long one test run may take (default: `10`). Not finishing is amber, red only when the base finishes |
-| `--fail-on red\|never` | Exit 1 when a check is red (default: `red`). `never` only reports |
-| `--json` | Print the result as JSON on stdout |
-| `--help` | Print usage |
+| `--fail-on red\|never`  | Exit 1 when a check is red (default: `red`). `never` only reports                                       |
+| `--json`                | Print the result as JSON on stdout                                                                      |
+| `--help`                | Print usage                                                                                             |
 
 Without `--test-command` or `--test-dir`, `tests.command` and
 `tests.directory` in `.aperture/checks.json` on the base are used, when set
@@ -63,11 +63,11 @@ the release that bridges to it, with 7.0's defaults and libraries.
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| 0 | Clear, or red with `--fail-on never` |
-| 1 | A check is red |
-| 2 | The check could not run (bad flags, no git base, or an unexpected error) |
+| Code | Meaning                                                                  |
+| ---- | ------------------------------------------------------------------------ |
+| 0    | Clear, or red with `--fail-on never`                                     |
+| 1    | A check is red                                                           |
+| 2    | The check could not run (bad flags, no git base, or an unexpected error) |
 
 `--json` writes an object with `verdict`, `exitCode`, `text`, `meta` and
 `rows` on stdout. A run that could not start writes `{ "error", "exitCode": 2 }`
@@ -106,3 +106,7 @@ when a tag `agent-check-v*` is pushed, with provenance. The tag must match
 `version` in this `package.json` (for example `agent-check-v1.0.0` for
 `1.0.0`). See `.github/workflows/publish-agent-check.yml` in the repository
 root.
+
+## Distribution notices
+
+The published package includes `dist/LICENSE`, `dist/THIRD_PARTY_NOTICES.md` and `dist/licenses/manifest.json` with the retained license and notice files for the bundled code and copied compilers. Bundled dependencies keep their own terms.

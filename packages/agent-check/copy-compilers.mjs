@@ -24,7 +24,8 @@ function copyLibs(libDir, into) {
  * @param {string} dist
  */
 export function copyCompilers(dist) {
-  const libs = copyLibs(dirname(require.resolve("typescript/lib/lib.d.ts")), join(dist, "lib"));
+  const lib = dirname(require.resolve("typescript/lib/lib.d.ts"));
+  const libs = copyLibs(lib, join(dist, "lib"));
   const sixLib = dirname(
     createRequire(require.resolve("aperture-typescript6")).resolve("typescript/lib/lib.d.ts"),
   );
@@ -32,5 +33,13 @@ export function copyCompilers(dist) {
   // The compiler is CommonJS; the package that ships it is an ES module.
   copyFileSync(join(sixLib, "typescript.js"), join(dist, "ts6", "typescript.cjs"));
   const six = JSON.parse(readFileSync(join(sixLib, "..", "package.json"), "utf8")).version;
-  return { libs, six, sixLibs: copyLibs(sixLib, join(dist, "lib6")) };
+  return {
+    libs,
+    six,
+    sixLibs: copyLibs(sixLib, join(dist, "lib6")),
+    compilerSources: [
+      { directory: dirname(lib), uses: ["lib"] },
+      { directory: dirname(sixLib), uses: ["lib6", "ts6"] },
+    ],
+  };
 }

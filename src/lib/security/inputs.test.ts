@@ -10,9 +10,11 @@ import {
   modelSourceInput,
   privateChatInput,
   projectSecondModelInput,
+  projectExecutionPolicyInput,
   sessionCapInput,
   workspaceSaveInput,
 } from "./inputs.ts";
+import * as publicInputs from "./inputs.ts";
 
 const composer = {
   mode: "composer",
@@ -168,4 +170,36 @@ test("a second model is a provider or an endpoint, or none, for one project", ()
   for (const source of ["openai", "custom", null]) assert.equal(ok(source), true);
   // Not left out: that would not say whether to take it away.
   for (const source of ["local", "hosted", "", undefined]) assert.equal(ok(source), false);
+});
+
+test("community project policy requests reject malformed settings and discard billing or ownership claims", () => {
+  const policy = {
+    projectId: "prj_saved",
+    allowScripts: true,
+    allowExternalNetwork: false,
+    allowMcp: false,
+    allowBackgroundJobs: true,
+  };
+  assert.deepEqual(
+    projectExecutionPolicyInput.parse({
+      ...policy,
+      userId: "spoofed",
+      plan: "team",
+      sandboxCap: 9999,
+      subscriptionId: "legacy",
+    }),
+    policy,
+  );
+  for (const bad of [
+    { ...policy, projectId: "../prj_saved" },
+    { ...policy, projectId: null },
+    { ...policy, allowScripts: "true" },
+    { ...policy, allowExternalNetwork: 1 },
+    { ...policy, allowMcp: undefined },
+    { ...policy, allowBackgroundJobs: null },
+  ]) {
+    assert.equal(projectExecutionPolicyInput.safeParse(bad).success, false);
+  }
+  for (const name of ["polarCheckoutInput", "polarPortalInput"])
+    assert.equal(Object.hasOwn(publicInputs, name), false, name);
 });

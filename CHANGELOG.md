@@ -27,6 +27,8 @@ down to the previous version.
 
 ### Fixed
 
+- **Keep community project execution refused when its policy cannot be verified.** A database or credential-policy failure while checking a saved project now returns a safe explanation without exposing database details or starting a run.
+
 - **Agent Check distinguishes moved tests from unrelated replacements.** Only evidence-linked declarations get move credit, so adding a different suite cannot hide deleted tests. Synthetic skip/todo data no longer masquerades as skipped tests, while typed test controls still count.
 
 - **Keep community deployments out of commercial hosting.** Refuse paid-service configuration before startup or migration, test that preparing GitHub cleanup leaves a refused account untouched, and never start a billed sandbox diagnostic from the community site.

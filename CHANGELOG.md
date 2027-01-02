@@ -27,6 +27,8 @@ down to the previous version.
 
 ### Fixed
 
+- **Agent Check distinguishes moved tests from unrelated replacements.** Only evidence-linked declarations get move credit, so adding a different suite cannot hide deleted tests. Synthetic skip/todo data no longer masquerades as skipped tests, while typed test controls still count.
+
 - **Keep community deployments out of commercial hosting.** Refuse paid-service configuration before startup or migration, test that preparing GitHub cleanup leaves a refused account untouched, and never start a billed sandbox diagnostic from the community site.
 
 - **Hosted GitHub checks bind the delivery and the pull request.** The signature covers the exact incoming bytes. A saved repository ID and the provider's current PR number, repository identity and visibility must agree before posting a status or comment, and changes to the head or base during verification require another check. A signed old delivery alone cannot restore an outdated repository name.

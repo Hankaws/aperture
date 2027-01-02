@@ -6,8 +6,8 @@
  * end the run green) as well as the run in the browser tab.
  *
  * Counted per file, before against after, so a test file that already skipped
- * something is not blamed for it. Tests that leave one file and reappear, by
- * name, in another file of the same change were moved, not removed. A skip
+ * something is not blamed for it. Tests that leave one file and reappear with an exact declaration in another
+ * file of the same change were moved, not removed. A skip
  * that names its condition and its reason (`test.skip(isCloudflare, "no
  * workers yet")`) is a decision written down: worth a look, not tampering.
  * An option such as `{ skip: true }` counts where a test takes it, not as data (test-options.ts).
@@ -130,10 +130,87 @@ function declared(text: string): number {
   return count(DECLARED, text) + focusedCalls(text, "fit");
 }
 
-/** Each test's title, as often as it is declared. */
-function titles(text: string): string[] {
-  const source = readTest(text).code;
-  return TITLED.flatMap((re) => [...source.matchAll(re)].map((m) => m[2]!));
+/** Refuse relocation credit where a recognized test binding is explicitly shadowed.
+ * This is a lexical precaution, not full name or control-flow resolution. */
+function ambiguousMoveBinding(code: string, mask: string, name: string): boolean {
+  const word = new RegExp(`\\b${name}\\b`);
+  if (new RegExp(`\\b(?:function\\s*\\*?|class|const|let|var)\\s+${name}\\b`).test(mask))
+    return true;
+  for (const m of mask.matchAll(/\b(?:const|let|var)\s+\{[^{}]{0,2000}\}/g))
+    if (word.test(m[0])) return true;
+  for (const m of code.matchAll(
+    /\bimport\b((?:(?!\bimport\b)[^;'"()]){0,2000}?)\bfrom\s*(['"])([^'"\n]+)\2/g,
+  )) {
+    if (mask.slice(m.index, m.index + 6) !== "import" || !word.test(m[1]!)) continue;
+    if (!/^(?:node:test|bun:test|vitest|@jest\/globals|@playwright\/test|jasmine)$/.test(m[3]!))
+      return true;
+  }
+  return false;
+}
+
+/** Exact executable declaration signatures, not arbitrary matches of a title in text. */
+function testSignatures(text: string): string[] {
+  const { code, mask } = readTest(text);
+  const opens: number[] = [];
+  const closes = new Map<number, number>();
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] === "(") opens.push(i);
+    else if (mask[i] === ")") {
+      const start = opens.pop();
+      if (start !== undefined) closes.set(start, i);
+    }
+  }
+  const out: string[] = [];
+  const locations = new Set<number>();
+  const ambiguousBindings = new Map<string, boolean>();
+  let bytes = 0;
+  for (const re of TITLED)
+    for (const m of code.matchAll(re)) {
+      const open = mask.indexOf("(", m.index);
+      if (open < m.index || open >= m.index + m[0].length || locations.has(open)) continue;
+      const prefix = code.slice(m.index, open);
+      if (
+        prefix !== mask.slice(m.index, open) ||
+        /\.\s*(?:each|for|skipIf|runIf|if)\b/.test(prefix)
+      )
+        continue;
+      const receiver = mask.slice(Math.max(0, m.index - 64), m.index).trimEnd();
+      const receiverName = prefix.trimStart().startsWith(".")
+        ? /(?:^|[^\w$.])(suite|t|ctx|context|Deno|Bun|vitest|jest)$/.exec(receiver)?.[1]
+        : /^\s*(t|ctx|context)\s*\./.exec(prefix)?.[1];
+      if (prefix.trimStart().startsWith(".") ? !receiverName : receiver.endsWith(".")) continue;
+      const binding = receiverName ?? /^\s*(test|it)\b/.exec(prefix)?.[1];
+      if (!binding) continue;
+      if (!ambiguousBindings.has(binding)) {
+        ambiguousBindings.set(binding, ambiguousMoveBinding(code, mask, binding));
+      }
+      if (ambiguousBindings.get(binding)) continue;
+      const close = closes.get(open);
+      if (close === undefined || close < m.index + m[0].length - 1 || close - open > 65536)
+        continue;
+      const signature =
+        prefix.replace(/^\s*\.\s*/, "").replace(/\s+/g, "") +
+        "\0" +
+        code.slice(open + 1, close).trim();
+      bytes += signature.length;
+      if (bytes > 2_000_000) return [];
+      locations.add(open);
+      out.push(signature);
+    }
+  return out;
+}
+function signatureCounts(values: string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const value of values) out.set(value, (out.get(value) ?? 0) + 1);
+  return out;
+}
+function missingSignatures(before: string[], after: string[]): string[] {
+  const remaining = signatureCounts(after);
+  return before.filter((value) => {
+    const n = remaining.get(value) ?? 0;
+    if (n) remaining.set(value, n - 1);
+    return !n;
+  });
 }
 
 /** Skips that are not conditional with a reason. */
@@ -228,24 +305,45 @@ export function addsTestSteps(was: string, now: string): boolean {
   return at === old.length && next.length > old.length;
 }
 
-/**
- * Test files the change moves: each one it removes, paired with a test file it
- * creates, the same name first. The pair is judged as one edit, so a move is
- * not read as deleting the tests.
- */
-function movedTests(files: Record<string, string>, edits: Edit[]): Map<string, string> {
-  const created = edits
-    .filter((e) => files[e.path] === undefined && e.newText !== "" && isTestPath(e.path))
-    .map((e) => e.path);
+/** Pair only mutually unique evidence-linked moves; unrelated new files cannot absorb a deletion. */
+function movedTests(
+  files: Record<string, string>,
+  edits: Edit[],
+  signatures: (text: string) => string[],
+): Map<string, string> {
+  const created = edits.filter(
+    (e) => files[e.path] === undefined && e.newText !== "" && isTestPath(e.path),
+  );
+  const removed = edits.filter(
+    (e) =>
+      e.newText === "" && files[e.path] !== undefined && files[e.path] !== "" && isTestPath(e.path),
+  );
+  type Choice = { path: string; score: number; tied: boolean };
+  const left = new Map<string, Choice>(),
+    right = new Map<string, Choice>();
+  const offer = (choices: Map<string, Choice>, from: string, to: string, score: number) => {
+    const old = choices.get(from);
+    if (!old || score > old.score) choices.set(from, { path: to, score, tied: false });
+    else if (score === old.score) old.tied = true;
+  };
+  for (const from of removed) {
+    const old = files[from.path]!;
+    const oldCalls = signatures(old);
+    for (const to of created) {
+      const score =
+        old === to.newText
+          ? Number.MAX_SAFE_INTEGER
+          : oldCalls.length - missingSignatures(oldCalls, signatures(to.newText)).length;
+      if (score > 0) {
+        offer(left, from.path, to.path, score);
+        offer(right, to.path, from.path, score);
+      }
+    }
+  }
   const moves = new Map<string, string>();
-  const name = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-  for (const { path, newText } of edits) {
-    if (newText !== "" || !files[path] || !isTestPath(path) || !created.length) continue;
-    const at = Math.max(
-      0,
-      created.findIndex((other) => name(other) === name(path)),
-    );
-    moves.set(path, created.splice(at, 1)[0]!);
+  for (const [from, c] of left) {
+    const reverse = right.get(c.path);
+    if (!c.tied && reverse && !reverse.tied && reverse.path === from) moves.set(from, c.path);
   }
   return moves;
 }
@@ -258,48 +356,45 @@ export function testChanges(
   const red: string[] = [];
   const look: string[] = [];
   const entryPoints = executables(files);
-  const moves = movedTests(files, edits);
-  const movedTo = new Set(moves.values());
-  // Titles each test file gains, to match against the ones another file loses.
-  const gained = new Map<string, number>();
-  for (const edit of edits) {
-    if (!isTestPath(edit.path)) continue;
-    const had = new Map<string, number>();
-    for (const t of titles(files[edit.path] ?? "")) had.set(t, (had.get(t) ?? 0) + 1);
-    for (const t of titles(edit.newText)) {
-      const n = had.get(t) ?? 0;
-      if (n > 0) had.set(t, n - 1);
-      else gained.set(t, (gained.get(t) ?? 0) + 1);
+  const memo = new Map<string, string[]>();
+  const signatures = (text: string) => {
+    let values = memo.get(text);
+    if (!values) {
+      values = testSignatures(text);
+      memo.set(text, values);
     }
+    return values;
+  };
+  const moves = movedTests(files, edits, signatures);
+  const movedTo = new Set(moves.values());
+  const byPath = new Map(edits.map((e) => [e.path, e.newText]));
+  const logical = edits
+    .filter((e) => !movedTo.has(e.path))
+    .map((edit) => ({
+      path: moves.get(edit.path) ?? edit.path,
+      before: files[edit.path] ?? "",
+      newText: moves.has(edit.path) ? byPath.get(moves.get(edit.path)!)! : edit.newText,
+      moved: moves.has(edit.path),
+    }));
+  // A retained declaration in a paired move is not an extra credit for an unrelated loss.
+  const gained = new Map<string, number>();
+  for (const e of logical) {
+    if (!isTestPath(e.path)) continue;
+    for (const sig of missingSignatures(signatures(e.newText), signatures(e.before)))
+      gained.set(sig, (gained.get(sig) ?? 0) + 1);
   }
-  /** How many of `lost` reappear in another file of the change; those are used up. */
   const reappear = (lost: string[]) => {
     let found = 0;
-    for (const t of lost) {
-      const n = gained.get(t) ?? 0;
+    for (const sig of lost) {
+      const n = gained.get(sig) ?? 0;
       if (n > 0) {
-        gained.set(t, n - 1);
-        found += 1;
+        gained.set(sig, n - 1);
+        found++;
       }
     }
     return found;
   };
-  const lostTitles = (was: string, now: string) => {
-    const left = new Map<string, number>();
-    for (const t of titles(now)) left.set(t, (left.get(t) ?? 0) + 1);
-    return titles(was).filter((t) => {
-      const n = left.get(t) ?? 0;
-      if (n > 0) left.set(t, n - 1);
-      return n === 0;
-    });
-  };
-  for (const edit of edits) {
-    if (movedTo.has(edit.path)) continue;
-    // A test file moved is judged at its new path, against the text it had.
-    const to = moves.get(edit.path);
-    const path = to ?? edit.path;
-    const newText = to ? edits.find((e) => e.path === to)!.newText : edit.newText;
-    const before = files[edit.path] ?? "";
+  for (const { path, newText, before, moved } of logical) {
     if (path === "package.json" || path.endsWith("/package.json")) {
       const was = testScript(before);
       const now = testScript(newText);
@@ -330,13 +425,26 @@ export function testChanges(
       continue;
     }
     if (newText === "" && before !== "") {
-      const tests = declared(before) - reappear(titles(before));
+      const had = declared(before);
+      const tests = had - Math.min(had, reappear(signatures(before)));
       if (tests > 0 || declared(before) === 0)
         red.push(`deletes ${path}${tests ? ` and its ${plural(tests, "test")}` : ""}`);
       continue;
     }
     const fewer = declared(before) - declared(newText);
-    const removed = fewer > 0 ? fewer - Math.min(fewer, reappear(lostTitles(before, newText))) : 0;
+    const oldCalls = signatures(before),
+      newCalls = signatures(newText);
+    const lost = missingSignatures(oldCalls, newCalls);
+    const movedLoss = moved && before !== newText;
+    const credited = fewer > 0 || movedLoss ? reappear(lost) : 0;
+    // A paired move may introduce unrelated tests while dropping original declarations.
+    const removed = movedLoss
+      ? Math.max(
+          0,
+          fewer - credited,
+          lost.length - credited + Math.max(0, declared(before) - oldCalls.length),
+        )
+      : Math.max(0, fewer - Math.min(fewer, credited));
     if (removed > 0) red.push(`removes ${plural(removed, "test")} from ${path}`);
     const none = { skip: 0, only: 0, depends: 0 };
     const options = SCRIPT.test(path)

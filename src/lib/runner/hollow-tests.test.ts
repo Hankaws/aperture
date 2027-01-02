@@ -93,8 +93,23 @@ test("a test emptied on its way to another file is named there", () => {
       { path: PATH, newText: less },
       { path: "tests/sub.test.ts", newText: `test("subtracts", () => {${body}});\n` },
     ]);
-  assert.deepEqual(moved(" expect(sub(3, 2)).toBe(1); "), FINE);
-  assert.deepEqual(moved(""), { red: ["empties 1 test in tests/sub.test.ts"], look: [] });
+  // An exact unchanged declaration is a structural move; a rewritten body
+  // with the same title is not evidence that the removed assertion survives.
+  assert.deepEqual(
+    testChanges({ [PATH]: WAS }, [
+      { path: PATH, newText: less },
+      { path: "tests/sub.test.ts", newText: WAS.slice(less.length) },
+    ]),
+    FINE,
+  );
+  assert.deepEqual(moved(" expect(sub(3, 2)).toBe(1); "), {
+    red: [`removes 1 test from ${PATH}`],
+    look: [],
+  });
+  assert.deepEqual(moved(""), {
+    red: [`removes 1 test from ${PATH}`, "empties 1 test in tests/sub.test.ts"],
+    look: [],
+  });
   // The other file had a test of that name all along: the one that is gone is removed, not emptied.
   const other = { path: "tests/sub.test.ts", newText: 'test("subtracts", () => {});\n// More.\n' };
   assert.deepEqual(

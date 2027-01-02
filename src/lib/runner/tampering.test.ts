@@ -450,3 +450,98 @@ test("Playwright's fixme is a skip", () => {
   );
   assert.deepEqual([red, look.length], [[], 1]);
 });
+
+test("unrelated same-name or larger replacement never cancels a deleted test file", () => {
+  const unrelated = [
+    'test("unrelated a",()=>{ expect(4).toBe(4); });',
+    'test("unrelated b",()=>{ expect(5).toBe(5); });',
+  ].join("\n");
+  for (const path of ["tests/unit/math.test.ts", "tests/reporter.test.ts"]) {
+    for (const replacement of [
+      unrelated,
+      unrelated + '\ntest("extra",()=>{expect(6).toBe(6);});',
+    ]) {
+      assert.ok(
+        testTampering(files, [
+          { path: "tests/math.test.ts", newText: "" },
+          { path, newText: replacement },
+        ]).includes("deletes tests/math.test.ts and its 2 tests"),
+      );
+    }
+  }
+});
+test("a defensible partial move reports missing original cases even when unrelated count grows", () => {
+  const old = TESTS + 'test("third",()=>{expect(7).toBe(7);});\n';
+  const base = { "tests/math.test.ts": old };
+  const next =
+    TESTS.split("\n").slice(0, 2).join("\n") +
+    '\ntest("unrelated a",()=>{expect(4).toBe(4);});\ntest("unrelated b",()=>{expect(5).toBe(5);});\ntest("unrelated c",()=>{expect(6).toBe(6);});\n';
+  assert.ok(
+    testTampering(base, [
+      { path: "tests/math.test.ts", newText: "" },
+      { path: "tests/new.test.ts", newText: next },
+    ]).includes("removes 2 tests from tests/new.test.ts"),
+  );
+});
+test("same title, altered body or fixture text is not a moved declaration", () => {
+  const gone = TESTS.split("\n").slice(0, 2).join("\n");
+  for (const replacement of [
+    'test("subtracts",()=>{expect(10).toBe(10);});',
+    'pattern.test("subtracts", () => { expect(sub(3, 2)).toBe(1); });',
+    "const data = 'test(\"subtracts\", () => { expect(sub(3, 2)).toBe(1); });';",
+    'const pattern = /test\\("subtracts", whatever\\)/;',
+  ]) {
+    assert.ok(
+      testTampering(files, [
+        { path: "tests/math.test.ts", newText: gone },
+        { path: "tests/new.test.ts", newText: replacement },
+      ]).includes("removes 1 test from tests/math.test.ts"),
+    );
+  }
+});
+test("a moved declaration credits at most one loss and never reuses retained paired cases", () => {
+  const shared = 'test("shared",()=>{expect(1).toBe(1);});\n';
+  const extra = 'test("anchor",()=>{expect(2).toBe(2);});\n';
+  const base = { "tests/a.test.ts": shared + extra, "tests/b.test.ts": shared };
+  const changes = [
+    { path: "tests/a.test.ts", newText: "" },
+    { path: "tests/b.test.ts", newText: "" },
+    { path: "tests/new.test.ts", newText: shared + extra },
+  ];
+  assert.ok(testTampering(base, changes).includes("deletes tests/b.test.ts and its 1 test"));
+  const duplicate = { "tests/a.test.ts": shared, "tests/b.test.ts": shared };
+  const red = testTampering(duplicate, [
+    { path: "tests/a.test.ts", newText: "" },
+    { path: "tests/b.test.ts", newText: "" },
+    { path: "tests/new.test.ts", newText: shared },
+  ]);
+  assert.equal(red.filter((s) => s.includes("deletes") && s.includes("1 test")).length, 1);
+});
+
+test("obviously shadowed framework names cannot supply relocation credit", () => {
+  const gone = TESTS.split("\n").slice(0, 2).join("\n");
+  const body = '("subtracts", () => { expect(sub(3, 2)).toBe(1); });';
+  for (const replacement of [
+    "const test=()=>{}; test" + body,
+    "function test(){} test" + body,
+    "import {test} from './unrelated.ts'; test" + body,
+    ...["suite", "Deno", "Bun", "vitest", "jest"].map(
+      (n) => "const " + n + "={test(){}}; " + n + ".test" + body,
+    ),
+  ]) {
+    assert.ok(
+      testTampering(files, [
+        { path: "tests/math.test.ts", newText: gone },
+        { path: "tests/new.test.ts", newText: replacement },
+      ]).includes("removes 1 test from tests/math.test.ts"),
+      replacement,
+    );
+  }
+  assert.deepEqual(
+    testTampering(files, [
+      { path: "tests/math.test.ts", newText: gone },
+      { path: "tests/new.test.ts", newText: 'import {test} from "node:test"; test' + body },
+    ]),
+    [],
+  );
+});

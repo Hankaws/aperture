@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -47,7 +49,18 @@ jobs:
 
       - name: Test
         if: ${{ !cancelled() }}
-        run: npm test
+        run: node scripts/test-with-source-evidence.mjs
+
+      - name: Preserve source-bound test events (candidate-controlled)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: source-test-evidence-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aperture-source-test-evidence.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: false
+          include-hidden-files: false
 
       # The real agent loop with a scripted model: free, no key, no network.
       - name: The agent finishes its benchmark tasks
@@ -262,6 +275,7 @@ jobs:
         with:
           # Agent Check compares against the pull request's base.
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -283,7 +297,18 @@ jobs:
 
       - name: Test
         if: ${{ !cancelled() }}
-        run: npm test
+        run: node scripts/test-with-source-evidence.mjs
+
+      - name: Preserve source-bound test events (candidate-controlled)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: source-test-evidence-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aperture-source-test-evidence.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: false
+          include-hidden-files: false
 
       - name: Build the action's bundle
         if: ${{ !cancelled() }}

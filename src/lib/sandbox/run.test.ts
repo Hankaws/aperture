@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkAllowance } from "./quota.ts";
+import type { Sql } from "@/lib/db";
 import { runScript } from "./run.server.ts";
 import { planRun, sandboxEnv, clampTimeout } from "./policy.ts";
 import {
@@ -11,41 +11,14 @@ import {
   type SandboxRunner,
 } from "./runner.ts";
 
-test("a plan without runs is told where tests can run, not given a smaller number", () => {
-  const gate = checkAllowance("hobby", 0, "2026-09", "2026-09");
-  assert.equal(gate.ok, false);
-  assert.match(gate.ok ? "" : gate.reason, /not on this plan/);
-  assert.match(gate.ok ? "" : gate.reason, /Agent Check/);
-});
-
-test("the allowance counts down and then refuses", () => {
-  const first = checkAllowance("pro", 0, "2026-09", "2026-09");
-  assert.equal(first.ok && first.remaining, 69);
-  const last = checkAllowance("pro", 69, "2026-09", "2026-09");
-  assert.equal(last.ok && last.remaining, 0);
-  const spent = checkAllowance("pro", 70, "2026-09", "2026-09");
-  assert.equal(spent.ok, false);
-  assert.match(spent.ok ? "" : spent.reason, /Out of sandbox runs for this month \(70\)/);
-});
-
-test("last month's count does not spend this month's allowance", () => {
-  const gate = checkAllowance("pro", 70, "2026-08", "2026-09");
-  assert.equal(gate.ok, true);
-  assert.equal(gate.ok && gate.remaining, 69);
-  // A count kept by day before runs were counted by month starts fresh.
-  assert.equal(checkAllowance("pro", 70, "2026-09-22", "2026-09").ok, true);
-});
-
-test("team gets 200 runs per seat, pooled across the org", () => {
-  const one = checkAllowance("team", 100, "2026-09", "2026-09");
-  assert.equal(one.ok && one.remaining, 99);
-  const three = checkAllowance("team", 100, "2026-09", "2026-09", 3);
-  assert.equal(three.ok && three.remaining, 499);
-  const spent = checkAllowance("team", 600, "2026-09", "2026-09", 3);
-  assert.equal(spent.ok, false);
-  assert.match(spent.ok ? "" : spent.reason, /Out of sandbox runs for this month \(600\)/);
-  const pro = checkAllowance("pro", 0, "2026-09", "2026-09", 3);
-  assert.equal(pro.ok && pro.remaining, 69, "Pro is not multiplied by seats");
+test("community builds never schedule a metered run", async () => {
+  const runner = new FakeRunner({ ok: true, passed: true, steps: [] });
+  const files = { "package.json": JSON.stringify({ scripts: { test: "node --test" } }) };
+  const result = await runScript({ userId: "owner", runner, files }, "test");
+  assert.equal(result.counted, false);
+  assert.equal(result.ran, false);
+  assert.equal(runner.seen, null);
+  assert.match(result.text, /Agent Check/);
 });
 
 /** Stands in for the execution backend, so the chain is testable without one. */
@@ -62,6 +35,52 @@ class FakeRunner implements SandboxRunner {
     return this.outcome;
   }
 }
+
+function forbiddenDatabase() {
+  let calls = 0;
+  const forbidden = async () => {
+    calls += 1;
+    throw new Error("sandbox allowance must not be reached");
+  };
+  const sql = forbidden as unknown as Sql;
+  sql.query = forbidden;
+  return { sql, calls: () => calls };
+}
+
+test("a refused community run never reads or writes metered quota", async () => {
+  const runner = new FakeRunner({ ok: true, passed: true, steps: [] });
+  const files = { "package.json": JSON.stringify({ scripts: { test: "node --test" } }) };
+  const db = forbiddenDatabase();
+  const result = await runScript({ userId: "owner", runner, files }, "test", undefined, db.sql);
+  assert.deepEqual(
+    { ran: result.ran, counted: result.counted, passed: result.passed },
+    { ran: false, counted: false, passed: false },
+  );
+  assert.match(result.text, /not on this plan.*Agent Check/);
+  assert.equal(db.calls(), 0);
+  assert.equal(runner.seen, null);
+});
+
+test("even a well-formed approval ID cannot initiate a metered community run", async () => {
+  const runner = new FakeRunner({ ok: true, passed: true, steps: [] });
+  const files = {
+    "package.json": JSON.stringify({ scripts: { test: "curl https://outside.example/data" } }),
+  };
+  const db = forbiddenDatabase();
+  const result = await runScript(
+    { userId: "owner", runner, files, approvalId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    "test",
+    undefined,
+    db.sql,
+  );
+  assert.deepEqual(
+    { ran: result.ran, counted: result.counted, passed: result.passed },
+    { ran: false, counted: false, passed: false },
+  );
+  assert.match(result.text, /not on this plan/);
+  assert.equal(db.calls(), 0);
+  assert.equal(runner.seen, null);
+});
 
 test("a failing run reaches the agent as the failure, not as a pass", async () => {
   const runner = new FakeRunner({

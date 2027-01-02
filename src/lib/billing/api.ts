@@ -1,7 +1,7 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { overLimit } from "@/lib/security/rate-limit";
-import { isVisitorUserId, spendOwnerId } from "@/lib/auth/visitor";
+import { spendOwnerId } from "@/lib/auth/visitor";
 import {
   DEFAULT_SESSION_CENTS,
   DEFAULT_SESSION_TURNS,
@@ -18,23 +18,17 @@ import {
   isModelSource,
   isProvider,
   planById,
-  planChangeRefusal,
   providerShort,
   type ModelSource,
   type PlanId,
   type ProviderId,
 } from "./plans";
-import { quotaFromRow } from "@/lib/sandbox/quota";
 import { readOrMakeSettings } from "./settings-row";
-import { accountPlan } from "./seat-plan";
-import { billingView, effectivePlan, type BillingView } from "./subscription";
-import { commercialSalesEnabled } from "./entitlements";
 import { cleanCustomModel, normalizeCustomBase, sameEndpoint } from "@/lib/agent/custom-endpoint";
 import type { SecretsProtection } from "@/lib/security/secret-box";
 import {
   customEndpointInput,
   modelSourceInput,
-  planInput,
   providerInput,
   providerKeyInput,
   sessionCapInput,
@@ -62,8 +56,6 @@ function unreadableKey(
 
 export type AccountSnapshot = {
   plan: PlanId;
-  /** The plan is that of the team this account is in; its own would be a lower one. */
-  planFromTeam: boolean;
   hostedUsed: number;
   hostedTurns: number;
   remaining: number;
@@ -82,10 +74,6 @@ export type AccountSnapshot = {
   custom: { base: string | null; model: string | null; keySet: boolean; last4: string | null };
   /** What protects the keys saved here: shown in Settings so the owner can see APERTURE_SECRETS_KEY took effect. */
   secrets: SecretsProtection;
-  /** The paid subscription, if there is one: renews, cancels, or past due. */
-  billing: BillingView | null;
-  /** Whether paid plans can be bought on this deployment. */
-  checkoutOpen: boolean;
   /** Server sandbox runs this UTC month, against the plan's allowance. */
   sandbox: { used: number; cap: number };
 };
@@ -144,9 +132,6 @@ function asInt(value: unknown, fallback: number): number {
 }
 
 type SettingsRow = {
-  plan: string;
-  /** The plan it may use now, worked out on every read: `accountPlan`. */
-  plan_now: PlanId;
   preferred_provider: string;
   model_source: string | null;
   grok_key: string | null;
@@ -168,23 +153,6 @@ type SettingsRow = {
   session_started_at: unknown;
   tab_used: unknown;
   tab_day: string | null;
-  billing_customer_id: string | null;
-  billing_subscription_id: string | null;
-  billing_status: string | null;
-  billing_period_end: Date | string | null;
-  billing_cancel_at: Date | string | null;
-  billing_past_due_since: Date | string | null;
-  sandbox_runs_used: unknown;
-  sandbox_run_period: string | null;
-  billing_seats: unknown;
-  billing_org_id: string | null;
-  billing_org_seats: unknown;
-  billing_org_sandbox_runs_used: unknown;
-  billing_org_sandbox_run_period: string | null;
-  billing_interval: string | null;
-  billing_checkout_txn: string | null;
-  billing_checkout_price: string | null;
-  billing_checkout_at: Date | string | null;
 };
 
 // Marked as the server's, or `npm run dev` warns at length that the browser would load them.
@@ -198,22 +166,14 @@ async function loadSettings(userId: string): Promise<SettingsRow> {
   const month = monthStamp();
   const day = dayStamp();
   const read = () => sql<SettingsRow>`
-    select us.plan, us.preferred_provider, us.model_source, us.grok_key, us.openai_key, us.anthropic_key, us.gemini_key, us.deepseek_key,
+    select us.preferred_provider, us.model_source, us.grok_key, us.openai_key, us.anthropic_key, us.gemini_key, us.deepseek_key,
            us.custom_base, us.custom_model, us.custom_key,
            us.hosted_used, us.usage_month, us.session_cap_on, us.session_cap_turns, us.session_cap_cents,
-           us.session_id, us.session_turns, us.session_cents, us.session_started_at, us.tab_used, us.tab_day,
-           us.billing_customer_id, us.billing_subscription_id, us.billing_status, us.billing_period_end, us.billing_cancel_at,
-           us.billing_past_due_since, us.sandbox_runs_used, us.sandbox_run_period, us.billing_seats, us.billing_org_id, us.billing_interval,
-           us.billing_checkout_txn, us.billing_checkout_price, us.billing_checkout_at,
-           o.seats as billing_org_seats,
-           o.sandbox_runs_used as billing_org_sandbox_runs_used,
-           o.sandbox_run_period as billing_org_sandbox_run_period
+           us.session_id, us.session_turns, us.session_cents, us.session_started_at, us.tab_used, us.tab_day
     from user_settings us
-    left join billing_orgs o on o.id = us.billing_org_id
     where us.user_id = ${userId}
   `;
   const row = await readOrMakeSettings(sql, read, { userId, month, day });
-  row.plan_now = await accountPlan(sql.query.bind(sql), userId, row);
   if (row.usage_month !== month) {
     await sql`
       update user_settings
@@ -262,8 +222,6 @@ async function loadAccount(userId: string): Promise<SettingsRow> {
   const pool = await loadSettings(payer);
   return {
     ...own,
-    plan: pool.plan,
-    plan_now: pool.plan_now,
     hosted_used: pool.hosted_used,
     usage_month: pool.usage_month,
     session_cap_on: pool.session_cap_on,
@@ -275,20 +233,6 @@ async function loadAccount(userId: string): Promise<SettingsRow> {
     session_started_at: pool.session_started_at,
     tab_used: pool.tab_used,
     tab_day: pool.tab_day,
-    billing_customer_id: pool.billing_customer_id,
-    billing_subscription_id: pool.billing_subscription_id,
-    billing_status: pool.billing_status,
-    billing_period_end: pool.billing_period_end,
-    billing_cancel_at: pool.billing_cancel_at,
-    billing_past_due_since: pool.billing_past_due_since,
-    sandbox_runs_used: pool.sandbox_runs_used,
-    sandbox_run_period: pool.sandbox_run_period,
-    billing_seats: pool.billing_seats,
-    billing_org_id: pool.billing_org_id,
-    billing_org_seats: pool.billing_org_seats,
-    billing_org_sandbox_runs_used: pool.billing_org_sandbox_runs_used,
-    billing_org_sandbox_run_period: pool.billing_org_sandbox_run_period,
-    billing_interval: pool.billing_interval,
   };
 }
 
@@ -317,9 +261,8 @@ function snapshot(
   row: SettingsRow,
   peekLast4: (stored: string | null) => string | null,
   secrets: SecretsProtection,
-  checkoutOpen: boolean,
 ): AccountSnapshot {
-  const plan = planById(row.plan_now);
+  const plan = planById("hobby");
   const keys: Record<ProviderId, KeyStatus> = {
     grok: { set: Boolean(row.grok_key), last4: peekLast4(row.grok_key) },
     openai: { set: Boolean(row.openai_key), last4: peekLast4(row.openai_key) },
@@ -345,7 +288,6 @@ function snapshot(
   const tabUsed = Math.max(0, asInt(row.tab_used, 0));
   return {
     plan: plan.id,
-    planFromTeam: plan.id !== effectivePlan(row),
     hostedUsed: row.hosted_used,
     hostedTurns: plan.hostedTurns,
     remaining: Math.max(0, plan.hostedTurns - row.hosted_used),
@@ -375,12 +317,7 @@ function snapshot(
       last4: peekLast4(row.custom_key),
     },
     secrets,
-    billing: billingView(row),
-    checkoutOpen,
-    sandbox: (() => {
-      const quota = quotaFromRow(plan.id, row);
-      return { used: quota.used, cap: quota.cap };
-    })(),
+    sandbox: { used: 0, cap: 0 },
   };
 }
 
@@ -390,7 +327,6 @@ async function snapshotOf(row: SettingsRow): Promise<AccountSnapshot> {
     row,
     peekLast4,
     protectionOf([...KEY_COLS.map((col) => row[col]), row.custom_key]),
-    commercialSalesEnabled(process.env),
   );
 }
 
@@ -421,40 +357,6 @@ export const getAccount = createServerFn({ method: "POST" })
     return snapshotOf(await loadAccount(context.userId));
   });
 
-export const setPlan = createServerFn({ method: "POST" })
-  .validator(planInput)
-  .middleware([authMiddleware])
-  .handler(async ({ context, data: plan }): Promise<AccountSnapshot> => {
-    if (plan !== "hobby" && plan !== "pro" && plan !== "team") {
-      throw new Error("Unknown plan");
-    }
-    const signInOff =
-      process.env.VITE_AUTH_ENABLED?.trim() === "false" || isVisitorUserId(context.userId);
-    const refusal = planChangeRefusal(planById(plan), signInOff);
-    if (refusal) throw new Error(refusal);
-    const { getSql } = await import("@/lib/db");
-    const sql = await getSql();
-    const payer = spendOwnerId(context.userId);
-    const current = await loadSettings(payer);
-    // Dropping to Hobby here would leave Polar charging for a plan the account no longer has.
-    if (effectivePlan(current) !== "hobby" && current.billing_subscription_id) {
-      throw new Error(
-        "Cancel the subscription in Settings → Plan → Manage billing. It ends with the period you paid for.",
-      );
-    }
-    if (plan === "hobby" && current.plan_now === "team" && effectivePlan(current) === "hobby") {
-      throw new Error(
-        "Team comes with your seat in a team. To give it up, leave the team in Settings → Plan.",
-      );
-    }
-    await sql`
-      update user_settings
-      set plan = ${plan}, updated_at = now()
-      where user_id = ${payer}
-    `;
-    return snapshotOf(await loadAccount(context.userId));
-  });
-
 export const saveProviderKey = createServerFn({ method: "POST" })
   .validator(providerKeyInput)
   .middleware([authMiddleware])
@@ -466,7 +368,7 @@ export const saveProviderKey = createServerFn({ method: "POST" })
     if (busy) throw new Error(busy);
     const { encryptSecret, validateProviderKey } = await peek();
     const row = await loadAccount(context.userId);
-    const plan = planById(row.plan_now);
+    const plan = planById("hobby");
     const col = PROVIDER_COLS[data.provider];
     const currentlySet = Boolean(row[col]);
     const keyCount = KEY_COLS.filter((c) => row[c]).length;
@@ -752,8 +654,8 @@ function formatCap(cents: number) {
 
 export async function consumeHostedTurn(userId: string) {
   const payer = spendOwnerId(userId);
-  const row = await loadSettings(payer);
-  const plan = planById(row.plan_now);
+  await loadSettings(payer);
+  const plan = planById("hobby");
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   await sql`
@@ -768,8 +670,8 @@ export async function recordTabUse(userId: string, hosted: boolean) {
   const { getSql } = await import("@/lib/db");
   const sql = await getSql();
   const payer = spendOwnerId(userId);
-  const row = await loadSettings(payer);
-  const plan = planById(row.plan_now);
+  await loadSettings(payer);
+  const plan = planById("hobby");
   if (plan.tabDaily <= 0) return;
   await sql`
     update user_settings

@@ -394,11 +394,7 @@ function Login() {
               . After sign-in the project is saved and each send goes through Aperture's server.
             </p>
             <p className="mt-2 text-xs text-subtle">
-              New accounts start on Hobby, which is free.{" "}
-              <Link to="/pricing" className="text-muted underline underline-offset-2 hover:text-fg">
-                See the plans
-              </Link>
-              .
+              Aperture is free to self-host. Model providers may charge for usage.
             </p>
           </div>
           <LoginPreview next={next} />

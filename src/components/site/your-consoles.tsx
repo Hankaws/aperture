@@ -1,37 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { readAdminAccess } from "@/lib/admin/page.api";
-import { getTeamOrg } from "@/lib/billing/team.api";
-import { cn } from "@/lib/utils";
-
-/**
- * The way in to a company's team console, for those who have one.
- * The server says who has it and asks again on the page itself.
- */
-export function YourConsoles() {
-  const [team, setTeam] = useState(false);
-
-  useEffect(() => {
-    let here = true;
-    void getTeamOrg()
-      .then((result) => here && setTeam(result.ok && result.org !== null))
-      .catch(() => undefined);
-    return () => {
-      here = false;
-    };
-  }, []);
-
-  if (!team) return null;
-  const link = cn(buttonVariants({ variant: "outline", size: "sm" }), "pointer-coarse:h-11");
-  return (
-    <nav aria-label="Your consoles" className="flex gap-2">
-      <Link to="/team" className={link}>
-        Team
-      </Link>
-    </nav>
-  );
-}
 
 /** A navigation hint only: /admin and its API still authorize every request. */
 export function SettingsAdminLink({ userId }: { userId: string }) {

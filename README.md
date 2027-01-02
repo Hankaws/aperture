@@ -402,32 +402,36 @@ environment settings, never in a committed file.
 | `GROK_PREVIEW_CLIENT_ID`, `GROK_PREVIEW_CLIENT_SECRET`                                                                                                                                                 | Optional. Lets "Sign in with Grok" work in the App Builder live preview (`*.grok-sandbox.com`) when the host does not inject `GROK_AUTH_*`. The id defaults to `grok_preview`. If the secret is unset, preview sign-in stays off; production is unchanged                                     |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`                                                                                                                                                             | "Connect with GitHub" on the Bot page, Settings and the editor's Open GitHub, instead of a pasted token. From a GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps) whose callback URL is your site plus `/api/github/callback`. Without them, people paste a token as before |
 | `APERTURE_LOCAL_ENDPOINTS`                                                                                                                                                                             | `1` lets a custom model endpoint on `http://127.0.0.1` (Ollama, LM Studio) be called from a production server you run yourself. On by default in local dev, off when deployed: there, loopback is the server itself, not your machine                                                         |
-| `APERTURE_SANDBOX=vercel-oidc`                                                                                                                                                                         | Lets the agent run projects in Vercel Sandbox, when deployed on Vercel                                                                                                                                                                                                                        |
-| `VERCEL_SANDBOX_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`                                                                                                                                          | Vercel Sandbox from any other host                                                                                                                                                                                                                                                            |
-| `VITE_POLAR_CHECKOUT_PRO`, `VITE_POLAR_CHECKOUT_TEAM`                                                                                                                                                  | Unused. The pricing page starts a Polar checkout on the server. Setting these does not open checkout. |
 
 Don't set `VITE_AUTH_ENABLED=false` together with `DATABASE_URL`. The app
 refuses that combination on purpose, so a shared database is never opened
 without sign-in.
 
-### Selling Pro and Team
+### Community edition
 
-Pro and Team are on sale on the hosted site: Pro is $12 a month and Team is $29
-per seat a month, with a minimum of two seats. `paidPlansForSale` in
-`src/lib/billing/plans.ts` opens and closes the sale. A subscription that exists
-goes on either way. Polar (polar.sh) is the
-merchant of record and handles payment and VAT. A self-hosted deployment does
-not sell these plans.
+This repository builds the MIT edition. Use your own model or key, browser
+tests, and Agent Check on your runner. It has no payment processor, checkout,
+customer portal or subscription webhook. Imported plan labels and team seats
+do not grant paid access. Tests run in the browser or on your own CI; the
+public server does not offer the metered Node sandbox or its diagnostic GET.
 
-New purchases always start through the signed-in account's server checkout.
-The former static `VITE_POLAR_CHECKOUT_PRO` and `VITE_POLAR_CHECKOUT_TEAM` links
-are ignored; set up the hosted server's Polar billing configuration instead.
-A missing availability read disables new purchases, and turning off
-`APERTURE_BILLING_ENABLED` (or live approval) blocks new checkout sessions on
-the updated deployment. Existing subscribers can still manage or cancel their
-own subscriptions. Links previously issued by Polar or older builds, and
-provider-side billing actions, are outside this switch: retire old public links
-and manage outstanding sessions at Polar if sales must stop there too.
+Before independently deploying the community edition on a real remote
+database or published production host, set the exact server-side value
+`APERTURE_DEPLOYMENT_MODE=self-hosted`. Never point it at the existing paid
+site or subscriber database. Commercial configuration and invalid or hosted
+deployment modes are refused at build, migration and runtime. Local replay
+is unchanged; dedicated remote `staging` or `acceptance` must also be explicitly
+configured as community deployments, with isolated credential-free replay
+and separate databases verified by the owner first. A branch name or replay
+flag alone never authorizes deployment. A private cloud consuming a newer
+core pin must explicitly
+replace the community deployment validator with its own fail-closed hosted
+validator; do not use an environment bypass.
+
+Keep hosted databases, credentials, webhook destinations and deployment jobs
+separate. Do not replace a service that manages subscribers with this build.
+It cannot renew or cancel subscriptions. Historical migrations are retained
+for compatibility and account deletion stops on unresolved payment records.
 
 ## Development
 

@@ -3,7 +3,6 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
-  CreditCard,
   History,
   LayoutDashboard,
   RefreshCw,
@@ -29,7 +28,7 @@ import { Notice, Panel, RoleBadge, TableBox, Td, Th } from "./admin-ui";
 import { AdminUi } from "./admin-format";
 
 type Staff = Extract<AdminPageState, { state: "staff" }>;
-type TabId = "overview" | "team" | "users" | "billing" | "audit";
+type TabId = "overview" | "team" | "users" | "audit";
 
 const TABS: Array<{
   id: TabId;
@@ -55,16 +54,9 @@ const TABS: Array<{
   {
     id: "users",
     label: "Users",
-    description: "Find accounts, plans and team seats.",
+    description: "Find accounts.",
     icon: Users,
     anyOf: ["admin:read_users"],
-  },
-  {
-    id: "billing",
-    label: "Billing & Orgs",
-    description: "Review organization seats and billing delivery outcomes.",
-    icon: CreditCard,
-    anyOf: ["admin:read_billing"],
   },
   {
     id: "audit",
@@ -148,7 +140,7 @@ export function AdminConsoleView({ staff }: { staff: Staff }) {
           </p>
           <h1 className="mt-2 text-3xl font-medium tracking-tight sm:text-4xl">Company console</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            Manage staff access and review accounts, billing and recorded changes. Every request is
+            Manage staff access and review accounts and recorded changes. Every request is
             permission-checked on the server.
           </p>
         </div>
@@ -209,7 +201,6 @@ export function AdminConsoleView({ staff }: { staff: Staff }) {
               {item.id === "overview" && <OverviewTab staff={staff} />}
               {item.id === "team" && <TeamTab staff={staff} />}
               {item.id === "users" && <UsersTab />}
-              {item.id === "billing" && <BillingTab />}
               {item.id === "audit" && <AuditTab />}
             </>
           )}
@@ -627,8 +618,6 @@ type UserList = {
     name: string;
     emailVerified: boolean;
     createdAt: string | null;
-    plan: string;
-    seat: { orgId: string; orgName: string | null; role: string | null } | null;
   }>;
 };
 
@@ -698,8 +687,6 @@ function UsersTab() {
           <thead>
             <tr>
               <Th>Account</Th>
-              <Th>Plan</Th>
-              <Th>Team seat</Th>
               <Th>Joined</Th>
             </tr>
           </thead>
@@ -713,8 +700,6 @@ function UsersTab() {
                     <span className="text-xs text-muted">Email not verified</span>
                   )}
                 </Td>
-                <Td>{u.plan}</Td>
-                <Td>{u.seat ? `${u.seat.orgName ?? u.seat.orgId} · ${u.seat.role ?? ""}` : "—"}</Td>
                 <Td>{AdminUi.when(u.createdAt)}</Td>
               </tr>
             ))}
@@ -722,110 +707,6 @@ function UsersTab() {
         </TableBox>
       )}
     </Panel>
-  );
-}
-
-type BillingData = {
-  billing: {
-    orgs: Array<{
-      id: string;
-      name: string | null;
-      seats: number;
-      members: number;
-      createdAt: string | null;
-    }>;
-    deliveries: Array<{
-      provider: string;
-      eventType: string;
-      outcome: string;
-      receivedAt: string | null;
-    }>;
-    outcomesLast7Days: Array<{ outcome: string; count: number }>;
-  };
-};
-
-function BillingTab() {
-  const { data, error, reload } = useAdminData<BillingData>("/api/admin/billing");
-  if (error) return <LoadError error={error} reload={reload} />;
-  if (!data) return <Loading />;
-  const b = data.billing;
-  return (
-    <>
-      <Panel
-        title="Billing organizations"
-        description={`Showing ${b.orgs.length} recent organizations (up to 50). Read-only.`}
-        actions={<Refresh reload={reload} />}
-      >
-        {b.orgs.length === 0 ? (
-          <Notice>No billing organizations.</Notice>
-        ) : (
-          <TableBox label="Billing organizations">
-            <thead>
-              <tr>
-                <Th>Organization</Th>
-                <Th>Seats</Th>
-                <Th>Members</Th>
-                <Th>Created</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {b.orgs.map((org) => (
-                <tr key={org.id}>
-                  <Td>{org.name ?? org.id}</Td>
-                  <Td>{org.seats}</Td>
-                  <Td>{org.members}</Td>
-                  <Td>{AdminUi.when(org.createdAt)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </TableBox>
-        )}
-      </Panel>
-      <Panel
-        title="Webhook deliveries"
-        description={`Showing ${b.deliveries.length} recent deliveries (up to 50).`}
-      >
-        {b.outcomesLast7Days.length > 0 && (
-          <div className="mb-4">
-            <p className="mb-2 text-xs font-medium text-muted">Outcomes in the last 7 days</p>
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {b.outcomesLast7Days.map((o) => (
-                <div key={o.outcome} className="min-w-0 rounded-lg border border-border p-3">
-                  <dt className="text-xs text-muted wrap-anywhere">{o.outcome}</dt>
-                  <dd className="mt-1 text-xl font-medium tabular-nums">
-                    {o.count.toLocaleString()}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        )}
-        {b.deliveries.length === 0 ? (
-          <Notice>No deliveries recorded.</Notice>
-        ) : (
-          <TableBox label="Webhook deliveries">
-            <thead>
-              <tr>
-                <Th>Provider</Th>
-                <Th>Event</Th>
-                <Th>Outcome</Th>
-                <Th>Received</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {b.deliveries.map((d, i) => (
-                <tr key={`${d.receivedAt}-${i}`}>
-                  <Td>{d.provider}</Td>
-                  <Td>{d.eventType}</Td>
-                  <Td>{d.outcome}</Td>
-                  <Td>{AdminUi.when(d.receivedAt)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </TableBox>
-        )}
-      </Panel>
-    </>
   );
 }
 

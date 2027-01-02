@@ -95,6 +95,9 @@ async function closed(ask, { email, password }) {
 
 // GROK_PROJECT_ID is what the host sets on a published site, and never in a preview.
 await Promise.all([
-  serving({ GROK_PROJECT_ID: "outage-smoke" }, withoutDatabase),
+  serving(
+    { GROK_PROJECT_ID: "outage-smoke", APERTURE_DEPLOYMENT_MODE: "self-hosted" },
+    withoutDatabase,
+  ),
   serving({ APERTURE_CLOSED: "1" }, closed),
 ]);

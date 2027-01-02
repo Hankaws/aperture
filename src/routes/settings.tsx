@@ -18,12 +18,10 @@ import { useAccount } from "@/lib/billing/use-account";
 import { planById, planLine } from "@/lib/billing/plans";
 import { showPricing } from "@/lib/billing/pricing-visible";
 import { cn } from "@/lib/utils";
-import { SettingsAdminLink, YourConsoles } from "@/components/site/your-consoles";
+import { SettingsAdminLink } from "@/components/site/your-consoles";
 import { ConfirmEmail } from "@/components/site/confirm-email";
 import { DeleteAccount } from "@/components/site/delete-account";
 import { SavedProjects } from "@/components/site/saved-projects";
-import { BillingCard } from "@/components/site/billing-card";
-import { BillingUsagePanel } from "@/components/site/billing-usage";
 import { AppearancePicker } from "@/components/site/appearance-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RestoredSettings } from "@/components/site/restored-settings";
@@ -41,26 +39,12 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "appearance", label: "Appearance" },
 ];
 
-/** A plan switch just sent to Polar, waiting for its webhook: "team-yearly". */
-type SwitchedTo = "pro-monthly" | "pro-yearly" | "team-monthly" | "team-yearly";
-const isSwitchedTo = (value: unknown): value is SwitchedTo =>
-  value === "pro-monthly" ||
-  value === "pro-yearly" ||
-  value === "team-monthly" ||
-  value === "team-yearly";
-function switchTarget(value: SwitchedTo | undefined) {
-  if (!value) return null;
-  const [plan, period] = value.split("-") as ["pro" | "team", "monthly" | "yearly"];
-  return { plan, period };
-}
-
 export const Route = createFileRoute("/settings")({
   validateSearch: (
     s: Record<string, unknown>,
   ): {
     tab: SettingsTab;
-    checkout?: "done";
-    switched?: SwitchedTo;
+
     google?: "added";
     error?: string;
   } => ({
@@ -68,24 +52,22 @@ export const Route = createFileRoute("/settings")({
       s.tab === "plan" || s.tab === "limits" || s.tab === "agents" || s.tab === "appearance"
         ? (s.tab as SettingsTab)
         : ("models" as const),
-    ...(s.checkout === "done" ? { checkout: "done" as const } : {}),
-    ...(isSwitchedTo(s.switched) ? { switched: s.switched } : {}),
+
     // How somebody came back from adding Google: `addGoogle` in lib/auth/client.ts.
     ...(s.google === "added" ? { google: "added" as const } : {}),
     ...(typeof s.error === "string" && s.error ? { error: s.error.slice(0, 80) } : {}),
   }),
-  // Whoever comes back from paying has a token of Polar's in the address that opens their billing
-  // page. It goes before the page does: not into the history, not into a link from here.
-  beforeLoad: ({ location, search: { tab, checkout, switched } }) => {
+  // Strip legacy payment return tokens before any links are rendered.
+  beforeLoad: ({ location, search: { tab } }) => {
     if ("customer_session_token" in location.search)
-      throw redirect({ to: "/settings", search: { tab, checkout, switched }, replace: true });
+      throw redirect({ to: "/settings", search: { tab }, replace: true });
   },
   head: () => pageHead("settings"),
   component: SettingsPage,
 });
 
 function SettingsPage() {
-  const { tab, checkout, switched, google, error } = Route.useSearch();
+  const { tab, google, error } = Route.useSearch();
   const { account, setAccount, user, isPending, refresh, failed, loading } = useAccount();
   const [github, setGithub] = useState<GithubAccount | null>(null);
 
@@ -109,7 +91,6 @@ function SettingsPage() {
         <p className="text-xs font-medium tracking-[0.16em] text-subtle uppercase">Account</p>
         <div className="mt-2 flex items-center justify-between gap-3">
           <h1 className="text-3xl font-medium tracking-tight">Settings</h1>
-          <YourConsoles key={user.id} />
         </div>
         <p className="mt-2 text-sm text-muted">
           Your plan, your model keys, your limits, your agents, and how pages look.
@@ -191,22 +172,6 @@ function SettingsPage() {
                 </Link>
               </div>
             </div>
-            <BillingCard
-              key={`billing-${user.id}`}
-              userId={user.id}
-              account={account}
-              justPaid={checkout === "done"}
-              switching={switchTarget(switched)}
-              refresh={refresh}
-            />
-            <BillingUsagePanel
-              key={JSON.stringify([user.id, account.plan])}
-              userId={user.id}
-              checkoutOpen={
-                !user.isDevFallback && !loading && !failed && account.checkoutOpen === true
-              }
-              refreshAccount={refresh}
-            />
             <GithubAccountCard onAccount={setGithub} />
             <HostedChecksCard connected={github?.connected ?? null} />
           </section>

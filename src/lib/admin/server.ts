@@ -290,7 +290,7 @@ export class AdminConsole {
     return members;
   }
 
-  /** Read-only user and seat directory. Never keys, tokens, hashes or secrets. */
+  /** Read-only user directory. Never keys, tokens, hashes or secrets. */
   static async users(sql: Sql, query: string) {
     const q = query.trim().slice(0, MAX_QUERY);
     const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -300,17 +300,9 @@ export class AdminConsole {
       name: string;
       emailVerified: boolean;
       createdAt: Date | string;
-      plan: string | null;
-      org_id: string | null;
-      org_name: string | null;
-      seat_role: string | null;
     }>`
-      select u."id", u."email", u."name", u."emailVerified", u."createdAt",
-             s.plan, m.org_id, o.name as org_name, m.role as seat_role
+      select u."id", u."email", u."name", u."emailVerified", u."createdAt"
         from "user" u
-        left join user_settings s on s.user_id = u."id"
-        left join billing_org_members m on m.user_id = u."id"
-        left join billing_orgs o on o.id = m.org_id
        where ${q} = '' or u."email" ilike ${like} or u."name" ilike ${like}
        order by u."createdAt" desc
        limit ${PAGE_SIZE}
@@ -321,58 +313,7 @@ export class AdminConsole {
       name: row.name,
       emailVerified: row.emailVerified,
       createdAt: iso(row.createdAt),
-      plan: row.plan ?? "hobby",
-      seat: row.org_id ? { orgId: row.org_id, orgName: row.org_name, role: row.seat_role } : null,
     }));
-  }
-
-  /** Read-only billing orgs, seat counts and recent webhook delivery outcomes. */
-  static async billing(sql: Sql) {
-    const orgs = await sql<{
-      id: string;
-      name: string | null;
-      seats: number;
-      members: number;
-      created_at: Date | string;
-    }>`
-      select o.id, o.name, o.seats, o.created_at,
-             (select count(*)::int from billing_org_members m where m.org_id = o.id) as members
-        from billing_orgs o
-       order by o.created_at desc
-       limit ${PAGE_SIZE}
-    `;
-    const deliveries = await sql<{
-      provider: string;
-      event_type: string;
-      outcome: string;
-      received_at: Date | string;
-    }>`
-      select provider, event_type, outcome, received_at
-        from billing_webhook_deliveries
-       order by received_at desc
-       limit ${PAGE_SIZE}
-    `;
-    const outcomes = await sql<{ outcome: string; n: number }>`
-      select outcome, count(*)::int as n from billing_webhook_deliveries
-       where received_at >= now() - interval '7 days'
-       group by outcome order by outcome
-    `;
-    return {
-      orgs: orgs.map((org) => ({
-        id: org.id,
-        name: org.name,
-        seats: org.seats,
-        members: org.members,
-        createdAt: iso(org.created_at),
-      })),
-      deliveries: deliveries.map((d) => ({
-        provider: d.provider,
-        eventType: d.event_type,
-        outcome: d.outcome,
-        receivedAt: iso(d.received_at),
-      })),
-      outcomesLast7Days: outcomes.map((o) => ({ outcome: o.outcome, count: o.n })),
-    };
   }
 
   static async audit(sql: Sql, before: number | null): Promise<AuditEntry[]> {

@@ -17,10 +17,13 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
 import { pendingMigrations } from "./migration-plan.mjs";
+import { assertCommunityDeployment } from "./community-deployment.mjs";
 import {
   assertRuntimeDatabaseUrl,
   checkoutRuntimeConnection,
 } from "../src/lib/runtime-database.ts";
+
+assertCommunityDeployment(process.env);
 
 const databaseUrl = process.env.DATABASE_URL?.trim();
 if (!databaseUrl) {

@@ -134,9 +134,9 @@ export function HostedChecksCard({ connected }: { connected: boolean | null }) {
           )}
           {!checks.allowed ? (
             <p className="mt-4 text-sm text-muted">
-              {repos.length > 0 ? "Your plan no longer has this. " : "Part of Pro and Team. "}
-              <Link to="/pricing" className="text-fg underline underline-offset-2">
-                See plans
+              Run Agent Check in your own GitHub Actions.
+              <Link to="/agent-check" className="text-fg underline underline-offset-2">
+                Set up Agent Check
               </Link>
             </p>
           ) : !checks.connected ? (

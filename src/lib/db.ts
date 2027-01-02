@@ -1,4 +1,5 @@
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
+import { assertCommunityDeployment } from "../../scripts/community-deployment.mjs";
 import { databaseSource, type DbSource } from "./database-source.ts";
 import { hmrPeek, hmrSingleton } from "./hmr-singleton";
 import { checkoutRuntimeConnection, RuntimeDatabaseUnavailableError } from "./runtime-database.ts";
@@ -8,6 +9,7 @@ import type { Query } from "./security/reencrypt.ts";
 declare const __BUILT_WITH_DATABASE__: boolean | undefined;
 
 const processEnv = typeof process !== "undefined" ? process.env : {};
+if (typeof window === "undefined") assertCommunityDeployment(processEnv);
 // An empty/whitespace DATABASE_URL is an easy misconfig in deploy UIs, and means "unset".
 const databaseUrl = processEnv.DATABASE_URL?.trim() || undefined;
 

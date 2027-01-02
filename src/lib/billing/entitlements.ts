@@ -9,11 +9,8 @@
  * Commercial entitlements only govern hosted infrastructure, metered server
  * sandboxes, hosted PR checks, multi-job concurrency, and team org billing.
  */
-import { paidPlansForSale, planById, type Plan, type PlanId } from "./plans.ts";
-import { polarBillingConfig } from "./polar-config.ts";
-
+import { planById, type Plan, type PlanId } from "./plans.ts";
 export type DeploymentMode = "self-hosted" | "hosted";
-export type BillingProvider = "none" | "polar";
 
 /**
  * Determine whether this deployment runs in open-source self-hosted mode
@@ -21,40 +18,6 @@ export type BillingProvider = "none" | "polar";
  */
 export function deploymentMode(env: Record<string, string | undefined>): DeploymentMode {
   return env.APERTURE_DEPLOYMENT_MODE?.trim().toLowerCase() === "hosted" ? "hosted" : "self-hosted";
-}
-
-/**
- * Active commercial billing provider. Polar is the only Phase 7 provider;
- * legacy Paddle remains inactive and is never selected here.
- */
-export function activeBillingProvider(env: Record<string, string | undefined>): BillingProvider {
-  if (env.APERTURE_BILLING_PROVIDER?.trim().toLowerCase() !== "polar") return "none";
-  return polarBillingConfig(env) ? "polar" : "none";
-}
-
-/**
- * Whether live commercial checkout/sales may be exposed on this deployment.
- * Fails closed unless:
- * 1. Deployment mode is explicitly "hosted"
- * 2. Polar billing config is complete and selected
- * 3. APERTURE_BILLING_ENABLED=1 is explicitly set
- * 4. Sign-in is not disabled
- * 5. For Polar production, APERTURE_POLAR_LIVE_APPROVED=1 is also set, and the plans are for sale
- *    (`paidPlansForSale`)
- */
-export function commercialSalesEnabled(
-  env: Record<string, string | undefined>,
-  forSale: boolean = paidPlansForSale,
-): boolean {
-  if (env.VITE_AUTH_ENABLED?.trim() === "false") return false;
-  if (deploymentMode(env) !== "hosted") return false;
-  if (env.APERTURE_BILLING_ENABLED?.trim() !== "1") return false;
-  if (activeBillingProvider(env) !== "polar") return false;
-  const cfg = polarBillingConfig(env);
-  if (!cfg) return false;
-  // Polar's sandbox takes no money, so trying a checkout there needs neither of these.
-  if (cfg.environment !== "production") return true;
-  return forSale && env.APERTURE_POLAR_LIVE_APPROVED?.trim() === "1";
 }
 
 /**
@@ -156,12 +119,10 @@ export function resolveEntitlements(input: {
   deployment: DeploymentMode;
   usage?: EntitlementUsage;
 }): EntitlementSnapshot {
-  const plan = typeof input.plan === "string" ? planById(input.plan) : input.plan;
+  // Imported rows, caller-provided limits and old plan objects cannot enable hosted services.
+  const plan = planById("hobby");
   const usage = input.usage ?? {};
-  const isPaid = plan.id === "pro" || plan.id === "team";
-
-  const sandboxCap =
-    typeof usage.sandboxCap === "number" ? nonNegativeInt(usage.sandboxCap) : plan.sandboxRuns;
+  const isPaid = false;
 
   const capabilities: Record<CapabilityId, CapabilityDecision> = {
     // MIT open-source capabilities: always allowed.
@@ -182,20 +143,25 @@ export function resolveEntitlements(input: {
       "pro",
     ),
     hosted_tab: quotaDecision(plan.tabDaily, nonNegativeInt(usage.tabUsed), "day", "pro"),
-    hosted_pr_checks: isPaid
-      ? { allowed: true, tier: "commercial", reason: "plan_included" }
-      : { allowed: false, tier: "commercial", reason: "plan_required", requiredPlan: "pro" },
-    sandbox_runs: quotaDecision(sandboxCap, nonNegativeInt(usage.sandboxUsed), "month", "pro"),
+    hosted_pr_checks: {
+      allowed: false,
+      tier: "commercial",
+      reason: "plan_required",
+      requiredPlan: "pro",
+    },
+    sandbox_runs: quotaDecision(0, nonNegativeInt(usage.sandboxUsed), "month", "pro"),
     concurrent_background_jobs: quotaDecision(
       plan.backgroundJobs,
       nonNegativeInt(usage.activeBackgroundJobs),
       "concurrent",
-      plan.id === "team" ? "team" : "team",
+      "team",
     ),
-    org_billing:
-      plan.id === "team"
-        ? { allowed: true, tier: "commercial", reason: "plan_included" }
-        : { allowed: false, tier: "commercial", reason: "plan_required", requiredPlan: "team" },
+    org_billing: {
+      allowed: false,
+      tier: "commercial",
+      reason: "plan_required",
+      requiredPlan: "team",
+    },
   };
 
   return {

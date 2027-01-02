@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { useScrollParallax } from "./use-scroll-parallax";
 import { SiteNav } from "@/components/site/site-nav";
 import { SiteFooter } from "@/components/site/site-footer";
-import { PricingTable } from "@/components/site/pricing-table";
 import { MascotAvatar } from "@/components/bot/mascot";
 import { mascotFor } from "@/lib/bot/mascot";
 import { showPricing } from "@/lib/billing/pricing-visible";
@@ -24,7 +23,7 @@ const FAQ = [
   },
   {
     q: "Do the tests cost anything?",
-    a: "In the browser, no. Tests that need real Node run in your own GitHub Actions, or in the hosted sandbox on Pro and Team.",
+    a: "In the browser, no. Tests that need real Node run in your own GitHub Actions.",
   },
   {
     q: "Can my own agent use the checks?",
@@ -167,12 +166,6 @@ function PrivacyModes() {
             >
               Read what leaves the browser
             </Link>
-            <Link
-              to="/pricing"
-              className="inline-flex h-11 items-center rounded-full border border-border px-5 text-sm text-fg hover:border-fg/30"
-            >
-              See plans
-            </Link>
           </div>
         </Reveal>
       </div>
@@ -198,8 +191,7 @@ function WorksWith() {
   );
 }
 
-/** `checkoutOpen`: whether this server sells the paid plans, left out when that is not known. */
-export function Landing({ checkoutOpen }: { checkoutOpen?: boolean }) {
+export function Landing() {
   const mainRef = useRef<HTMLElement>(null);
   useScrollParallax(mainRef);
   return (
@@ -417,25 +409,6 @@ export function Landing({ checkoutOpen }: { checkoutOpen?: boolean }) {
         <Vision />
         <AgentsStory />
         <AgentCheckStory />
-
-        {showPricing && (
-          <section className="border-t border-border" aria-labelledby="plans-heading">
-            <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">
-              <Reveal>
-                <h2
-                  id="plans-heading"
-                  className="text-[clamp(2.6rem,5vw,4.25rem)] leading-[0.95] font-medium tracking-[-0.03em]"
-                >
-                  Plans
-                </h2>
-                <p className="mt-5 max-w-2xl text-lg text-muted">{PRICING_INTRO}</p>
-              </Reveal>
-              <Reveal delay={120} className="mt-10">
-                <PricingTable checkoutOpen={checkoutOpen} />
-              </Reveal>
-            </div>
-          </section>
-        )}
 
         <section className="border-t border-border">
           <div className="mx-auto max-w-6xl px-4 py-20 sm:px-5 sm:py-28">

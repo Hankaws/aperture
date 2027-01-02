@@ -318,7 +318,6 @@ try {
     ],
     ["/benchmark", new RegExp(`with ${benchCases} edits an agent might stage`)],
     ["/proof", /137 real agent pull requests/],
-    ["/pricing", /Hobby is free and open source\. You bring your own model key/],
     ["/agents", /Your agent writes the change\. Aperture checks it first\./],
     [
       "/agent-check",
@@ -1020,68 +1019,35 @@ try {
     check(saved, "an edit is saved to the account");
     clean(errors, "signed-in editor");
 
-    // Whether or not the paid plans are on sale (paidPlansForSale), nothing here may open a
-    // checkout: CI has no Polar account, so the page must say so and leave the account on Hobby.
-    await page.goto(`${base}/pricing`, { waitUntil: "networkidle" });
-    // The handler ignores clicks until the session loads, and "Current plan" on Hobby shows once
-    // the session and the account both have: clicking any sooner tests the race, not the button.
-    await page.getByRole("button", { name: "Current plan" }).first().waitFor({ timeout: 15_000 });
-    const closed = page.getByRole("button", { name: "Not sold on this site", disabled: true });
-    if ((await closed.count()) === 0) {
-      const soon = page.getByRole("button", { name: "Coming soon", disabled: true });
-      check((await soon.count()) === 2, "Pro and Team are coming soon on the pricing page");
-      check(!/\$[1-9]/.test(await bodyText(page)), "The pricing page names no price to pay");
-    } else {
+    for (const path of ["/pricing", "/team"]) {
+      await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+      check(new URL(page.url()).pathname === "/", "Community redirects " + path);
       check(
-        (await closed.count()) === 2 &&
-          (await page.getByRole("button", { name: /^Get (Pro|Team)$/ }).count()) === 0,
-        "without a Polar account the pricing page offers no way to buy Pro or Team",
+        (await page
+          .getByRole("button", { name: /^Get (Pro|Team)$/, includeHidden: true })
+          .count()) === 0,
+        "No paid actions on " + path,
       );
-      // Signed out it is the same, on the front page too, whose plans stay hidden until scrolled to.
-      const visitor = await (await profile(browser, { demoHost: true })).newPage();
-      for (const path of ["/", "/pricing"]) {
-        await visitor.goto(`${base}${path}`, { waitUntil: "networkidle" });
-        check(
-          (await visitor
-            .getByRole("button", {
-              name: "Not sold on this site",
-              disabled: true,
-              includeHidden: true,
-            })
-            .count()) === 2 &&
-            (await visitor
-              .getByRole("button", { name: /^Get (Pro|Team)$/, includeHidden: true })
-              .count()) === 0,
-          `signed out, ${path} offers no way to buy Pro or Team either`,
-        );
-      }
-      await visitor.context().close();
-      // Neither the page nor the account can read availability: no paid button or
-      // direct checkout link may be offered. Abort every Server Function so this
-      // test cannot send a checkout request even if a regression exposes a CTA.
-      const reads = (url) => url.pathname.startsWith("/_serverFn/");
-      let checkoutRequests = 0;
-      await page.route(reads, (route) => {
-        if (/"expectedUserId"|"plan":"(?:pro|team)"/.test(route.request().postData() ?? ""))
-          checkoutRequests++;
-        return route.abort();
-      });
-      await page.goto(`${base}/security`);
-      await page.getByRole("link", { name: "Pricing", exact: true }).first().click();
-      await closed.first().waitFor({ timeout: 15_000 });
-      check(
-        (await closed.count()) === 2 &&
-          (await page.getByRole("button", { name: /^Get (Pro|Team)$/ }).count()) === 0 &&
-          (await page.getByRole("link", { name: /^Get (Pro|Team)$/ }).count()) === 0 &&
-          checkoutRequests === 0,
-        "Pro and Team remain disabled without availability reads, with no checkout request",
-      );
-      await page.unroute(reads);
-      // The reads held back here are errors of this test's own making.
-      errors.length = 0;
     }
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");
+    const currentPlan = page
+      .locator("section")
+      .filter({ has: page.getByText("Current plan", { exact: true }) });
+    check(
+      (await currentPlan
+        .getByRole("link", { name: "See plans", exact: true, includeHidden: true })
+        .count()) === 0,
+      "Settings has no paid-plan navigation",
+    );
+    check(
+      await currentPlan.getByRole("link", { name: "Connect a key", exact: true }).isVisible(),
+      "Settings keeps the free BYOK onboarding link",
+    );
+    check(
+      await currentPlan.getByRole("link", { name: "Open editor", exact: true }).isVisible(),
+      "Settings keeps the free editor link",
+    );
     if (!given) {
       check(
         (

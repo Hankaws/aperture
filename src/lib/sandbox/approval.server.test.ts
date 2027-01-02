@@ -5,7 +5,6 @@ import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "@/lib/db";
 import { runScript } from "./run.server.ts";
 import type { RunRequest, SandboxRunner } from "./runner.ts";
-import { SANDBOX_ALLOWED_DOMAINS } from "./policy.ts";
 import { consumeScopedSandboxApproval, issueSandboxApproval } from "./approval.server.ts";
 
 test("durable scoped approvals on the complete migration stack are single-use and fail closed", async () => {
@@ -93,15 +92,13 @@ test("durable scoped approvals on the complete migration stack are single-use an
     const wrong = await runScript({ ...run, projectId: "prj_second" }, "test", undefined, sql);
     assert.equal(wrong.counted, false);
     assert.equal(seen.length, 0);
-    const success = await runScript(run, "test", undefined, sql);
-    assert.equal(success.counted, true);
-    assert.equal(success.ran, true);
-    assert.deepEqual(seen[0]!.network, [...SANDBOX_ALLOWED_DOMAINS, "outside.example"]);
-    assert.deepEqual(seen[0]!.files, files);
-    assert.equal(seen[0]!.approved, true);
-    const replay = await runScript(run, "test", undefined, sql);
-    assert.equal(replay.counted, false);
-    assert.equal(seen.length, 1);
+    const refused = await runScript(run, "test", undefined, sql);
+    assert.equal(refused.counted, false);
+    assert.equal(refused.ran, false);
+    assert.equal(seen.length, 0);
+    // A declined run leaves its approval intact. It can still be consumed exactly once.
+    assert.equal(await consumeScopedSandboxApproval(sql, { ...scope, approvalId: fresh }), true);
+    assert.equal(await consumeScopedSandboxApproval(sql, { ...scope, approvalId: fresh }), false);
     const registryFiles = { "package.json": JSON.stringify({ scripts: { test: "node --test" } }) };
     // A project held after a recovery runs nothing, not even a script that needs no approval.
     await pg.exec(
@@ -110,7 +107,7 @@ test("durable scoped approvals on the complete migration stack are single-use an
     const held = await runScript({ ...run, files: registryFiles }, "test", undefined, sql);
     assert.equal(held.ran, false);
     assert.match(held.text, /execution policy/);
-    assert.equal(seen.length, 1);
+    assert.equal(seen.length, 0);
     await pg.exec("delete from credential_recovery");
     await pg.exec(
       "insert into project_execution_policies(user_id,project_id,allow_scripts) values ('owner','prj_second',false)",
@@ -126,13 +123,13 @@ test("durable scoped approvals on the complete migration stack are single-use an
       ).counted,
       false,
     );
-    assert.equal(seen.length, 1);
+    assert.equal(seen.length, 0);
     const [usage] = (
       await pg.query<{ sandbox_runs_used: number }>(
         "select sandbox_runs_used from user_settings where user_id='owner'",
       )
     ).rows;
-    assert.equal(usage!.sandbox_runs_used, 1);
+    assert.equal(usage!.sandbox_runs_used, 0);
     await pg.exec("delete from project_execution_policies where project_id='prj_second'");
     const expired = await issue();
     await pg.query(

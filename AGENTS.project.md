@@ -233,13 +233,12 @@ Verified by hand, with two browsers against the dev server:
 - Clearing the cookie makes a new visitor.
 - A setting the plan changes it for B.
 
-The agent's verify runs use Vercel Sandbox through `@vercel/sandbox`
-(`src/lib/sandbox/vercel.server.ts`). A deployment opts in with
-`APERTURE_SANDBOX=vercel-oidc` (signs in with the Vercel project's own OIDC
-identity; no stored token), or sets `VERCEL_SANDBOX_TOKEN`, `VERCEL_TEAM_ID`
-and `VERCEL_PROJECT_ID` off Vercel. Merely running on Vercel is not an opt-in.
-`GET /api/sandbox-check` runs one real, billed sandbox end to end; it is a 404
-unless `APERTURE_SANDBOX_CHECK=1`.
+Community server verification does not start billed Vercel Sandbox runs.
+The public `GET /api/sandbox-check` is always 404 even when legacy diagnostic
+flags are set; the reviewed POST approval path remains. Commercial hosted
+sandbox diagnostics belong only in the independently configured private build.
+Never switch the current paid project's deployment to the community source.
+See the deployment boundary in the README.
 
 ## Editor layout: resizable groups mount in the browser only
 

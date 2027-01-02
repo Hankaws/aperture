@@ -1429,7 +1429,7 @@ try {
     // Whoever pays comes back with a token in the address that opens their billing page.
     await page.goto(`${base}/settings?tab=plan&checkout=done&customer_session_token=x`);
     check(
-      page.url() === `${base}/settings?tab=plan&checkout=done`,
+      page.url() === `${base}/settings?tab=plan`,
       `Settings keeps no billing token in its address (${page.url()})`,
     );
     down = true;

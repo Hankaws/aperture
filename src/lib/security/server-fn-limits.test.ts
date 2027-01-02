@@ -43,7 +43,7 @@ const NO_LIMIT_OF_ITS_OWN = [
     turnOffHostedCheck`),
   // They write over one small row that is there already, or one for each task that is.
   ...named(`changeSchedule confirmRestoredSettings markJobNotificationsRead renameProject
-    resetSession saveProjectBudget setAutonomyMode setModelSource setPlan setPreferredProvider
+    resetSession saveProjectBudget setAutonomyMode setModelSource setPreferredProvider
     setProjectAutonomyMode setProjectSecondModel setSessionCap`),
   // It says which model this site answers with, and is no account's.
   "getAiStatus",
@@ -59,7 +59,7 @@ const IN_A_HELPER: Record<string, [file: string, helper: string]> = {
 
 /** Open to everybody, and the same for everybody. */
 const NOBODY_ASKED = named(`countEvent ensureVisitor getAiStatus getConnectorReadiness
-  getDirectGoogleMode githubConnectAvailable isTestSite readChangelog salesOpen`);
+  getDirectGoogleMode githubConnectAvailable isTestSite readChangelog`);
 
 const COUNTS = /\b(?:overLimit|withinLimit)\(/;
 

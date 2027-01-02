@@ -25,7 +25,6 @@ export const deleteAccount = createServerFn({ method: "POST" })
     // Claim before inspecting billing so a concurrent checkout or plan change
     // cannot start between the provider check and the account purge.
     const { withBillingOperation, BILLING_BUSY } = await import("@/lib/billing/operation-lock");
-    const { settleBillingForDeletion } = await import("@/lib/billing/checkout-guard");
     const { openDeletionJournal } = await import("./deletion-journal.server");
     const { journaledAccountDeletion } = await import("./deletion-journal");
     let journal: Awaited<ReturnType<typeof openDeletionJournal>>;
@@ -47,29 +46,8 @@ export const deleteAccount = createServerFn({ method: "POST" })
           select billing_checkout_txn,billing_subscription_id from user_settings where user_id=${userId}
         `;
         if (billing?.billing_checkout_txn || billing?.billing_subscription_id) {
-          const { polarBillingConfig } = await import("@/lib/billing/polar-config");
-          const config = polarBillingConfig(process.env);
-          if (!config)
-            throw new Error(
-              "Billing is not configured. Contact support to resolve your payment before deleting the account.",
-            );
-          const { cancelPolarSubscription } = await import("@/lib/billing/polar-webhook.server");
-          await settleBillingForDeletion(billing, {
-            checkout: async () => {
-              throw new Error(
-                "A checkout is still being processed. Wait for the payment to settle before deleting your account.",
-              );
-            },
-            cancelCheckout: async () => {
-              throw new Error(
-                "A checkout is still being processed. Wait for the payment to settle before deleting your account.",
-              );
-            },
-            cancelSubscription: async (id) => {
-              await cancelPolarSubscription(config, id, userId);
-              operation.resolved();
-            },
-          });
+          // An old hosted database must never lose the record needed for cancellation.
+          throw new Error("Resolve outstanding billing in the original hosted service first.");
         }
         stage = "journaled-purge";
         await journaledAccountDeletion(sql, journal, userId, operation, async (jobs) => {

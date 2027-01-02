@@ -19,6 +19,8 @@ down to the previous version.
 
 ### Changed
 
+- **Self-host Aperture without billing.** Community builds no longer include checkout, paid team seats or subscription webhooks. [#868](https://github.com/Hankaws/aperture/pull/868)
+
 - **Aperture team-bot roles use new native focus presets.** The eight familiar role choices now offer Aperture-specific instructions grounded in read-only evidence and task proposals. Existing saved bot focuses are unchanged, and earlier third-party attribution remains.
 
 - **Admin is in the Settings navigation for staff.** It follows Appearance and opens the administration console; other accounts do not see it. ([#844](https://github.com/Hankaws/aperture/pull/844))
@@ -26,6 +28,8 @@ down to the previous version.
 ### Fixed
 
 - **Agent Check distinguishes moved tests from unrelated replacements.** Only evidence-linked declarations get move credit, so adding a different suite cannot hide deleted tests. Synthetic skip/todo data no longer masquerades as skipped tests, while typed test controls still count.
+
+- **Keep community deployments out of commercial hosting.** Refuse paid-service configuration before startup or migration, test that preparing GitHub cleanup leaves a refused account untouched, and never start a billed sandbox diagnostic from the community site.
 
 - **Hosted GitHub checks bind the delivery and the pull request.** The signature covers the exact incoming bytes. A saved repository ID and the provider's current PR number, repository identity and visibility must agree before posting a status or comment, and changes to the head or base during verification require another check. A signed old delivery alone cannot restore an outdated repository name.
 

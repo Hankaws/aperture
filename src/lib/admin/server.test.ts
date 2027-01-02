@@ -381,7 +381,7 @@ describe("directories", () => {
     assert.equal(users.length, 1);
     assert.equal(users[0]!.email, "analyst@example.test");
     const keys = Object.keys(users[0]!).sort();
-    assert.deepEqual(keys, ["createdAt", "email", "emailVerified", "id", "name", "plan", "seat"]);
+    assert.deepEqual(keys, ["createdAt", "email", "emailVerified", "id", "name"]);
     assert.equal((await AdminConsole.users(sql, "%")).length, 0, "LIKE wildcards are literal");
   });
 

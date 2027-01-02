@@ -1031,6 +1031,23 @@ try {
     }
     await page.goto(`${base}/settings?tab=plan`, { waitUntil: "networkidle" });
     check(/Current plan\s+Hobby/.test(await bodyText(page)), "Settings still shows Hobby");
+    const currentPlan = page
+      .locator("section")
+      .filter({ has: page.getByText("Current plan", { exact: true }) });
+    check(
+      (await currentPlan
+        .getByRole("link", { name: "See plans", exact: true, includeHidden: true })
+        .count()) === 0,
+      "Settings has no paid-plan navigation",
+    );
+    check(
+      await currentPlan.getByRole("link", { name: "Connect a key", exact: true }).isVisible(),
+      "Settings keeps the free BYOK onboarding link",
+    );
+    check(
+      await currentPlan.getByRole("link", { name: "Open editor", exact: true }).isVisible(),
+      "Settings keeps the free editor link",
+    );
     if (!given) {
       check(
         (

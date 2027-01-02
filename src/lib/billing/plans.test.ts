@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PLANS, planLine, planById, paidPlansForSale } from "./plans.ts";
+import { PLANS, planLine, planById, paidPlansForSale, PRICING_INTRO } from "./plans.ts";
+import { showPricing } from "./pricing-visible.ts";
 
 test("a plan in one line does not lead into a list", () => {
   for (const plan of PLANS) assert.doesNotMatch(planLine(plan), /:$/, plan.id);
@@ -20,4 +21,30 @@ test("Hobby, the plan anyone can choose, has Tab, five keys, a background job an
 test("community builds have no checkout or prices", () => {
   assert.equal(paidPlansForSale, false);
   for (const plan of PLANS) assert.equal("monthly" in plan, false);
+});
+
+test("the community catalog contains precisely the free plan and all legacy IDs resolve to it", () => {
+  assert.deepEqual(
+    PLANS.map((entry) => entry.id),
+    ["hobby"],
+  );
+  const hobby = PLANS[0];
+  assert.ok(hobby);
+  for (const id of ["hobby", "pro", "team", "", "unknown", "PRO"])
+    assert.strictEqual(planById(id), hobby);
+  assert.equal(hobby.name, "Hobby");
+  assert.equal(hobby.sandboxRuns, 0);
+  assert.equal(hobby.backgroundJobs, 1);
+});
+
+test("community pricing copy and navigation advertise free use, not buying a plan", () => {
+  assert.equal(showPricing, false);
+  assert.equal(paidPlansForSale, false);
+  assert.match(PRICING_INTRO, /free and open source/i);
+  assert.match(PRICING_INTRO, /own model key|local model/i);
+  assert.match(PRICING_INTRO, /Agent Check in your own GitHub Actions/i);
+  assert.doesNotMatch(PRICING_INTRO, /\$\s*\d|per seat|checkout|subscribe|Get Pro|Get Team/i);
+  for (const plan of PLANS)
+    for (const key of ["monthly", "foundingMonthly", "price", "alsoIncluded"])
+      assert.equal(Object.hasOwn(plan, key), false);
 });

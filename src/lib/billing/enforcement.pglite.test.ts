@@ -115,6 +115,34 @@ describe("hosted enforcement against PGLite", () => {
     if (!team.ok) assert.equal(team.code, "concurrency_limit_reached");
   });
 
+  it("counts only the imported account's queued or running jobs and permits the first", async () => {
+    await seed("legacy_job_other", "team");
+    await addJob("legacy_job_other", "legacy_other_running", "running", 0);
+    for (const plan of ["pro", "team"]) {
+      const userId = `legacy_job_${plan}`;
+      await seed(userId, plan);
+      const deps = { env: HOSTED, database: sql };
+      assert.deepEqual(await authorizeBackgroundJobStart(userId, deps), {
+        ok: true,
+        enforced: true,
+      });
+      const jobId = `legacy_job_${plan}_queued`;
+      await addJob(userId, jobId, "queued", 0);
+      const result = await authorizeBackgroundJobStart(userId, deps);
+      assert.equal(result.ok, false);
+      if (!result.ok) {
+        assert.equal(result.code, "concurrency_limit_reached");
+        assert.equal(result.status, 429);
+        assert.match(result.error, /1 of 1/);
+      }
+      await db.query("update user_jobs set status='done' where id=$1", [jobId]);
+      assert.deepEqual(await authorizeBackgroundJobStart(userId, deps), {
+        ok: true,
+        enforced: true,
+      });
+    }
+  });
+
   it("refuses an account whose deletion is in progress", async () => {
     await seed("pgl_deleting", "team");
     await db.query(
@@ -179,6 +207,118 @@ describe("server sandbox runs at the run boundary", () => {
         (await authorizeHostedPrCheck(userId, { env: HOSTED, database: sql })).ok,
         false,
       );
+    }
+  });
+
+  it("leaves imported user and organization sandbox counters unchanged across allowance periods", async () => {
+    await db.query(
+      "insert into billing_orgs(id, seats, sandbox_runs_used, sandbox_run_period) values ('legacy_org', 3, 120, '2025-11')",
+    );
+    const counters = async (userId: string) => ({
+      user: (
+        await db.query(
+          "select sandbox_runs_used, sandbox_run_period, sandbox_run_day from user_settings where user_id=$1",
+          [userId],
+        )
+      ).rows,
+      org: (
+        await db.query(
+          "select sandbox_runs_used, sandbox_run_period from billing_orgs where id='legacy_org'",
+        )
+      ).rows,
+    });
+    for (const mode of ["self-hosted", "hosted"]) {
+      process.env.APERTURE_DEPLOYMENT_MODE = mode;
+      for (const plan of ["pro", "team"]) {
+        const userId = `legacy_counter_${mode}_${plan}`;
+        await seed(userId, plan, {
+          sandbox_runs_used: plan === "pro" ? 0 : 9,
+          sandbox_run_period: "2025-11",
+          sandbox_run_day: "2025-11-12",
+          billing_subscription_id: `sub_${userId}`,
+          billing_status: "active",
+        });
+        if (plan === "team") {
+          await db.query("update user_settings set billing_org_id='legacy_org' where user_id=$1", [
+            userId,
+          ]);
+          await db.query(
+            "insert into billing_org_members(org_id,user_id,role) values ('legacy_org',$1,'member')",
+            [userId],
+          );
+        }
+        const before = await counters(userId);
+        assert.equal(before.user.length, 1);
+        assert.equal(before.org.length, 1);
+        const runner = new CountingRunner();
+        for (const period of [new Date().toISOString().slice(0, 7), "2025-11"]) {
+          await db.query("update user_settings set sandbox_run_period=$2 where user_id=$1", [
+            userId,
+            period,
+          ]);
+          if (plan === "team")
+            await db.query("update billing_orgs set sandbox_run_period=$2 where id=$1", [
+              "legacy_org",
+              period,
+            ]);
+          const prior = await counters(userId);
+          const result = await runScript({ userId, runner, files: FILES }, "test", undefined, sql);
+          assert.deepEqual(
+            { ran: result.ran, counted: result.counted, passed: result.passed },
+            { ran: false, counted: false, passed: false },
+          );
+          assert.match(result.text, /not on this plan/);
+          assert.equal(runner.runs, 0);
+          assert.deepEqual(await counters(userId), prior);
+        }
+      }
+    }
+  });
+
+  it("keeps project ownership and execution policy ahead of the community runner denial", async () => {
+    process.env.APERTURE_DEPLOYMENT_MODE = "hosted";
+    const userId = "legacy_policy_owner";
+    const other = "legacy_policy_other";
+    await seed(userId, "pro", { sandbox_runs_used: 5, sandbox_run_period: "2025-11" });
+    await seed(other, "team", { sandbox_runs_used: 8, sandbox_run_period: "2025-11" });
+    await db.query(
+      "insert into user_projects(id,user_id,name) values ('prj_policy_denied',$1,'Denied'),('prj_policy_allowed',$1,'Allowed'),('prj_policy_other',$2,'Other')",
+      [userId, other],
+    );
+    await db.query(
+      "insert into project_execution_policies(user_id,project_id,allow_scripts) values ($1,'prj_policy_denied',false),($1,'prj_policy_allowed',true)",
+      [userId],
+    );
+    const usage = async () =>
+      (
+        await db.query(
+          "select user_id,sandbox_runs_used,sandbox_run_period from user_settings where user_id in ($1,$2) order by user_id",
+          [userId, other],
+        )
+      ).rows;
+    const before = await usage();
+    assert.equal(before.length, 2);
+    const runner = new CountingRunner();
+    for (const projectId of [
+      "prj_policy_denied",
+      "prj_policy_other",
+      "prj_policy_missing",
+      "prj_policy_allowed",
+    ]) {
+      const result = await runScript(
+        { userId, projectId, runner, files: FILES },
+        "test",
+        undefined,
+        sql,
+      );
+      assert.deepEqual(
+        { ran: result.ran, counted: result.counted, passed: result.passed },
+        { ran: false, counted: false, passed: false },
+      );
+      if (projectId === "prj_policy_allowed") assert.match(result.text, /not on this plan/);
+      else assert.match(result.text, /execution policy or unavailable project/);
+      assert.equal(runner.runs, 0);
+      assert.deepEqual(await usage(), before);
     }
   });
 

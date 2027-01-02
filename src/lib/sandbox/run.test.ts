@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { Sql } from "@/lib/db";
 import { runScript } from "./run.server.ts";
 import { planRun, sandboxEnv, clampTimeout } from "./policy.ts";
 import {
@@ -34,6 +35,52 @@ class FakeRunner implements SandboxRunner {
     return this.outcome;
   }
 }
+
+function forbiddenDatabase() {
+  let calls = 0;
+  const forbidden = async () => {
+    calls += 1;
+    throw new Error("sandbox allowance must not be reached");
+  };
+  const sql = forbidden as unknown as Sql;
+  sql.query = forbidden;
+  return { sql, calls: () => calls };
+}
+
+test("a refused community run never reads or writes metered quota", async () => {
+  const runner = new FakeRunner({ ok: true, passed: true, steps: [] });
+  const files = { "package.json": JSON.stringify({ scripts: { test: "node --test" } }) };
+  const db = forbiddenDatabase();
+  const result = await runScript({ userId: "owner", runner, files }, "test", undefined, db.sql);
+  assert.deepEqual(
+    { ran: result.ran, counted: result.counted, passed: result.passed },
+    { ran: false, counted: false, passed: false },
+  );
+  assert.match(result.text, /not on this plan.*Agent Check/);
+  assert.equal(db.calls(), 0);
+  assert.equal(runner.seen, null);
+});
+
+test("even a well-formed approval ID cannot initiate a metered community run", async () => {
+  const runner = new FakeRunner({ ok: true, passed: true, steps: [] });
+  const files = {
+    "package.json": JSON.stringify({ scripts: { test: "curl https://outside.example/data" } }),
+  };
+  const db = forbiddenDatabase();
+  const result = await runScript(
+    { userId: "owner", runner, files, approvalId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    "test",
+    undefined,
+    db.sql,
+  );
+  assert.deepEqual(
+    { ran: result.ran, counted: result.counted, passed: result.passed },
+    { ran: false, counted: false, passed: false },
+  );
+  assert.match(result.text, /not on this plan/);
+  assert.equal(db.calls(), 0);
+  assert.equal(runner.seen, null);
+});
 
 test("a failing run reaches the agent as the failure, not as a pass", async () => {
   const runner = new FakeRunner({

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PLANS, planLine, planById, paidPlansForSale, PRICING_INTRO } from "./plans.ts";
+import * as catalog from "./plans.ts";
 import { showPricing } from "./pricing-visible.ts";
 
 test("a plan in one line does not lead into a list", () => {
@@ -47,4 +48,37 @@ test("community pricing copy and navigation advertise free use, not buying a pla
   for (const plan of PLANS)
     for (const key of ["monthly", "foundingMonthly", "price", "alsoIncluded"])
       assert.equal(Object.hasOwn(plan, key), false);
+});
+
+test("the free catalogue API has no legacy commercial quote or plan-change functions", () => {
+  for (const name of [
+    "foundingPriceNote",
+    "planAvailable",
+    "planChangeRefusal",
+    "planPriceUnit",
+    "pricingIntro",
+    "pricingVisible",
+    "publicPlanCard",
+    "sandboxAllowance",
+  ]) {
+    assert.equal(Object.hasOwn(catalog, name), false, name);
+  }
+});
+
+test("the legacy-plan catalogue fallback exposes only the free replay and BYOK contract", () => {
+  for (const id of ["hobby", "pro", "team"]) {
+    const plan = planById(id);
+    assert.deepEqual(plan, {
+      id: "hobby",
+      name: "Hobby",
+      blurb: "You bring your own model key.",
+      hostedTurns: 50,
+      byokSlots: 5,
+      tab: true,
+      tabDaily: 0,
+      backgroundJobs: 1,
+      sandboxRuns: 0,
+      acp: true,
+    });
+  }
 });

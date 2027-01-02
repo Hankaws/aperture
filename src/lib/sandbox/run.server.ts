@@ -43,21 +43,32 @@ export async function runScript(
     };
   }
   if (ctx.projectId) {
-    const sql = database ?? (await (await import("@/lib/db")).getSql());
-    const allowed = await sql.query(
-      `select p.id from user_projects p
-        left join project_execution_policies ep on ep.user_id=p.user_id and ep.project_id=p.id
-        where p.id=$1 and p.user_id=$2 and coalesce(ep.allow_scripts,true)
-          and not aperture_project_held(p.user_id,p.id,$3::timestamptz)`,
-      [ctx.projectId, ctx.userId, operatorCredentialFloor()],
-    );
-    if (!allowed.length)
+    try {
+      const sql = database ?? (await (await import("@/lib/db")).getSql());
+      const allowed = await sql.query(
+        `select p.id from user_projects p
+          left join project_execution_policies ep on ep.user_id=p.user_id and ep.project_id=p.id
+          where p.id=$1 and p.user_id=$2 and coalesce(ep.allow_scripts,true)
+            and not aperture_project_held(p.user_id,p.id,$3::timestamptz)`,
+        [ctx.projectId, ctx.userId, operatorCredentialFloor()],
+      );
+      if (!allowed.length)
+        return {
+          text: "Blocked by this project's execution policy or unavailable project.",
+          passed: false,
+          counted: false,
+          ran: false,
+        };
+    } catch {
+      // Failed policy or credential-floor verification cannot authorize a run.
+      // Do not expose DB connection or statement details to the agent.
       return {
-        text: "Blocked by this project's execution policy or unavailable project.",
+        text: "Could not verify this project's execution policy. Nothing was run.",
         passed: false,
         counted: false,
         ran: false,
       };
+    }
   }
   return {
     text: "The server sandbox is not on this plan. Run tests in your browser or your own CI with Agent Check.",

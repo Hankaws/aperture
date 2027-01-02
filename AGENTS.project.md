@@ -857,9 +857,12 @@ one call.
   move's importer, a test of a new file) or another file's (a move's removed
   half, a rename's declaring file). The button is disabled with that reason.
   Breakage the rest of the change does not fix is left to the checks.
-- The test-tampering rule pairs a removed test file with one the change
-  creates (`movedTests`) and judges the pair as one edit, so a move is not
-  "deletes … and its tests" but dropping a test on the way still is.
+- The test-tampering rule pairs a removed test file with a mutually unique
+  evidence-linked destination (`movedTests`), never an unrelated new file.
+  Exact retained declaration signatures provide structural move evidence,
+  not semantic equivalence. Missing declarations remain red, even if the
+  destination adds unrelated cases; each exact moved declaration credits at
+  most one removal.
 - The diff card and the review strip mark the two halves "removed" and
   "new file", and the recap lists the old path as removed.
 

@@ -25,6 +25,8 @@ down to the previous version.
 
 ### Fixed
 
+- **Agent Check distinguishes moved tests from unrelated replacements.** Only evidence-linked declarations get move credit, so adding a different suite cannot hide deleted tests. Synthetic skip/todo data no longer masquerades as skipped tests, while typed test controls still count.
+
 - **Hosted GitHub checks bind the delivery and the pull request.** The signature covers the exact incoming bytes. A saved repository ID and the provider's current PR number, repository identity and visibility must agree before posting a status or comment, and changes to the head or base during verification require another check. A signed old delivery alone cannot restore an outdated repository name.
 
 - **Paid checkout stays closed when the site cannot confirm it is open.** Pricing and Settings no longer use static payment links or start a checkout for an outdated account; the server rechecks sales before opening a new session. Existing subscribers can still manage or cancel their plan.

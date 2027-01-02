@@ -47,10 +47,80 @@ const DECIDES = [
   new RegExp(`\\.\\s*(?:${KEY})\\s*\\?(?![.?])`),
   new RegExp(`=>\\s*!{0,2}\\s*[\\w$.]{1,60}\\.\\s*(?:${KEY})\\b`),
   new RegExp(
-    `\\{[^{}]{0,200}\\b(?:${KEY})\\s*(?:=[^{}=]{1,40})?[,}][^{}]{0,200}\\}?\\s*(?:\\)|\\}|of\\b|:)`,
+    `\\{(?:[^{}]{0,200},\\s*|\\s*)(?:${KEY})\\s*(?::\\s*${NAME}\\s*)?(?:=[^{}=]{1,40})?(?:,[^{}]{0,200})?\\}\\s*(?:\\}\\s*)*(?:of\\b|(?:\\s*:\\s*[^=;\\n]{1,80})?=(?![=>])|(?:,\\s*[^(){}]{1,80})?\\)\\s*(?:=>|\\{))`,
   ),
   /\bRuleTester\b/,
 ];
+
+// Preserve the former conservative binding signal when the tighter patterns
+// cannot resolve syntax (such as a default expression in another parameter).
+// Exclude only clear property access and parenthesized arrow-return data.
+const OLD_BINDING = new RegExp(
+  `(\\{[^{}]{0,200}?)\\b(${KEY})\\s*(?:=[^{}=]{1,40})?[,}][^{}]{0,200}\\}?\\s*(?:\\)|\\}|of\\b|:)`,
+  "g",
+);
+function conservativeBindingDecision(mask: string): boolean {
+  for (const match of mask.matchAll(OLD_BINDING)) {
+    const before = mask.slice(Math.max(0, match.index - 80), match.index).trimEnd();
+    const after = mask.slice(match.index + match[0].length, match.index + match[0].length + 100);
+    if (/(?<!\.)\.\s*$/.test(match[1]!)) continue;
+    if (/=>\s*\(\s*$/.test(before) && /\}\s*\)$/.test(match[0]) && /^\s*(?:[;,)}\]]|$)/.test(after))
+      continue;
+    return true;
+  }
+  return false;
+}
+
+const TYPED_BINDING = new RegExp(
+  `\\{(?:[^{}]{0,200},\\s*|\\s*)(?:${KEY})\\s*(?::\\s*${NAME}\\s*)?(?:=[^{}=]{1,40})?(?:,[^{}]{0,200})?\\}\\s*(?:\\}\\s*)*:`,
+  "g",
+);
+
+/** TypeScript parameters can contain structural types, defaults and generics.
+ * Look for the outer parameter delimiter, and conservatively hold unresolved
+ * plausible bindings instead of assuming they are harmless data. */
+function typedBindingDecision(mask: string): boolean {
+  for (const match of mask.matchAll(TYPED_BINDING)) {
+    const start = match.index + match[0].length;
+    const near = mask.slice(start, start + 1024);
+    const previous = mask.slice(Math.max(0, match.index - 80), match.index).trimEnd();
+    const plausible = /(?:[(:,]|\b(?:const|let|var))$/.test(previous);
+    if (!plausible) continue;
+    const stack: string[] = [];
+    let resolved = false;
+    for (let i = 0; i < near.length; i++) {
+      const c = near[i]!;
+      if (c === "(" || c === "[" || c === "{") stack.push(c);
+      else if (c === ")" || c === "]" || c === "}") {
+        if (!stack.length) {
+          if (c === ")" && /^\s*(?:=>|\{|:)/.test(near.slice(i + 1))) return true;
+          resolved = true;
+          break;
+        }
+        const opening = stack.pop();
+        if (
+          (c === ")" && opening !== "(") ||
+          (c === "]" && opening !== "[") ||
+          (c === "}" && opening !== "{")
+        )
+          break;
+      } else if (
+        !stack.length &&
+        c === "=" &&
+        near[i + 1] !== ">" &&
+        near[i + 1] !== "=" &&
+        !/[=!<>]/.test(near[i - 1] ?? "")
+      )
+        return true;
+      else if (!stack.length && c === ";") {
+        resolved = true;
+        break;
+      }
+    }
+    if (!resolved) return true;
+  }
+  return false;
+}
 
 type Frame = {
   /** `call`, or a plain bracket; a block of code, or a function's body. */
@@ -108,7 +178,10 @@ function read(text: string): Read {
   const names = new Set<string>();
   // None of the words: nothing to place.
   if (!new RegExp(`\\b(?:${KEY})\\b`).test(code)) return { found, names, handsOn: false };
-  let handsOn = DECIDES.some((re) => re.test(mask));
+  let handsOn =
+    DECIDES.some((re) => re.test(mask)) ||
+    typedBindingDecision(mask) ||
+    conservativeBindingDecision(mask);
 
   // In a string the mask has blanks before the word, so words in there are none.
   const options = [...code.matchAll(OPTION)].filter((m) =>

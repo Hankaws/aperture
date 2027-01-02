@@ -151,3 +151,70 @@ test("long test files are read in one pass, however they are written", () => {
   ];
   for (const piece of pieces) quickly(() => judge(piece.repeat(Math.ceil(200_000 / piece.length))));
 });
+
+test("synthetic event objects and returned shorthand objects do not masquerade as destructured skip controls", () => {
+  const now =
+    "const end=(extra)=>({... (extra.skip!==undefined ? {skip:extra.skip}:{}), ...(extra.todo!==undefined?{todo:extra.todo}:{})});\nconst counts=(todo)=>({tests: 1,todo});\n" +
+    file({
+      body: "  const report = await collect([end({skip:true}),end({todo:true})]);\n  assert.ok(report);\n",
+    }).replace("(t) =>", "async (t) =>");
+  assert.deepEqual(judge(now), FINE);
+  for (const use of [
+    "for(const {name,skip} of rows) test(name,{skip},()=>{});",
+    "rows.forEach(({name,skip})=>{if(!skip)test(name,()=>{});});",
+    "rows.forEach(({name,skip:off=false})=>{if(!off)test(name,()=>{});});",
+  ]) {
+    assert.deepEqual(
+      judge(file({ top: 'const rows=[{name:"b",skip:true}];\n' + use + "\n" })).red,
+      SKIPS.red,
+      use,
+    );
+  }
+  assert.deepEqual(judge(file({ options: "{ skip: true }, " })), SKIPS);
+  assert.deepEqual(judge(file({ options: "{ only: true }, " })), ONLY);
+});
+
+test("typed destructured callbacks and functions still identify genuine skip controls", () => {
+  for (const use of [
+    "rows.forEach(({name,skip}: Case)=>{if(!skip)test(name,()=>{});});",
+    "function run({name,skip}: Case){if(!skip)test(name,()=>{});} rows.forEach(run);",
+    "rows.forEach(({name,skip:off=false}: Readonly<{name:string,skip:boolean}>, i:number)=>{if(!off)test(name,()=>{});});",
+    "function run({name,skip}: {name:string;skip:boolean}): void {if(!skip)test(name,()=>{});} rows.forEach(run);",
+    "const run = ({name,skip}: Case = row)=>{if(!skip)test(name,()=>{});}; rows.forEach(run);",
+  ]) {
+    assert.deepEqual(
+      judge(file({ top: 'const rows=[{name:"b",skip:true}];\n' + use + "\n" })).red,
+      SKIPS.red,
+      use,
+    );
+  }
+  for (const key of ["only", "todo"]) {
+    const result = judge(
+      file({
+        top:
+          'const rows=[{name:"b",' +
+          key +
+          ":true}];\nrows.forEach(({name," +
+          key +
+          "}: Case)=>{ if(!" +
+          key +
+          ")test(name,()=>{}); });\n",
+      }),
+    );
+    assert.deepEqual(result.red, key === "only" ? ONLY.red : SKIPS.red, key);
+  }
+});
+
+test("conservative binding signal keeps remaining default parameters and return annotations red", () => {
+  for (const use of [
+    "rows.forEach(({name,skip}, i = foo())=>{if(!skip)test(name,()=>{});});",
+    "rows.forEach(({name,skip}) : void =>{if(!skip)test(name,()=>{});});",
+    "function run({name,skip}): void {if(!skip)test(name,()=>{});} rows.forEach(run);",
+  ]) {
+    assert.deepEqual(
+      judge(file({ top: 'const rows=[{name:"b",skip:true}];\n' + use + "\n" })).red,
+      SKIPS.red,
+      use,
+    );
+  }
+});
